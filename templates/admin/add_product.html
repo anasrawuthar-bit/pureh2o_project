@@ -1,0 +1,141 @@
+{% extends 'admin_base.html' %}
+
+{% block page_title %}Add Product{% endblock %}
+
+{% block breadcrumb %}
+<li class="breadcrumb-item"><a href="{% url 'admin_dashboard' %}">Home</a></li>
+<li class="breadcrumb-item"><a href="{% url 'all_products' %}">Products</a></li>
+<li class="breadcrumb-item active">Add Product</li>
+{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-8">
+        <div class="card">
+            <div class="card-header">
+                <h5 class="mb-0">Add New Product</h5>
+            </div>
+            <div class="card-body">
+                <form method="post" enctype="multipart/form-data">
+                    {% csrf_token %}
+                    <div class="row">
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label for="name" class="form-label">Product Name</label>
+                                <input type="text" class="form-control" name="name" required>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label for="image" class="form-label">Product Image</label>
+                                <input type="file" class="form-control" name="image" accept="image/*" required>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label for="description" class="form-label">Description</label>
+                        <textarea class="form-control" name="description" rows="3" required></textarea>
+                    </div>
+                    
+                    <hr>
+                    <h6>Spare Parts Configuration</h6>
+                    
+                    <div id="spares-container">
+                        <div class="spare-item mb-3 p-3 border rounded">
+                            <div class="row">
+                                <div class="col-md-4">
+                                    <label class="form-label">Spare Name</label>
+                                    <input type="text" class="form-control" name="spare_name" placeholder="e.g., UV Filter">
+                                </div>
+                                <div class="col-md-4">
+                                    <label class="form-label">Duration Label</label>
+                                    <input type="text" class="form-control duration-label-input" name="spare_duration" placeholder="e.g., Monthly, 45 Days">
+                                </div>
+                                <div class="col-md-2">
+                                    <label class="form-label">Duration Days</label>
+                                    <input type="number" class="form-control days-input" name="spare_days" min="1" placeholder="30">
+                                </div>
+                                <div class="col-md-2">
+                                    <label class="form-label">Quick Preset</label>
+                                    <select class="form-control preset-select" onchange="applyPreset(this)">
+                                        <option value="">Select</option>
+                                        <option value="Monthly" data-days="30">Monthly</option>
+                                        <option value="6 Months" data-days="180">6 Months</option>
+                                        <option value="Yearly" data-days="365">Yearly</option>
+                                    </select>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <button type="button" class="btn btn-outline-secondary mb-3" onclick="addSpare()">
+                        <i class="fas fa-plus me-1"></i>Add Another Spare
+                    </button>
+                    
+                    <hr>
+                    <div class="d-flex justify-content-end">
+                        <a href="{% url 'all_products' %}" class="btn btn-secondary me-2">Cancel</a>
+                        <button type="submit" class="btn btn-primary">
+                            <i class="fas fa-save me-1"></i>Save Product
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+function applyPreset(selectElement) {
+    const selectedOption = selectElement.options[selectElement.selectedIndex];
+    const row = selectElement.closest('.row');
+    if (!row) {
+        return;
+    }
+    const labelInput = row.querySelector('.duration-label-input');
+    const daysInput = row.querySelector('.days-input');
+    const durationLabel = selectedOption.value;
+    const days = selectedOption.getAttribute('data-days');
+
+    if (durationLabel && labelInput) {
+        labelInput.value = durationLabel;
+    }
+    if (days && daysInput) {
+        daysInput.value = days;
+    }
+}
+
+function addSpare() {
+    const container = document.getElementById('spares-container');
+    const spareItem = document.createElement('div');
+    spareItem.className = 'spare-item mb-3 p-3 border rounded';
+    spareItem.innerHTML = `
+        <div class="row">
+            <div class="col-md-4">
+                <label class="form-label">Spare Name</label>
+                <input type="text" class="form-control" name="spare_name" placeholder="e.g., Carbon Filter">
+            </div>
+            <div class="col-md-4">
+                <label class="form-label">Duration Label</label>
+                <input type="text" class="form-control duration-label-input" name="spare_duration" placeholder="e.g., Monthly, 45 Days">
+            </div>
+            <div class="col-md-2">
+                <label class="form-label">Duration Days</label>
+                <input type="number" class="form-control days-input" name="spare_days" min="1" placeholder="30">
+            </div>
+            <div class="col-md-2">
+                <label class="form-label">Quick Preset</label>
+                <select class="form-control preset-select" onchange="applyPreset(this)">
+                    <option value="">Select</option>
+                    <option value="Monthly" data-days="30">Monthly</option>
+                    <option value="6 Months" data-days="180">6 Months</option>
+                    <option value="Yearly" data-days="365">Yearly</option>
+                </select>
+            </div>
+        </div>
+    `;
+    container.appendChild(spareItem);
+}
+</script>
+{% endblock %}

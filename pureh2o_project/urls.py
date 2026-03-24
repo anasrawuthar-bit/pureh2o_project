@@ -1,0 +1,73 @@
+from django.contrib import admin
+from django.urls import path, include
+from django.conf import settings
+from django.conf.urls.static import static
+from django.contrib.auth import views as auth_views
+from accounts.forms import DetailedAuthenticationForm
+from accounts.views import dashboard, password_reset_request
+from accounts.logout_views import logout_view
+from django.shortcuts import redirect
+
+def redirect_to_login(request):
+    if request.user.is_authenticated:
+        return redirect('dashboard')
+    return redirect('login')
+
+
+def redirect_to_signup(request):
+    return redirect('signup')
+
+
+urlpatterns = [
+    path('admin/', admin.site.urls),
+    path('', redirect_to_login, name='home'),
+    path('register/', redirect_to_signup),
+    path('signup/', redirect_to_signup),
+    path('app/', include('accounts.urls')),
+    path('products/', include('products.urls')),
+    path(
+        'login/',
+        auth_views.LoginView.as_view(
+            template_name='accounts/login.html',
+            redirect_authenticated_user=True,
+            authentication_form=DetailedAuthenticationForm,
+        ),
+        name='login',
+    ),
+    path(
+        'password-reset/',
+        password_reset_request,
+        name='password_reset',
+    ),
+    path(
+        'password-reset/done/',
+        auth_views.PasswordResetDoneView.as_view(
+            template_name='registration/password_reset_done.html'
+        ),
+        name='password_reset_done',
+    ),
+    path(
+        'reset/<uidb64>/<token>/',
+        auth_views.PasswordResetConfirmView.as_view(
+            template_name='registration/password_reset_confirm.html'
+        ),
+        name='password_reset_confirm',
+    ),
+    path(
+        'reset/done/',
+        auth_views.PasswordResetCompleteView.as_view(
+            template_name='registration/password_reset_complete.html'
+        ),
+        name='password_reset_complete',
+    ),
+    path('logout/', logout_view, name='logout'),
+    path('dashboard/', dashboard, name='dashboard'),
+    
+    # API URLs for Flutter
+    path('api/auth/', include('accounts.api_urls')),
+    path('api/', include('products.api_urls')),
+    path('api/', include('notifications.api_urls')),
+]
+
+if settings.DEBUG:
+    urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)

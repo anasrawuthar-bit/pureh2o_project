@@ -1,0 +1,119 @@
+{% extends 'admin_base.html' %}
+
+{% block page_title %}Support Settings{% endblock %}
+{% block mobile_title %}Support Settings{% endblock %}
+
+{% block breadcrumb %}
+<li class="breadcrumb-item"><a href="{% url 'admin_dashboard' %}">Home</a></li>
+<li class="breadcrumb-item active">Support Settings</li>
+{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-lg-8">
+        <div class="card">
+            <div class="card-header">
+                <h5 class="mb-0"><i class="fas fa-headset me-2"></i>Public Support Contact</h5>
+            </div>
+            <div class="card-body">
+                <p class="text-muted mb-4">
+                    This contact information appears across client-facing pages like Contact Us and support actions.
+                </p>
+                <form method="post" enctype="multipart/form-data">
+                    {% csrf_token %}
+                    <div class="mb-3">
+                        <label class="form-label" for="support_phone">Support Phone *</label>
+                        <input
+                            type="text"
+                            class="form-control"
+                            id="support_phone"
+                            name="support_phone"
+                            value="{{ form_data.support_phone|default:support_settings.support_phone|default:'' }}"
+                            placeholder="Enter support phone number"
+                            required
+                        >
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="support_email">Support Email *</label>
+                        <input
+                            type="email"
+                            class="form-control"
+                            id="support_email"
+                            name="support_email"
+                            value="{{ form_data.support_email|default:support_settings.support_email|default:'' }}"
+                            placeholder="support@yourdomain.com"
+                            required
+                        >
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="company_logo_url">Company Logo URL</label>
+                        <input
+                            type="url"
+                            class="form-control"
+                            id="company_logo_url"
+                            name="company_logo_url"
+                            value="{{ form_data.company_logo_url|default:support_settings.company_logo_url|default:'' }}"
+                            placeholder="https://example.com/logo.png"
+                        >
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="company_logo_file">Company Logo File</label>
+                        <input
+                            type="file"
+                            class="form-control"
+                            id="company_logo_file"
+                            name="company_logo_file"
+                            accept="image/*"
+                        >
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="support_address">Support Address *</label>
+                        <textarea
+                            class="form-control"
+                            id="support_address"
+                            name="support_address"
+                            rows="4"
+                            placeholder="Street, city, state, postal code"
+                            required
+                        >{{ form_data.support_address|default:support_settings.support_address|default:'' }}</textarea>
+                    </div>
+                    <div class="d-flex justify-content-end">
+                        <button type="submit" class="btn btn-primary">
+                            <i class="fas fa-save me-1"></i>Save Support Settings
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-4 mt-4 mt-lg-0">
+        <div class="card">
+            <div class="card-header">
+                <h6 class="mb-0">Current Live Preview</h6>
+            </div>
+            <div class="card-body">
+                <div class="mb-2">
+                    <small class="text-muted d-block">Company Logo</small>
+                    <img src="{{ company_logo }}" alt="Company Logo" style="width: 96px; height: 96px; object-fit: contain; background: #fff; border: 1px solid #eee; border-radius: 8px; padding: 8px;">
+                </div>
+                <div class="mb-2">
+                    <small class="text-muted d-block">Phone</small>
+                    <strong>{{ support_phone }}</strong>
+                </div>
+                <div class="mb-2">
+                    <small class="text-muted d-block">Email</small>
+                    <strong>{{ support_email }}</strong>
+                </div>
+                <div class="mb-2">
+                    <small class="text-muted d-block">Address</small>
+                    <strong>{{ support_address }}</strong>
+                </div>
+                <hr>
+                <small class="text-muted">
+                    Phone, email, and address are required and used across client-facing pages.
+                </small>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

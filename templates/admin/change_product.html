@@ -1,0 +1,163 @@
+{% extends 'admin_base.html' %}
+
+{% block page_title %}Change Product{% endblock %}
+
+{% block breadcrumb %}
+<li class="breadcrumb-item"><a href="{% url 'admin_dashboard' %}">Home</a></li>
+<li class="breadcrumb-item"><a href="{% url 'assigned_clients' %}">Assigned Clients</a></li>
+<li class="breadcrumb-item active">Change Product for {{ client.username }}</li>
+{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-md-8">
+        <div class="card">
+            <div class="card-header">
+                <h5 class="mb-0"><i class="fas fa-exchange-alt me-2"></i>Change Product Assignment</h5>
+            </div>
+            <div class="card-body">
+                <div class="alert alert-info">
+                    <i class="fas fa-info-circle me-2"></i>
+                    Changing the product will deactivate the current assignment and create a new one.
+                </div>
+                
+                <form method="post">
+                    {% csrf_token %}
+                    <div class="mb-4">
+                        <label class="form-label">Select New Product:</label>
+                        <div class="row">
+                            {% for product in products %}
+                                <div class="col-md-6 mb-3">
+                                    <div class="card product-card {% if current_assignment and product.id == current_assignment.product.id %}border-warning{% endif %}">
+                                        <div class="card-body">
+                                            <div class="form-check">
+                                                <input class="form-check-input" type="radio" name="product_id" value="{{ product.id }}" id="product{{ product.id }}" {% if current_assignment and product.id == current_assignment.product.id %}disabled{% endif %}>
+                                                <label class="form-check-label w-100" for="product{{ product.id }}">
+                                                    <div class="d-flex align-items-center">
+                                                        {% if product.image %}
+                                                            <img src="{{ product.image.url }}" class="rounded me-3" style="width: 60px; height: 60px; object-fit: cover;" onerror="this.onerror=null;this.src='{{ company_logo }}';this.style.objectFit='contain';this.style.background='#fff';">
+                                                        {% else %}
+                                                            <img src="{{ company_logo }}" class="rounded me-3" style="width: 60px; height: 60px; object-fit: contain; background: #fff;">
+                                                        {% endif %}
+                                                        <div>
+                                                            <h6 class="mb-1">{{ product.name }}</h6>
+                                                            <p class="text-muted mb-1 small">{{ product.description|truncatewords:8 }}</p>
+                                                            <small class="text-muted">{{ product.spares.count }} spare parts</small>
+                                                            {% if current_assignment and product.id == current_assignment.product.id %}
+                                                                <span class="badge bg-warning ms-2">Currently Assigned</span>
+                                                            {% endif %}
+                                                        </div>
+                                                    </div>
+                                                </label>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            {% empty %}
+                                <div class="col-12">
+                                    <div class="alert alert-warning">
+                                        <i class="fas fa-exclamation-triangle me-2"></i>
+                                        No products available. Please add products first.
+                                    </div>
+                                </div>
+                            {% endfor %}
+                        </div>
+                    </div>
+                    
+                    <div class="d-flex justify-content-end">
+                        <a href="{% url 'assigned_clients' %}" class="btn btn-secondary me-2">Cancel</a>
+                        <button type="submit" class="btn btn-warning">
+                            <i class="fas fa-exchange-alt me-1"></i>Change Product
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-4">
+        <div class="card">
+            <div class="card-header">
+                <h5 class="mb-0"><i class="fas fa-user me-2"></i>Client Information</h5>
+            </div>
+            <div class="card-body">
+                <div class="text-center mb-3">
+                    <div class="avatar bg-primary text-white rounded-circle mx-auto d-flex align-items-center justify-content-center" style="width: 80px; height: 80px; font-size: 2rem;">
+                        {{ client.username|first|upper }}
+                    </div>
+                </div>
+                <h6 class="text-center">{{ client.username }}</h6>
+                <p class="text-center text-muted">{{ client.email }}</p>
+                
+                <div class="mb-3">
+                    <small class="text-muted">Phone:</small>
+                    <div>{{ client.phone|default:"Not provided" }}</div>
+                </div>
+                
+                <div class="mb-3">
+                    <small class="text-muted">Address:</small>
+                    <div>{{ client.address|default:"Not provided" }}</div>
+                </div>
+                
+                <div class="mb-3">
+                    <small class="text-muted">Registration Date:</small>
+                    <div>{{ client.created_at|date:"M d, Y" }}</div>
+                </div>
+            </div>
+        </div>
+        
+        {% if current_assignment %}
+        <div class="card mt-3">
+            <div class="card-header">
+                <h5 class="mb-0"><i class="fas fa-box me-2"></i>Current Assignment</h5>
+            </div>
+            <div class="card-body">
+                <div class="text-center mb-3">
+                    {% if current_assignment.product.image %}
+                        <img src="{{ current_assignment.product.image.url }}" class="img-fluid rounded" style="max-height: 100px;" onerror="this.onerror=null;this.src='{{ company_logo }}';this.style.objectFit='contain';this.style.background='#fff';">
+                    {% else %}
+                        <img src="{{ company_logo }}" class="img-fluid rounded" style="max-height: 100px; object-fit: contain; background: #fff;">
+                    {% endif %}
+                </div>
+                <h6 class="text-center">{{ current_assignment.product.name }}</h6>
+                <p class="text-center text-muted small">{{ current_assignment.product.description|truncatewords:10 }}</p>
+                
+                <div class="mb-2">
+                    <small class="text-muted">Assigned Date:</small>
+                    <div>{{ current_assignment.assigned_date|date:"M d, Y" }}</div>
+                </div>
+                
+                <div>
+                    <small class="text-muted">Spare Parts:</small>
+                    {% for spare in current_assignment.product.spares.all %}
+                        <div class="d-flex justify-content-between">
+                            <span class="small">{{ spare.name }}</span>
+                            <span class="badge bg-light text-dark small">{{ spare.duration }}</span>
+                        </div>
+                    {% empty %}
+                        <div class="text-muted small">No spare parts</div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<style>
+.product-card {
+    transition: all 0.3s ease;
+    cursor: pointer;
+}
+
+.product-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+}
+
+.form-check-input:checked + .form-check-label .product-card {
+    border-color: #0d6efd !important;
+    background-color: rgba(13, 110, 253, 0.05);
+}
+</style>
+{% endblock %}

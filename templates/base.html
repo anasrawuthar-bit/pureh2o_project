@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}PureH2O - Water Purifier Management{% endblock %}</title>
+    <link rel="icon" type="image/png" href="{{ company_logo }}">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        :root {
+            --primary-color: #2563eb;
+            --secondary-color: #64748b;
+            --success-color: #10b981;
+            --warning-color: #f59e0b;
+            --danger-color: #ef4444;
+        }
+        
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            background: #ffffff;
+            min-height: 100vh;
+        }
+        
+        .navbar {
+            background: #ffffff !important;
+            backdrop-filter: none;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            border-bottom: 1px solid #e9ecef;
+        }
+        
+        .navbar-brand {
+            font-weight: 700;
+            color: var(--primary-color) !important;
+            font-size: 1.5rem;
+        }
+        
+        .main-content {
+            background: #ffffff;
+            border-radius: 0;
+            box-shadow: none;
+            margin: 0;
+            padding: 2rem;
+        }
+        
+        .card {
+            border: none;
+            border-radius: 15px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+            transition: transform 0.3s ease, box-shadow 0.3s ease;
+        }
+        
+        .card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 20px 40px rgba(0,0,0,0.15);
+        }
+        
+        .btn {
+            border-radius: 10px;
+            font-weight: 600;
+            padding: 0.75rem 1.5rem;
+            transition: all 0.3s ease;
+        }
+        
+        .btn-primary {
+            background: linear-gradient(135deg, var(--primary-color), #3b82f6);
+            border: none;
+        }
+        
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 20px rgba(37, 99, 235, 0.3);
+        }
+        
+        .alert {
+            border: none;
+            border-radius: 10px;
+            font-weight: 500;
+        }
+        
+        .stats-card {
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            color: white;
+            border-radius: 15px;
+            padding: 1.5rem;
+            margin-bottom: 1rem;
+        }
+        
+        .stats-number {
+            font-size: 2.5rem;
+            font-weight: 700;
+        }
+        
+        .table {
+            border-radius: 10px;
+            overflow: hidden;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.08);
+        }
+        
+        .google-btn {
+            background: #4285f4;
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 8px;
+            font-weight: 500;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            transition: all 0.3s ease;
+        }
+        
+        .google-btn:hover {
+            background: #3367d6;
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(66, 133, 244, 0.3);
+        }
+        
+        .client-mobile-menu {
+            position: fixed;
+            top: 0;
+            right: -320px;
+            height: 100vh;
+            width: 320px;
+            background: white;
+            z-index: 9999;
+            transition: all 0.3s;
+            box-shadow: -2px 0 10px rgba(0,0,0,0.1);
+            overflow-y: auto;
+        }
+        
+        .client-mobile-menu.active {
+            right: 0;
+        }
+        
+        .menu-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.5);
+            z-index: 9998;
+            display: none;
+        }
+        
+        .menu-overlay.active {
+            display: block;
+        }
+        
+        /* Responsive Logo Styles */
+        .user-logo {
+            object-fit: cover;
+            object-position: center;
+            flex-shrink: 0;
+        }
+        
+        .user-logo-sm {
+            width: 32px;
+            height: 32px;
+        }
+        
+        .user-logo-md {
+            width: 45px;
+            height: 45px;
+        }
+        
+        .user-logo-lg {
+            width: 65px;
+            height: 65px;
+        }
+        
+        .user-logo-xl {
+            width: 120px;
+            height: 120px;
+        }
+        
+        @media (max-width: 576px) {
+            .user-logo-responsive {
+                width: 50px !important;
+                height: 50px !important;
+            }
+        }
+    </style>
+</head>
+<body>
+    <nav class="navbar navbar-expand-lg navbar-light fixed-top">
+        <div class="container">
+            <a class="navbar-brand d-flex align-items-center" href="{% url 'dashboard' %}">
+                <img src="{{ company_logo }}" alt="PureH2O" style="height: 35px; margin-right: 8px; object-fit: contain;">
+                <span>{{ company_name }}</span>
+            </a>
+            {% if user.is_authenticated %}
+                <div class="navbar-nav ms-auto d-none d-md-flex">
+                    <div class="nav-item dropdown me-2">
+                        <a class="nav-link position-relative" href="#" role="button" data-bs-toggle="dropdown" aria-label="Notifications">
+                            <i class="fas fa-bell"></i>
+                            {% if unread_notification_count > 0 %}
+                                <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger">
+                                    {{ unread_notification_count }}
+                                </span>
+                            {% endif %}
+                        </a>
+                        <ul class="dropdown-menu dropdown-menu-end" style="min-width: 340px;">
+                            <li class="dropdown-header d-flex justify-content-between align-items-center">
+                                <span>Notifications</span>
+                                {% if unread_notification_count > 0 %}
+                                    <form method="post" action="{% url 'mark_all_notifications_read' %}">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="next" value="{{ request.path }}">
+                                        <button type="submit" class="btn btn-link btn-sm p-0 text-decoration-none">Mark all read</button>
+                                    </form>
+                                {% endif %}
+                            </li>
+                            <li><hr class="dropdown-divider"></li>
+                            {% if header_notifications %}
+                                {% for notification in header_notifications %}
+                                    <li class="px-3 py-2 {% if not notification.is_read %}bg-light{% endif %}">
+                                        <div class="d-flex justify-content-between align-items-start gap-2">
+                                            <div>
+                                                <a
+                                                    href="{% url 'mark_notification_read' notification.id %}?next={{ notification.resolved_redirect_url|default:notification.redirect_url|urlencode }}"
+                                                    class="text-decoration-none"
+                                                >
+                                                    <div class="fw-semibold small text-dark">{{ notification.title }}</div>
+                                                    <div class="text-muted small">{{ notification.message|truncatechars:80 }}</div>
+                                                </a>
+                                                <small class="text-muted">{{ notification.created_at|date:"M d, H:i" }}</small>
+                                            </div>
+                                            <form method="post" action="{% url 'mark_notification_read' notification.id %}">
+                                                {% csrf_token %}
+                                                <input type="hidden" name="next" value="{{ notification.resolved_redirect_url|default:notification.redirect_url }}">
+                                                <button type="submit" class="btn btn-link btn-sm p-0 text-decoration-none">
+                                                    {% if notification.is_read %}Open{% else %}Read{% endif %}
+                                                </button>
+                                            </form>
+                                        </div>
+                                    </li>
+                                {% endfor %}
+                            {% else %}
+                                <li class="px-3 py-3 text-muted small">No notifications yet.</li>
+                            {% endif %}
+                            <li><hr class="dropdown-divider"></li>
+                            <li><a class="dropdown-item text-center" href="{% url 'notifications_list' %}">View all notifications</a></li>
+                        </ul>
+                    </div>
+                    <div class="nav-item dropdown">
+                        <a class="nav-link dropdown-toggle d-flex align-items-center" href="#" role="button" data-bs-toggle="dropdown">
+                            {% if user.role == 'admin' %}
+                                <img src="{{ company_logo }}" alt="Profile" class="rounded-circle me-2 user-logo user-logo-sm" style="background: #fff; object-fit: contain;">
+                            {% elif user.logo %}
+                                <img src="{{ user.logo.url }}" alt="Profile" class="rounded-circle me-2 user-logo user-logo-sm" onerror="this.onerror=null;this.src='{{ company_logo }}';this.style.objectFit='contain';this.style.background='#fff';">
+                            {% else %}
+                                <img src="{{ company_logo }}" alt="Profile" class="rounded-circle me-2 user-logo user-logo-sm" style="background: #fff; object-fit: contain;">
+                            {% endif %}
+                            {{ user.username }}
+                        </a>
+                        <ul class="dropdown-menu">
+                            <li class="px-3 py-2 border-bottom">
+                                <div class="d-flex align-items-center">
+                                    {% if user.role == 'admin' %}
+                                        <img src="{{ company_logo }}" alt="Profile" class="rounded-circle me-3 user-logo user-logo-md" style="background: #fff; object-fit: contain;">
+                                    {% elif user.logo %}
+                                        <img src="{{ user.logo.url }}" alt="Profile" class="rounded-circle me-3 user-logo user-logo-md" onerror="this.onerror=null;this.src='{{ company_logo }}';this.style.objectFit='contain';this.style.background='#fff';">
+                                    {% else %}
+                                        <img src="{{ company_logo }}" alt="Profile" class="rounded-circle me-3 user-logo user-logo-md" style="background: #fff; object-fit: contain;">
+                                    {% endif %}
+                                    <div>
+                                        <div class="fw-bold">{{ user.username }}</div>
+                                        <small class="text-muted">{% if user.role == 'admin' %}{{ support_email }}{% else %}{{ user.email }}{% endif %}</small>
+                                    </div>
+                                </div>
+                            </li>
+                            {% if user.role == 'admin' %}
+                                <li><a class="dropdown-item" href="{% url 'admin_dashboard' %}"><i class="fas fa-tachometer-alt me-2"></i>Dashboard</a></li>
+                                <li><a class="dropdown-item" href="{% url 'notifications_list' %}"><i class="fas fa-bell me-2"></i>Notifications</a></li>
+                                <li><a class="dropdown-item" href="{% url 'manage_users' %}"><i class="fas fa-users me-2"></i>Manage Users</a></li>
+                                <li><a class="dropdown-item" href="{% url 'add_product' %}"><i class="fas fa-plus me-2"></i>Add Product</a></li>
+                            {% else %}
+                                <li><a class="dropdown-item" href="{% url 'client_dashboard' %}"><i class="fas fa-tachometer-alt me-2"></i>My Dashboard</a></li>
+                                <li><a class="dropdown-item" href="{% url 'profile' %}"><i class="fas fa-user me-2"></i>My Profile</a></li>
+                                <li><a class="dropdown-item" href="{% url 'notifications_list' %}"><i class="fas fa-bell me-2"></i>Notifications</a></li>
+                                <li><a class="dropdown-item" href="{% url 'contact_us' %}"><i class="fas fa-phone me-2"></i>Contact Us</a></li>
+                            {% endif %}
+                            <li><hr class="dropdown-divider"></li>
+                            <li><a class="dropdown-item" href="{% url 'logout' %}"><i class="fas fa-sign-out-alt me-2"></i>Logout</a></li>
+                        </ul>
+                    </div>
+                </div>
+                <button class="btn btn-outline-primary d-md-none" id="clientMobileMenuBtn">
+                    <i class="fas fa-bars"></i>
+                </button>
+            {% endif %}
+        </div>
+    </nav>
+
+    <!-- Mobile Menu Overlay -->
+    <div class="menu-overlay" id="menuOverlay"></div>
+    
+    <!-- Client Mobile Menu -->
+    <div class="client-mobile-menu" id="clientMobileMenu">
+        <div class="p-4 border-bottom bg-light">
+            <div class="d-flex align-items-center justify-content-between">
+                <div class="d-flex align-items-center">
+                    {% if user.role == 'admin' %}
+                        <img src="{{ company_logo }}" alt="Profile" class="rounded-circle me-3 user-logo user-logo-lg user-logo-responsive" style="border: 2px solid #e9ecef; background: #fff; object-fit: contain;">
+                    {% elif user.logo %}
+                        <img src="{{ user.logo.url }}" alt="Profile" class="rounded-circle me-3 user-logo user-logo-lg user-logo-responsive" style="border: 2px solid #e9ecef;" onerror="this.onerror=null;this.src='{{ company_logo }}';this.style.objectFit='contain';this.style.background='#fff';">
+                    {% else %}
+                        <img src="{{ company_logo }}" alt="Profile" class="rounded-circle me-3 user-logo user-logo-lg user-logo-responsive" style="border: 2px solid #e9ecef; background: #fff; object-fit: contain;">
+                    {% endif %}
+                    <div>
+                        <div class="fw-bold text-dark">{{ user.username }}</div>
+                        <small class="text-muted">{% if user.role == 'admin' %}{{ support_email }}{% else %}{{ user.email }}{% endif %}</small>
+                        <div class="badge bg-success-subtle text-success mt-1">
+                            <i class="fas fa-circle me-1" style="font-size: 6px;"></i>Online
+                        </div>
+                    </div>
+                </div>
+                <button class="btn btn-sm btn-outline-secondary" id="closeClientMenu">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+        </div>
+        <nav class="nav flex-column p-3">
+            <a class="nav-link text-dark py-3 border-bottom" href="{% url 'client_dashboard' %}">
+                <i class="fas fa-tachometer-alt me-3 text-primary"></i>My Dashboard
+            </a>
+            <a class="nav-link text-dark py-3 border-bottom" href="{% url 'profile' %}">
+                <i class="fas fa-user me-3 text-success"></i>My Profile
+            </a>
+            <a class="nav-link text-dark py-3 border-bottom d-flex justify-content-between align-items-center" href="{% url 'notifications_list' %}">
+                <span><i class="fas fa-bell me-3 text-warning"></i>Notifications</span>
+                {% if unread_notification_count > 0 %}
+                    <span class="badge bg-danger rounded-pill">{{ unread_notification_count }}</span>
+                {% endif %}
+            </a>
+            <a class="nav-link text-dark py-3 border-bottom" href="{% url 'contact_us' %}">
+                <i class="fas fa-phone me-3 text-info"></i>Contact Us
+            </a>
+            <a class="nav-link text-danger py-3 mt-3" href="{% url 'logout' %}">
+                <i class="fas fa-sign-out-alt me-3"></i>Logout
+            </a>
+        </nav>
+    </div>
+
+    <div class="container" style="margin-top: 80px; padding-bottom: 2rem;">
+        {% if messages %}
+            {% for message in messages %}
+                <div class="alert alert-{{ message.tags }} alert-dismissible fade show">
+                    <i class="fas fa-info-circle me-2"></i>{{ message }}
+                    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                </div>
+            {% endfor %}
+        {% endif %}
+
+        <div class="main-content">
+            {% block content %}
+            {% endblock %}
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        // Client mobile menu functionality
+        const clientMobileMenuBtn = document.getElementById('clientMobileMenuBtn');
+        const clientMobileMenu = document.getElementById('clientMobileMenu');
+        const menuOverlay = document.getElementById('menuOverlay');
+        const closeClientMenu = document.getElementById('closeClientMenu');
+        
+        if (clientMobileMenuBtn) {
+            clientMobileMenuBtn.addEventListener('click', function() {
+                clientMobileMenu.classList.toggle('active');
+                menuOverlay.classList.toggle('active');
+            });
+        }
+        
+        if (closeClientMenu) {
+            closeClientMenu.addEventListener('click', function() {
+                clientMobileMenu.classList.remove('active');
+                menuOverlay.classList.remove('active');
+            });
+        }
+        
+        if (menuOverlay) {
+            menuOverlay.addEventListener('click', function() {
+                clientMobileMenu.classList.remove('active');
+                menuOverlay.classList.remove('active');
+            });
+        }
+        
+        // Close menu when clicking nav links on mobile
+        document.querySelectorAll('.client-mobile-menu .nav-link').forEach(link => {
+            link.addEventListener('click', function() {
+                if (window.innerWidth < 768) {
+                    clientMobileMenu.classList.remove('active');
+                    menuOverlay.classList.remove('active');
+                }
+            });
+        });
+    </script>
+</body>
+</html>

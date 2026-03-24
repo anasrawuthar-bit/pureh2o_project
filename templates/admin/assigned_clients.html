@@ -1,0 +1,206 @@
+{% extends 'admin_base.html' %}
+{% block page_title %}Assigned Clients{% endblock %}
+{% block breadcrumb %}
+<li class="breadcrumb-item"><a href="{% url 'admin_dashboard' %}">Home</a></li>
+<li class="breadcrumb-item active">Assigned Clients</li>
+{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+    <div>
+        <h5 class="mb-0">Clients with Assigned Products</h5>
+        <small class="text-muted">Manage active clients and their assigned products</small>
+    </div>
+    <div class="d-flex align-items-center gap-2">
+        <form method="get" class="d-flex align-items-center gap-2" id="assignedClientsSearchForm">
+            <input type="text" name="q" value="{{ search_query }}" id="assignedClientsSearchInput"
+                class="form-control form-control-sm" placeholder="Search name / phone" style="min-width:220px;">
+            <button type="submit" class="btn btn-outline-primary btn-sm">Search</button>
+            {% if search_query %}
+            <button type="button" class="btn btn-outline-secondary btn-sm" id="assignedClientsClearBtn">Clear</button>
+            {% else %}
+            <button type="button" class="btn btn-outline-secondary btn-sm" id="assignedClientsClearBtn"
+                style="display:none;">Clear</button>
+            {% endif %}
+        </form>
+        <div class="badge bg-success fs-6" id="assignedClientsCountBadge">{{ clients_with_products|length }} Active
+        </div>
+    </div>
+</div>
+
+<div class="card" id="assignedClientsResults">
+    <div class="card-body">
+        {% if clients_with_products %}
+        <div class="table-responsive">
+            <table class="table table-hover">
+                <thead class="table-light">
+                    <tr>
+                        <th>Client</th>
+                        <th>Assigned Products</th>
+                        <th>Latest Assignment</th>
+                        <th>Status</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in clients_with_products %}
+                    <tr class="clickable-row" style="cursor:pointer;"
+                        data-href="{% url 'edit_client' item.client.id %}">
+                        <td>
+                            <div class="d-flex align-items-center">
+                                <div class="avatar bg-success text-white rounded-circle me-3 d-flex align-items-center justify-content-center"
+                                    style="width:45px;height:45px;">{{ item.client.username|first|upper }}</div>
+                                <div>
+                                    <div class="fw-bold text-primary">{{ item.client.username }}</div>
+                                    <small class="text-muted">{{ item.client.email }}</small>
+                                    <div><small class="text-muted">{{ item.client.phone|default:"No phone" }}</small>
+                                    </div>
+                                </div>
+                            </div>
+                        </td>
+                        <td>
+                            {% if item.product_assignment %}
+                            <div class="fw-semibold">{{ item.active_assignment_count }} active product(s)</div>
+                            <div class="mt-1 d-flex flex-wrap gap-1">
+                                {% for assignment in item.product_assignments|slice:":3" %}
+                                <span class="badge bg-light text-dark">{{ assignment.product.name }}</span>
+                                {% endfor %}
+                                {% if item.active_assignment_count > 3 %}
+                                <span class="badge bg-secondary">+{{ item.active_assignment_count|add:"-3" }}
+                                    more</span>
+                                {% endif %}
+                            </div>
+                            {% else %}
+                            <span class="text-muted">No product assigned</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if item.product_assignment %}
+                            <div class="fw-semibold">{{ item.product_assignment.product.name }}</div>
+                            <div>{{ item.product_assignment.assigned_date|date:"M d, Y" }}</div>
+                            <small class="text-muted">{{ item.product_assignment.assigned_date|date:"H:i" }}
+                                (latest)</small>
+                            {% else %}
+                            <span class="text-muted">-</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if item.client.is_active %}
+                            <span class="badge bg-success"><i class="fas fa-check-circle me-1"></i>Active</span>
+                            {% else %}
+                            <span class="badge bg-danger"><i class="fas fa-times-circle me-1"></i>Inactive</span>
+                            {% endif %}
+                        </td>
+                        <td onclick="event.stopPropagation()">
+                            {% if item.client.phone %}
+                            <a href="tel:{{ item.client.phone }}" class="btn btn-outline-success btn-sm"
+                                title="Call Client">
+                                <i class="fas fa-phone"></i>
+                            </a>
+                            {% endif %}
+                            {% if item.client.is_active %}
+                            <a href="{% url 'toggle_user_status' item.client.id %}"
+                                class="btn btn-outline-danger btn-sm">
+                                <i class="fas fa-ban me-1"></i>Deactivate
+                            </a>
+                            {% else %}
+                            <a href="{% url 'toggle_user_status' item.client.id %}"
+                                class="btn btn-outline-success btn-sm">
+                                <i class="fas fa-check me-1"></i>Activate
+                            </a>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="text-center py-5">
+            <i class="fas fa-user-plus fa-4x text-muted mb-3"></i>
+            {% if search_query %}
+            <h4>No matching clients</h4>
+            <p class="text-muted">No assigned clients matched "{{ search_query }}".</p>
+            <a href="{% url 'assigned_clients' %}" class="btn btn-outline-secondary"><i
+                    class="fas fa-rotate-left me-1"></i>Clear Search</a>
+            {% else %}
+            <h4>No Assigned Clients</h4>
+            <p class="text-muted">No clients have been assigned products yet.</p>
+            <a href="{% url 'pending_approvals' %}" class="btn btn-warning"><i class="fas fa-clock me-1"></i>Check
+                Pending Approvals</a>
+            {% endif %}
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<script>
+    (function () {
+        const searchForm = document.getElementById('assignedClientsSearchForm');
+        const searchInput = document.getElementById('assignedClientsSearchInput');
+        const clearButton = document.getElementById('assignedClientsClearBtn');
+        const resultsContainer = document.getElementById('assignedClientsResults');
+        const countBadge = document.getElementById('assignedClientsCountBadge');
+        if (!searchForm || !searchInput || !resultsContainer || !countBadge || !clearButton) {
+            return;
+        }
+
+        const parser = new DOMParser();
+        let debounceTimer = null;
+
+        function fetchAssignedClients() {
+            const query = searchInput.value.trim();
+            const targetUrl = new URL(window.location.href);
+            if (query) {
+                targetUrl.searchParams.set('q', query);
+            } else {
+                targetUrl.searchParams.delete('q');
+            }
+
+            fetch(targetUrl.toString(), {
+                headers: { 'X-Requested-With': 'XMLHttpRequest' },
+            })
+                .then(function (response) { return response.text(); })
+                .then(function (html) {
+                    const doc = parser.parseFromString(html, 'text/html');
+                    const nextResults = doc.getElementById('assignedClientsResults');
+                    const nextCount = doc.getElementById('assignedClientsCountBadge');
+                    if (nextResults) {
+                        resultsContainer.innerHTML = nextResults.innerHTML;
+                    }
+                    if (nextCount) {
+                        countBadge.textContent = nextCount.textContent;
+                    }
+                    const cleanUrl = new URL(window.location.origin + window.location.pathname);
+                    if (query) {
+                        cleanUrl.searchParams.set('q', query);
+                    }
+                    window.history.replaceState({}, '', cleanUrl.toString());
+                    clearButton.style.display = query ? '' : 'none';
+                })
+                .catch(function () { });
+        }
+
+        searchForm.addEventListener('submit', function (event) {
+            event.preventDefault();
+            fetchAssignedClients();
+        });
+
+        searchInput.addEventListener('input', function () {
+            clearTimeout(debounceTimer);
+            debounceTimer = setTimeout(fetchAssignedClients, 350);
+        });
+
+        clearButton.addEventListener('click', function () {
+            searchInput.value = '';
+            fetchAssignedClients();
+            searchInput.focus();
+        });
+        // Handle clickable rows
+        document.querySelectorAll('.clickable-row').forEach(row => {
+            row.addEventListener('click', function () {
+                window.location.href = this.dataset.href;
+            });
+        });
+    })();
+</script>
+{% endblock %}

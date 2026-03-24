@@ -1,0 +1,100 @@
+{% extends 'admin_base.html' %}
+{% block page_title %}Manage Users{% endblock %}
+{% block breadcrumb %}
+<li class="breadcrumb-item"><a href="{% url 'admin_dashboard' %}">Home</a></li>
+<li class="breadcrumb-item active">Manage Users</li>
+{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h5 class="mb-0">All Clients</h5>
+    <div>
+        <button class="btn btn-outline-primary btn-sm me-2"><i class="fas fa-download me-1"></i>Export</button>
+        <button class="btn btn-primary btn-sm"><i class="fas fa-plus me-1"></i>Add Client</button>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-body">
+        {% if clients %}
+        <div class="table-responsive">
+            <table class="table table-hover">
+                <thead class="table-light">
+                    <tr>
+                        <th>Client</th>
+                        <th>Contact</th>
+                        <th>Status</th>
+                        <th>Registered</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for client in clients %}
+                    <tr class="clickable-row" style="cursor:pointer;" data-href="{% url 'edit_client' client.id %}">
+                        <td>
+                            <div class="d-flex align-items-center">
+                                <div class="avatar bg-primary text-white rounded-circle me-3 d-flex align-items-center justify-content-center"
+                                    style="width:40px;height:40px;">{{ client.username|first|upper }}</div>
+                                <div>
+                                    <div class="fw-bold text-primary">{{ client.username }}</div>
+                                    <small class="text-muted">ID: #{{ client.id }}</small>
+                                </div>
+                            </div>
+                        </td>
+                        <td>
+                            <div>{{ client.email }}</div>
+                            <small class="text-muted">{{ client.phone|default:"No phone" }}</small>
+                        </td>
+                        <td>
+                            {% if client.is_active %}
+                            <span class="badge bg-success">Active</span>
+                            {% else %}
+                            <span class="badge bg-danger">Inactive</span>
+                            {% endif %}
+                            {% if client.is_approved %}
+                            <span class="badge bg-info">Approved</span>
+                            {% else %}
+                            <span class="badge bg-warning">Pending</span>
+                            {% endif %}
+                        </td>
+                        <td>{{ client.created_at|date:"M d, Y" }}</td>
+                        <td onclick="event.stopPropagation()">
+                            {% if not client.is_approved %}
+                            <a href="{% url 'assign_product' client.id %}" class="btn btn-success btn-sm">
+                                <i class="fas fa-check me-1"></i>Approve
+                            </a>
+                            {% endif %}
+                            {% if client.is_active %}
+                            <a href="{% url 'toggle_user_status' client.id %}" class="btn btn-outline-danger btn-sm">
+                                <i class="fas fa-ban me-1"></i>Deactivate
+                            </a>
+                            {% else %}
+                            <a href="{% url 'toggle_user_status' client.id %}" class="btn btn-outline-success btn-sm">
+                                <i class="fas fa-check me-1"></i>Activate
+                            </a>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="text-center py-5">
+            <i class="fas fa-users fa-3x text-muted mb-3"></i>
+            <h5>No clients found</h5>
+            <p class="text-muted">No client accounts have been created yet.</p>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    document.querySelectorAll('.clickable-row').forEach(row => {
+        row.addEventListener('click', function () {
+            window.location.href = this.dataset.href;
+        });
+    });
+</script>
+{% endblock %}

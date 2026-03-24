@@ -1,0 +1,864 @@
+{% extends 'base.html' %}
+
+{% block title %}My Dashboard - PureH2O{% endblock %}
+
+{% block content %}
+<div class="client-dash">
+    <section class="dash-hero mb-4">
+        <div class="row g-4 align-items-center position-relative">
+            <div class="col-lg-8">
+                <p class="dash-kicker mb-2">Welcome back, {{ user.username }}</p>
+                <h1 class="dash-title mb-3">Good to see you, {{ user.username }}.</h1>
+                <p class="dash-subtitle mb-0">
+                    Track your assigned systems, stay ahead of spare replacement dates, and contact support from one screen.
+                </p>
+            </div>
+            <div class="col-lg-4">
+                <div class="hero-metrics">
+                    <div class="hero-metric">
+                        <span class="metric-label">Active Systems</span>
+                        <span class="metric-value">{{ products|length }}</span>
+                    </div>
+                    <div class="hero-metric">
+                        <span class="metric-label">Open Alerts</span>
+                        <span class="metric-value">{{ spare_alerts|length }}</span>
+                    </div>
+                    <div class="hero-metric">
+                        <span class="metric-label">Next Due Date</span>
+                        <span class="metric-value">
+                            {% if spare_alerts %}
+                                {{ spare_alerts.0.due_date|date:"M d" }}
+                            {% else %}
+                                None
+                            {% endif %}
+                        </span>
+                    </div>
+                    <div class="hero-metric">
+                        <span class="metric-label">Support Line</span>
+                        <span class="metric-value">{{ support_phone }}</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section class="row g-3 mb-4 dash-fade-row">
+        <div class="col-sm-6 col-xl-3">
+            <article class="stat-tile">
+                <div class="stat-icon stat-icon-primary">
+                    <i class="fas fa-cube"></i>
+                </div>
+                <p class="stat-label mb-1">Assigned Products</p>
+                <h2 class="stat-value mb-0">{{ products|length }}</h2>
+            </article>
+        </div>
+        <div class="col-sm-6 col-xl-3">
+            <article class="stat-tile">
+                <div class="stat-icon stat-icon-warning">
+                    <i class="fas fa-bell"></i>
+                </div>
+                <p class="stat-label mb-1">Maintenance Alerts</p>
+                <h2 class="stat-value mb-0">{{ spare_alerts|length }}</h2>
+            </article>
+        </div>
+        <div class="col-sm-6 col-xl-3">
+            <article class="stat-tile">
+                <div class="stat-icon stat-icon-success">
+                    <i class="fas fa-calendar-check"></i>
+                </div>
+                <p class="stat-label mb-1">Closest Alert</p>
+                <h2 class="stat-value mb-0">
+                    {% if spare_alerts %}
+                        {{ spare_alerts.0.days_left }}d
+                    {% else %}
+                        0d
+                    {% endif %}
+                </h2>
+            </article>
+        </div>
+        <div class="col-sm-6 col-xl-3">
+            <article class="stat-tile">
+                <div class="stat-icon stat-icon-info">
+                    <i class="fas fa-headset"></i>
+                </div>
+                <p class="stat-label mb-1">Support Contact</p>
+                <h2 class="stat-value mb-0">{{ support_phone }}</h2>
+            </article>
+        </div>
+    </section>
+
+    {% if spare_alerts %}
+        <section class="dash-panel mb-4">
+            <div class="panel-head">
+                <div>
+                    <h2 class="panel-title mb-1">Maintenance Alerts</h2>
+                    <p class="panel-subtitle mb-0">
+                        Upcoming and overdue spare changes for your active systems.
+                    </p>
+                </div>
+                <a href="{% url 'notifications_list' %}" class="btn btn-outline-primary btn-sm panel-link">
+                    <i class="fas fa-list me-1"></i>All Alerts
+                </a>
+            </div>
+            <div class="row g-3 dash-fade-row">
+                {% for alert in spare_alerts|slice:":8" %}
+                    <div class="col-md-6 col-xl-4">
+                        <article class="alert-card {% if alert.status == 'overdue' %}alert-critical{% elif alert.status == 'due_today' %}alert-warning{% elif alert.status == 'due_soon' %}alert-upcoming{% else %}alert-calm{% endif %}">
+                            <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                                <div>
+                                    <h3 class="alert-title mb-1">{{ alert.spare_name }}</h3>
+                                    <p class="alert-product mb-0">{{ alert.product_name }}</p>
+                                </div>
+                                <span class="badge alert-badge {% if alert.status == 'overdue' %}bg-danger{% elif alert.status == 'due_today' %}bg-warning text-dark{% elif alert.status == 'due_soon' %}bg-info text-dark{% else %}bg-secondary{% endif %}">
+                                    {% if alert.status == 'overdue' %}
+                                        Overdue
+                                    {% elif alert.status == 'due_today' %}
+                                        Due Today
+                                    {% elif alert.status == 'due_soon' %}
+                                        Due Soon
+                                    {% else %}
+                                        Upcoming
+                                    {% endif %}
+                                </span>
+                            </div>
+                            <div class="alert-meta mb-3">
+                                <span><i class="fas fa-calendar-alt me-1"></i>{{ alert.due_date|date:"M d, Y" }}</span>
+                                <span>
+                                    {% if alert.status == 'overdue' %}
+                                        {{ alert.days_overdue }} day(s) late
+                                    {% else %}
+                                        {{ alert.days_left }} day(s) left
+                                    {% endif %}
+                                </span>
+                            </div>
+                            {% if alert.client_response == 'accepted' %}
+                                <p class="alert-note note-accepted mb-3">
+                                    <i class="fas fa-circle-check me-1"></i>Replacement submitted
+                                    {% if alert.response_note %}- {{ alert.response_note }}{% endif %}
+                                </p>
+                            {% elif alert.client_response == 'denied' %}
+                                <p class="alert-note note-denied mb-3">
+                                    <i class="fas fa-circle-xmark me-1"></i>Replacement denied
+                                    {% if alert.response_note %}- {{ alert.response_note }}{% endif %}
+                                </p>
+                            {% endif %}
+                            <a href="{% url 'product_detail' alert.client_product_id %}" class="alert-link">
+                                Open Product <i class="fas fa-arrow-right ms-1"></i>
+                            </a>
+                        </article>
+                    </div>
+                {% endfor %}
+            </div>
+            {% if spare_alerts|length > 8 %}
+                <p class="small text-muted mt-3 mb-0">Showing the nearest 8 alerts.</p>
+            {% endif %}
+        </section>
+    {% endif %}
+
+    {% if products %}
+        <section class="dash-panel mb-4">
+            <div class="panel-head">
+                <div>
+                    <h2 class="panel-title mb-1">Assigned Products</h2>
+                    <p class="panel-subtitle mb-0">
+                        Review each product and open the maintenance timeline.
+                    </p>
+                </div>
+                <span class="pill-count">{{ products|length }} Active</span>
+            </div>
+
+            <div class="row g-4 dash-fade-row">
+                {% for client_product in products %}
+                    <div class="col-md-6 col-xl-4">
+                        <article class="product-card">
+                            <div class="product-media">
+                                {% if client_product.product.image %}
+                                    <img src="{{ client_product.product.image.url }}" alt="{{ client_product.product.name }}" onerror="this.onerror=null;this.src='{{ company_logo }}';this.style.objectFit='contain';this.style.background='#fff';">
+                                {% else %}
+                                    <img src="{{ company_logo }}" alt="{{ client_product.product.name }}" style="object-fit: contain; background: #fff;">
+                                {% endif %}
+                                <span class="product-status">
+                                    <i class="fas fa-circle"></i>Active
+                                </span>
+                            </div>
+                            <div class="product-body">
+                                <h3 class="product-title mb-1">{{ client_product.product.name }}</h3>
+                                <p class="product-description mb-0">
+                                    {{ client_product.product.description|default:"No description available."|truncatechars:140 }}
+                                </p>
+                                <div class="product-meta">
+                                    <span><i class="fas fa-calendar-plus me-1"></i>{{ client_product.assigned_date|date:"M d, Y" }}</span>
+                                    <span><i class="fas fa-clock me-1"></i>{{ client_product.assigned_date|timesince }}</span>
+                                </div>
+                                <a href="{% url 'product_detail' client_product.id %}" class="btn btn-primary w-100 mt-auto">
+                                    <i class="fas fa-eye me-1"></i>View Maintenance
+                                </a>
+                            </div>
+                        </article>
+                    </div>
+                {% endfor %}
+            </div>
+        </section>
+    {% else %}
+        <section class="dash-panel mb-4 empty-panel">
+            <div class="text-center">
+                <div class="empty-icon mx-auto mb-3">
+                    <img src="{{ company_logo }}" alt="PureH2O">
+                </div>
+                <h2 class="panel-title mb-2">No Product Assigned Yet</h2>
+                <p class="panel-subtitle mb-4">
+                    Your profile is ready. An admin will assign your water system soon.
+                </p>
+                <div class="row g-3 mb-4 text-start">
+                    <div class="col-md-4">
+                        <div class="empty-step">
+                            <h3>1. Account Ready</h3>
+                            <p>Your profile and contact details are active.</p>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="empty-step">
+                            <h3>2. Waiting Assignment</h3>
+                            <p>An admin links your purifier to this account.</p>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="empty-step">
+                            <h3>3. Maintenance Live</h3>
+                            <p>Dashboard updates with schedule and reminders.</p>
+                        </div>
+                    </div>
+                </div>
+                <a href="{% url 'contact_us' %}" class="btn btn-primary">
+                    <i class="fas fa-phone me-1"></i>Contact Support
+                </a>
+            </div>
+        </section>
+    {% endif %}
+
+    <section class="dash-panel mb-2">
+        <div class="panel-head">
+            <div>
+                <h2 class="panel-title mb-1">Quick Support Actions</h2>
+                <p class="panel-subtitle mb-0">Need help now? Reach the support team in one click.</p>
+            </div>
+        </div>
+        <div class="row g-3 dash-fade-row">
+            <div class="col-md-4">
+                <div class="action-card">
+                    <div class="action-icon action-icon-call"><i class="fas fa-phone"></i></div>
+                    <h3>Call Support</h3>
+                    <p>Immediate help from the service team.</p>
+                    <button type="button" class="btn btn-success w-100" onclick="callSupport('{{ support_phone|escapejs }}', 'client_dashboard')">
+                        <i class="fas fa-phone me-1"></i>Call {{ support_phone }}
+                    </button>
+                </div>
+            </div>
+            <div class="col-md-4">
+                <div class="action-card">
+                    <div class="action-icon action-icon-contact"><i class="fas fa-envelope"></i></div>
+                    <h3>Email Support</h3>
+                    <p>Send a detailed issue report to the support team.</p>
+                    <a href="mailto:{{ support_email }}" class="btn btn-outline-secondary w-100">
+                        <i class="fas fa-envelope me-1"></i>Email {{ support_email }}
+                    </a>
+                </div>
+            </div>
+            <div class="col-md-4">
+                <div class="action-card">
+                    <div class="action-icon action-icon-contact"><i class="fas fa-envelope-open-text"></i></div>
+                    <h3>Open Contact Page</h3>
+                    <p>See all support channels and office details.</p>
+                    <a href="{% url 'contact_us' %}" class="btn btn-outline-primary w-100">
+                        <i class="fas fa-arrow-up-right-from-square me-1"></i>Contact Us
+                    </a>
+                </div>
+            </div>
+        </div>
+    </section>
+</div>
+
+<form id="supportCsrfForm" class="d-none">{% csrf_token %}</form>
+
+<script>
+const supportCallActionUrl = '{% url "support_call_action" %}';
+
+function getCsrfToken() {
+    const input = document.querySelector('#supportCsrfForm input[name=csrfmiddlewaretoken]');
+    if (input) {
+        return input.value;
+    }
+    return '';
+}
+
+function logSupportCall(action, sourceScreen, phoneNumber, note = '') {
+    return fetch(supportCallActionUrl, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-CSRFToken': getCsrfToken(),
+        },
+        body: JSON.stringify({
+            action: action,
+            source_screen: sourceScreen,
+            phone_number: phoneNumber,
+            note: note,
+        }),
+    });
+}
+
+function callSupport(phoneNumber, sourceScreen) {
+    logSupportCall('call_now', sourceScreen, phoneNumber).finally(() => {
+        window.location.href = 'tel:' + phoneNumber;
+    });
+}
+</script>
+
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap');
+
+.client-dash {
+    --dash-bg: #f3f8fb;
+    --dash-surface: #ffffff;
+    --dash-ink: #06253a;
+    --dash-muted: #5d7386;
+    --dash-primary: #0e7490;
+    --dash-primary-deep: #0d5f78;
+    --dash-success: #1f9d6a;
+    --dash-warning: #d97706;
+    --dash-danger: #d64242;
+    --dash-info: #0f99bc;
+    --dash-border: #d8e5ee;
+    --dash-shadow: 0 18px 35px rgba(7, 40, 61, 0.08);
+    font-family: 'Manrope', sans-serif;
+    color: var(--dash-ink);
+}
+
+.client-dash h1,
+.client-dash h2,
+.client-dash h3,
+.client-dash h4 {
+    font-family: 'Space Grotesk', 'Manrope', sans-serif;
+    letter-spacing: -0.02em;
+}
+
+.dash-hero {
+    position: relative;
+    overflow: hidden;
+    border-radius: 26px;
+    padding: 2rem;
+    background:
+        radial-gradient(circle at 12% 20%, rgba(255, 255, 255, 0.2), transparent 42%),
+        radial-gradient(circle at 80% 20%, rgba(255, 255, 255, 0.14), transparent 40%),
+        linear-gradient(130deg, var(--dash-primary-deep) 0%, var(--dash-primary) 52%, #1e8c68 100%);
+    color: #fff;
+    box-shadow: var(--dash-shadow);
+}
+
+.dash-hero::after {
+    content: '';
+    position: absolute;
+    width: 260px;
+    height: 260px;
+    right: -95px;
+    bottom: -110px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.12);
+}
+
+.dash-kicker {
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+    font-size: 0.75rem;
+    font-weight: 700;
+    opacity: 0.85;
+}
+
+.dash-title {
+    font-size: clamp(1.6rem, 3.3vw, 2.4rem);
+    line-height: 1.1;
+}
+
+.dash-subtitle {
+    max-width: 60ch;
+    font-weight: 500;
+    opacity: 0.95;
+}
+
+.hero-metrics {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.7rem;
+    position: relative;
+    z-index: 2;
+}
+
+.hero-metric {
+    background: rgba(255, 255, 255, 0.16);
+    border: 1px solid rgba(255, 255, 255, 0.28);
+    border-radius: 14px;
+    padding: 0.7rem 0.75rem;
+    backdrop-filter: blur(2px);
+}
+
+.metric-label {
+    display: block;
+    font-size: 0.72rem;
+    opacity: 0.85;
+    margin-bottom: 0.2rem;
+}
+
+.metric-value {
+    display: block;
+    font-size: 1.02rem;
+    font-weight: 700;
+    word-break: break-word;
+}
+
+.stat-tile {
+    height: 100%;
+    background: linear-gradient(180deg, #ffffff 0%, #f7fbff 100%);
+    border: 1px solid var(--dash-border);
+    border-radius: 18px;
+    padding: 1rem;
+    box-shadow: 0 8px 20px rgba(8, 37, 56, 0.06);
+    transition: transform 0.25s ease, box-shadow 0.25s ease;
+}
+
+.stat-tile:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 16px 26px rgba(8, 37, 56, 0.1);
+}
+
+.stat-icon {
+    width: 2.3rem;
+    height: 2.3rem;
+    border-radius: 11px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 0.8rem;
+}
+
+.stat-icon-primary {
+    background: rgba(14, 116, 144, 0.16);
+    color: var(--dash-primary);
+}
+
+.stat-icon-warning {
+    background: rgba(217, 119, 6, 0.16);
+    color: var(--dash-warning);
+}
+
+.stat-icon-success {
+    background: rgba(31, 157, 106, 0.16);
+    color: var(--dash-success);
+}
+
+.stat-icon-info {
+    background: rgba(15, 153, 188, 0.14);
+    color: var(--dash-info);
+}
+
+.stat-label {
+    color: var(--dash-muted);
+    font-size: 0.82rem;
+    font-weight: 600;
+}
+
+.stat-value {
+    font-size: 1.45rem;
+    color: var(--dash-ink);
+}
+
+.dash-panel {
+    background: var(--dash-surface);
+    border: 1px solid var(--dash-border);
+    border-radius: 22px;
+    padding: 1.2rem;
+    box-shadow: 0 10px 24px rgba(8, 37, 56, 0.06);
+}
+
+.panel-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 1rem;
+    margin-bottom: 1rem;
+}
+
+.panel-title {
+    font-size: 1.28rem;
+    color: var(--dash-ink);
+}
+
+.panel-subtitle {
+    color: var(--dash-muted);
+    font-weight: 500;
+}
+
+.pill-count {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.4rem 0.75rem;
+    border-radius: 999px;
+    border: 1px solid rgba(14, 116, 144, 0.22);
+    background: rgba(14, 116, 144, 0.08);
+    color: var(--dash-primary);
+    font-size: 0.8rem;
+    font-weight: 700;
+}
+
+.alert-card {
+    position: relative;
+    height: 100%;
+    background: #fbfeff;
+    border: 1px solid var(--dash-border);
+    border-radius: 16px;
+    padding: 1rem;
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.alert-card::before {
+    content: '';
+    position: absolute;
+    top: 10px;
+    bottom: 10px;
+    left: 0;
+    width: 4px;
+    border-radius: 999px;
+    background: #8ba5b8;
+}
+
+.alert-card:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 14px 22px rgba(8, 37, 56, 0.09);
+}
+
+.alert-critical {
+    background: #fff7f7;
+    border-color: rgba(214, 66, 66, 0.26);
+}
+
+.alert-critical::before {
+    background: var(--dash-danger);
+}
+
+.alert-warning {
+    background: #fff8ef;
+    border-color: rgba(217, 119, 6, 0.28);
+}
+
+.alert-warning::before {
+    background: var(--dash-warning);
+}
+
+.alert-upcoming {
+    background: #f1fbff;
+    border-color: rgba(15, 153, 188, 0.25);
+}
+
+.alert-upcoming::before {
+    background: var(--dash-info);
+}
+
+.alert-calm::before {
+    background: #7f95a6;
+}
+
+.alert-title {
+    font-size: 1.05rem;
+    color: var(--dash-ink);
+}
+
+.alert-product {
+    color: var(--dash-muted);
+    font-size: 0.85rem;
+    font-weight: 600;
+}
+
+.alert-badge {
+    font-size: 0.68rem;
+}
+
+.alert-meta {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.5rem;
+    color: var(--dash-muted);
+    font-size: 0.82rem;
+    font-weight: 600;
+}
+
+.alert-note {
+    border-radius: 10px;
+    padding: 0.5rem 0.6rem;
+    font-size: 0.78rem;
+    font-weight: 700;
+}
+
+.note-accepted {
+    background: rgba(14, 116, 144, 0.12);
+    color: var(--dash-primary);
+}
+
+.note-denied {
+    background: rgba(214, 66, 66, 0.12);
+    color: var(--dash-danger);
+}
+
+.alert-link {
+    color: var(--dash-primary);
+    font-weight: 700;
+    text-decoration: none;
+    font-size: 0.86rem;
+}
+
+.alert-link:hover {
+    color: var(--dash-primary-deep);
+}
+
+.product-card {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    background: #fff;
+    border: 1px solid var(--dash-border);
+    border-radius: 18px;
+    overflow: hidden;
+    transition: transform 0.24s ease, box-shadow 0.24s ease;
+}
+
+.product-card:hover {
+    transform: translateY(-5px);
+    box-shadow: 0 18px 28px rgba(8, 37, 56, 0.1);
+}
+
+.product-media {
+    position: relative;
+    height: 190px;
+    background: linear-gradient(150deg, #e7f4f8, #f5fbfe);
+}
+
+.product-media img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.product-status {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.35rem 0.65rem;
+    border-radius: 999px;
+    background: rgba(8, 133, 81, 0.95);
+    color: #fff;
+    font-size: 0.74rem;
+    font-weight: 700;
+}
+
+.product-status i {
+    font-size: 0.4rem;
+}
+
+.product-body {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 0.8rem;
+    padding: 1rem;
+}
+
+.product-title {
+    font-size: 1.18rem;
+    color: var(--dash-ink);
+}
+
+.product-description {
+    color: var(--dash-muted);
+    font-size: 0.9rem;
+    line-height: 1.45;
+    min-height: 2.7rem;
+}
+
+.product-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    color: var(--dash-muted);
+    font-size: 0.8rem;
+    font-weight: 600;
+}
+
+.empty-panel {
+    background: linear-gradient(180deg, #ffffff 0%, #f7fbff 100%);
+}
+
+.empty-icon {
+    width: 86px;
+    height: 86px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(14, 116, 144, 0.1);
+}
+
+.empty-icon img {
+    width: 52px;
+    height: 52px;
+    object-fit: contain;
+}
+
+.empty-step {
+    height: 100%;
+    border: 1px solid var(--dash-border);
+    border-radius: 14px;
+    padding: 0.9rem;
+    background: #fff;
+}
+
+.empty-step h3 {
+    font-size: 0.98rem;
+    margin-bottom: 0.45rem;
+}
+
+.empty-step p {
+    margin: 0;
+    color: var(--dash-muted);
+    font-size: 0.85rem;
+}
+
+.action-card {
+    height: 100%;
+    border: 1px solid var(--dash-border);
+    border-radius: 16px;
+    padding: 1rem;
+    background: #fbfdff;
+}
+
+.action-card h3 {
+    font-size: 1.05rem;
+    margin-bottom: 0.35rem;
+}
+
+.action-card p {
+    color: var(--dash-muted);
+    margin-bottom: 0.9rem;
+    font-size: 0.88rem;
+}
+
+.action-icon {
+    width: 2.4rem;
+    height: 2.4rem;
+    border-radius: 11px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 0.8rem;
+    font-size: 1rem;
+}
+
+.action-icon-call {
+    background: rgba(31, 157, 106, 0.16);
+    color: var(--dash-success);
+}
+
+.action-icon-contact {
+    background: rgba(14, 116, 144, 0.16);
+    color: var(--dash-primary);
+}
+
+.dash-fade-row > * {
+    opacity: 0;
+    transform: translateY(14px);
+    animation: dashReveal 0.55s ease forwards;
+}
+
+.dash-fade-row > *:nth-child(1) {
+    animation-delay: 0.03s;
+}
+
+.dash-fade-row > *:nth-child(2) {
+    animation-delay: 0.08s;
+}
+
+.dash-fade-row > *:nth-child(3) {
+    animation-delay: 0.13s;
+}
+
+.dash-fade-row > *:nth-child(4) {
+    animation-delay: 0.18s;
+}
+
+.dash-fade-row > *:nth-child(5) {
+    animation-delay: 0.23s;
+}
+
+.dash-fade-row > *:nth-child(6) {
+    animation-delay: 0.28s;
+}
+
+@keyframes dashReveal {
+    from {
+        opacity: 0;
+        transform: translateY(14px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@media (max-width: 991.98px) {
+    .dash-hero {
+        padding: 1.4rem;
+    }
+
+    .hero-metrics {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 767.98px) {
+    .panel-head {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .panel-link {
+        width: 100%;
+    }
+
+    .dash-panel,
+    .dash-hero {
+        border-radius: 18px;
+    }
+
+    .dash-title {
+        font-size: 1.7rem;
+    }
+
+    .hero-metrics {
+        grid-template-columns: 1fr;
+    }
+
+    .stat-value {
+        font-size: 1.3rem;
+    }
+
+    .product-media {
+        height: 180px;
+    }
+
+    .alert-meta {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+}
+</style>
+{% endblock %}

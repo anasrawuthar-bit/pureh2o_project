@@ -1,0 +1,242 @@
+{% extends 'admin_base.html' %}
+
+{% block page_title %}Reports{% endblock %}
+
+{% block breadcrumb %}
+<li class="breadcrumb-item"><a href="{% url 'admin_dashboard' %}">Home</a></li>
+<li class="breadcrumb-item active">Reports</li>
+{% endblock %}
+
+{% block content %}
+<div class="row mb-4">
+    <div class="col-md-3 col-6 mb-3">
+        <div class="stats-card">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <h3 class="text-primary mb-1">{{ total_clients }}</h3>
+                    <p class="text-muted mb-0 small">Total Clients</p>
+                </div>
+                <i class="fas fa-users fa-2x text-primary opacity-50"></i>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3 col-6 mb-3">
+        <div class="stats-card">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <h3 class="text-success mb-1">{{ assigned_clients }}</h3>
+                    <p class="text-muted mb-0 small">Assigned</p>
+                </div>
+                <i class="fas fa-user-check fa-2x text-success opacity-50"></i>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3 col-6 mb-3">
+        <div class="stats-card">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <h3 class="text-warning mb-1">{{ pending_clients }}</h3>
+                    <p class="text-muted mb-0 small">Pending</p>
+                </div>
+                <i class="fas fa-clock fa-2x text-warning opacity-50"></i>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3 col-6 mb-3">
+        <div class="stats-card">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <h3 class="text-info mb-1">{{ total_assignments }}</h3>
+                    <p class="text-muted mb-0 small">Assignments</p>
+                </div>
+                <i class="fas fa-link fa-2x text-info opacity-50"></i>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-12 mb-4">
+        <div class="card">
+            <div class="card-header">
+                <h5 class="mb-0"><i class="fas fa-screwdriver-wrench me-2"></i>Parts Sales Statistics</h5>
+            </div>
+            <div class="card-body pt-3">
+                <form method="get" class="border rounded-3 bg-light p-3 mb-4">
+                    <div class="row g-2 align-items-end">
+                        <div class="col-md-4">
+                            <label for="sales_start" class="form-label small text-muted mb-1">From Date</label>
+                            <input
+                                type="date"
+                                id="sales_start"
+                                name="sales_start"
+                                value="{{ sales_start }}"
+                                class="form-control"
+                            >
+                        </div>
+                        <div class="col-md-4">
+                            <label for="sales_end" class="form-label small text-muted mb-1">To Date</label>
+                            <input
+                                type="date"
+                                id="sales_end"
+                                name="sales_end"
+                                value="{{ sales_end }}"
+                                class="form-control"
+                            >
+                        </div>
+                        <div class="col-md-4 d-flex gap-2">
+                            <button type="submit" class="btn btn-primary flex-grow-1">
+                                <i class="fas fa-filter me-1"></i>Apply
+                            </button>
+                            <a href="{% url 'reports' %}" class="btn btn-outline-secondary">
+                                <i class="fas fa-rotate-left me-1"></i>Reset
+                            </a>
+                        </div>
+                    </div>
+                    <div class="mt-2 small text-muted">
+                        Showing results for <strong>{{ sales_range_label }}</strong>
+                    </div>
+                </form>
+
+                <div class="row text-center">
+                    <div class="col-md-4 col-6 mb-3">
+                        <div class="p-3">
+                            <i class="fas fa-cart-plus fa-2x text-primary mb-2"></i>
+                            <h4 class="text-primary">{{ parts_sales_total }}</h4>
+                            <small class="text-muted">Total Parts Sold</small>
+                        </div>
+                    </div>
+                    <div class="col-md-4 col-6 mb-3">
+                        <div class="p-3">
+                            <i class="fas fa-calendar-week fa-2x text-success mb-2"></i>
+                            <h4 class="text-success">{{ parts_sales_selected_range }}</h4>
+                            <small class="text-muted">Sold (Selected Range)</small>
+                        </div>
+                    </div>
+                    <div class="col-md-4 col-6 mb-3">
+                        <div class="p-3">
+                            <i class="fas fa-ban fa-2x text-danger mb-2"></i>
+                            <h4 class="text-danger">{{ parts_denied_selected_range }}</h4>
+                            <small class="text-muted">Denied (Selected Range)</small>
+                        </div>
+                    </div>
+                </div>
+                <div class="text-center">
+                    <small class="text-muted">
+                        All-Time Acceptance Rate:
+                        <strong class="text-success">{{ parts_acceptance_rate }}%</strong> |
+                        In-Range:
+                        <strong class="text-primary">{{ parts_acceptance_rate_range }}%</strong>
+                    </small>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-lg-8 mb-4">
+        <div class="card">
+            <div class="card-header">
+                <h5 class="mb-0"><i class="fas fa-ranking-star me-2"></i>Top Selling Parts</h5>
+            </div>
+            {% if top_parts_sales %}
+            <div class="px-3 pt-2 small text-muted">
+                Ranking for {{ sales_range_label }}
+            </div>
+            <div class="table-responsive">
+                <table class="table table-hover mb-0 align-middle">
+                    <thead class="table-light">
+                        <tr>
+                            <th style="width: 80px;">Rank</th>
+                            <th>Part</th>
+                            <th class="text-end">Units Sold</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for item in top_parts_sales %}
+                        <tr>
+                            <td><span class="badge bg-secondary">#{{ forloop.counter }}</span></td>
+                            <td>
+                                <div class="fw-semibold">{{ item.spare__name }}</div>
+                                <small class="text-muted">{{ item.client_product__product__name }}</small>
+                            </td>
+                            <td class="text-end fw-semibold text-success">{{ item.total_sold }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <div class="card-body text-center text-muted py-4">
+                <i class="fas fa-box-open fa-2x mb-2"></i>
+                <p class="mb-0">No parts sales recorded yet.</p>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="col-lg-4 mb-4">
+        <div class="card h-100">
+            <div class="card-header">
+                <h5 class="mb-0"><i class="fas fa-check-double me-2"></i>Sales Quality</h5>
+            </div>
+            <div class="card-body d-flex flex-column justify-content-center">
+                <div class="text-center mb-3">
+                    <h2 class="text-primary mb-1">{{ parts_acceptance_rate_range }}%</h2>
+                    <small class="text-muted">Accepted (Selected Range)</small>
+                </div>
+                <div class="progress" style="height: 12px;">
+                    <div class="progress-bar bg-primary" style="width: {{ parts_acceptance_rate_range }}%"></div>
+                </div>
+                <p class="text-muted small mt-3 mb-0 text-center">
+                    Based on accepted vs denied actions in {{ sales_range_label }}.
+                </p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header">
+                <h5 class="mb-0"><i class="fas fa-box me-2"></i>Product Assignment Report</h5>
+            </div>
+            <div class="card-body">
+                <div class="row text-center">
+                    <div class="col-md-3 col-6 mb-3">
+                        <div class="p-3">
+                            <i class="fas fa-box fa-2x text-info mb-2"></i>
+                            <h4 class="text-info">{{ total_products }}</h4>
+                            <small class="text-muted">Total Products</small>
+                        </div>
+                    </div>
+                    <div class="col-md-3 col-6 mb-3">
+                        <div class="p-3">
+                            <i class="fas fa-link fa-2x text-success mb-2"></i>
+                            <h4 class="text-success">{{ total_assignments }}</h4>
+                            <small class="text-muted">Active Assignments</small>
+                        </div>
+                    </div>
+                    <div class="col-md-3 col-6 mb-3">
+                        <div class="p-3">
+                            <i class="fas fa-percentage fa-2x text-primary mb-2"></i>
+                            <h4 class="text-primary">{{ assignment_rate }}%</h4>
+                            <small class="text-muted">Assignment Rate</small>
+                        </div>
+                    </div>
+                    <div class="col-md-3 col-6 mb-3">
+                        <div class="p-3">
+                            <i class="fas fa-calendar-plus fa-2x text-warning mb-2"></i>
+                            <h4 class="text-warning">{{ recent_registrations }}</h4>
+                            <small class="text-muted">Recent (30d)</small>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% endblock %}

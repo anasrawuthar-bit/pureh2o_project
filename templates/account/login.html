@@ -1,0 +1,59 @@
+{% extends 'base.html' %}
+{% load socialaccount %}
+
+{% block title %}Login - PureH2O{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-5">
+        <div class="card">
+            <div class="card-body p-5">
+                <div class="text-center mb-4">
+                    <i class="fas fa-tint fa-3x text-primary mb-3"></i>
+                    <h2 class="fw-bold text-primary">Welcome Back</h2>
+                    <p class="text-muted">Sign in to your PureH2O account</p>
+                </div>
+
+                <!-- Google Sign In -->
+                <div class="mb-4">
+                    <a href="{% provider_login_url 'google' %}" class="google-btn w-100 text-decoration-none text-center">
+                        <i class="fab fa-google"></i>
+                        Continue with Google
+                    </a>
+                </div>
+
+                <div class="text-center mb-4">
+                    <span class="text-muted">or</span>
+                </div>
+
+                <!-- Regular Login Form -->
+                <form method="post">
+                    {% csrf_token %}
+                    <div class="mb-3">
+                        <label for="login" class="form-label">Username or Email</label>
+                        <input type="text" class="form-control" name="login" required>
+                    </div>
+                    <div class="mb-3">
+                        <label for="password" class="form-label">Password</label>
+                        <input type="password" class="form-control" name="password" required>
+                    </div>
+                    <div class="mb-3 form-check">
+                        <input type="checkbox" class="form-check-input" name="remember">
+                        <label class="form-check-label">Remember me</label>
+                    </div>
+                    <button type="submit" class="btn btn-primary w-100 mb-3">
+                        <i class="fas fa-sign-in-alt me-2"></i>Sign In
+                    </button>
+                </form>
+
+                <div class="text-center">
+                    <p class="text-muted">
+                        Don't have an account? 
+                        <a href="{% url 'account_signup' %}" class="text-primary text-decoration-none fw-bold">Sign up</a>
+                    </p>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

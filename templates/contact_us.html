@@ -1,0 +1,388 @@
+{% extends 'base.html' %}
+
+{% block title %}Contact Support - {{ company_name }}{% endblock %}
+
+{% block content %}
+<div class="contact-shell">
+    <section class="contact-hero mb-4">
+        <div class="row g-4 align-items-center">
+            <div class="col-lg-8">
+                <p class="contact-kicker mb-2">Support Center</p>
+                <h1 class="contact-title mb-2">Contact {{ company_name }} Support</h1>
+                <p class="contact-subtitle mb-0">
+                    Reach our team for maintenance, replacement requests, installation help, and urgent purifier issues.
+                </p>
+            </div>
+            <div class="col-lg-4">
+                <div class="hero-metrics">
+                    <div class="hero-metric">
+                        <span>Primary Line</span>
+                        <strong>{{ support_phone }}</strong>
+                    </div>
+                    <div class="hero-metric">
+                        <span>Support Email</span>
+                        <strong>{{ support_email }}</strong>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <div class="row g-4">
+        <div class="col-lg-7">
+            <section class="contact-panel mb-4">
+                <div class="panel-head">
+                    <h2 class="mb-1">Reach Us Quickly</h2>
+                    <p class="mb-0">Choose your preferred support channel.</p>
+                </div>
+
+                <div class="row g-3 mb-4">
+                    <div class="col-md-6">
+                        <article class="channel-card">
+                            <span class="channel-icon channel-phone"><i class="fas fa-phone"></i></span>
+                            <h3>Phone</h3>
+                            <a href="tel:{{ support_phone }}" class="channel-link">{{ support_phone }}</a>
+                            {% if support_phone_optional %}
+                                <a href="tel:{{ support_phone_optional }}" class="channel-link muted-link">{{ support_phone_optional }}</a>
+                            {% endif %}
+                        </article>
+                    </div>
+                    <div class="col-md-6">
+                        <article class="channel-card">
+                            <span class="channel-icon channel-mail"><i class="fas fa-envelope"></i></span>
+                            <h3>Email</h3>
+                            <a href="mailto:{{ support_email }}" class="channel-link">{{ support_email }}</a>
+                            <p class="small text-muted mb-0">Best for detailed technical requests.</p>
+                        </article>
+                    </div>
+                    <div class="col-md-6">
+                        <article class="channel-card">
+                            <span class="channel-icon channel-clock"><i class="fas fa-clock"></i></span>
+                            <h3>Availability</h3>
+                            <p class="channel-text mb-1">24/7 Client Support</p>
+                            <p class="small text-muted mb-0">Urgent issues are prioritized immediately.</p>
+                        </article>
+                    </div>
+                    <div class="col-md-6">
+                        <article class="channel-card">
+                            <span class="channel-icon channel-map"><i class="fas fa-location-dot"></i></span>
+                            <h3>Office Address</h3>
+                            <p class="channel-text mb-0">{{ support_address|linebreaksbr }}</p>
+                        </article>
+                    </div>
+                </div>
+
+                <div class="row g-3">
+                    <div class="col-md-4">
+                        <button class="btn btn-success w-100" type="button" onclick="callSupport('{{ support_phone|escapejs }}', 'contact_us')">
+                            <i class="fas fa-phone me-1"></i>Call Now
+                        </button>
+                    </div>
+                    <div class="col-md-4">
+                        <button class="btn btn-outline-success w-100" type="button" onclick="openWhatsApp('{{ support_phone|escapejs }}', 'contact_us')">
+                            <i class="fab fa-whatsapp me-1"></i>WhatsApp
+                        </button>
+                    </div>
+                    <div class="col-md-4">
+                        <a class="btn btn-outline-primary w-100" href="mailto:{{ support_email }}">
+                            <i class="fas fa-envelope me-1"></i>Email Support
+                        </a>
+                    </div>
+                </div>
+            </section>
+
+            <section class="contact-panel">
+                <div class="panel-head">
+                    <h2 class="mb-1">Our Support</h2>
+                    <p class="mb-0">Common issues handled by our support engineers.</p>
+                </div>
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <div class="topic-card">
+                            <h3><i class="fas fa-filter me-2"></i>Filter Replacement</h3>
+                            <p class="mb-0">Cycle reminders, replacement confirmation, and troubleshooting after change.</p>
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <div class="topic-card">
+                            <h3><i class="fas fa-screwdriver-wrench me-2"></i>Maintenance</h3>
+                            <p class="mb-0">Scheduled service checks, purifier health review, and preventive support.</p>
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <div class="topic-card">
+                            <h3><i class="fas fa-truck-fast me-2"></i>Installation</h3>
+                            <p class="mb-0">First-time setup, relocation support, and operating guidance.</p>
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <div class="topic-card">
+                            <h3><i class="fas fa-triangle-exclamation me-2"></i>Emergency</h3>
+                            <p class="mb-0">Immediate help for severe water quality or system failure concerns.</p>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </div>
+
+        <div class="col-lg-5">
+            <section class="contact-panel h-100">
+                <div class="panel-head">
+                    <h2 class="mb-1">Support Tips</h2>
+                    <p class="mb-0">Prepare this information before calling.</p>
+                </div>
+                <ul class="mb-0 ps-3">
+                    <li class="mb-2">Your registered phone number and account username.</li>
+                    <li class="mb-2">Product model name and current issue summary.</li>
+                    <li class="mb-2">Last service date if available.</li>
+                    <li class="mb-2">Any photos or notes that can help diagnostics.</li>
+                    <li>If urgent, call support directly for fastest response.</li>
+                </ul>
+            </section>
+        </div>
+    </div>
+</div>
+
+<form id="supportCsrfForm" class="d-none">{% csrf_token %}</form>
+
+<script>
+const supportCallActionUrl = '{% url "support_call_action" %}';
+
+function getCsrfToken() {
+    const input = document.querySelector('#supportCsrfForm input[name=csrfmiddlewaretoken]');
+    return input ? input.value : '';
+}
+
+function logSupportCall(action, sourceScreen, phoneNumber, note = '') {
+    return fetch(supportCallActionUrl, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-CSRFToken': getCsrfToken(),
+        },
+        body: JSON.stringify({
+            action: action,
+            source_screen: sourceScreen,
+            phone_number: phoneNumber,
+            note: note,
+        }),
+    });
+}
+
+function callSupport(phoneNumber, sourceScreen) {
+    logSupportCall('call_now', sourceScreen, phoneNumber).finally(() => {
+        window.location.href = 'tel:' + phoneNumber;
+    });
+}
+
+function normalizePhoneForWhatsApp(phoneNumber) {
+    return (phoneNumber || '').replace(/\D/g, '');
+}
+
+function openWhatsApp(phoneNumber, sourceScreen) {
+    const normalizedPhone = normalizePhoneForWhatsApp(phoneNumber);
+    if (!normalizedPhone) {
+        alert('WhatsApp number is not configured correctly.');
+        return;
+    }
+
+    const message = encodeURIComponent('Hello, I need support for my PureH2O system.');
+    const whatsappUrl = 'https://wa.me/' + normalizedPhone + '?text=' + message;
+    logSupportCall('call_now', sourceScreen, phoneNumber, 'whatsapp_support');
+    window.open(whatsappUrl, '_blank', 'noopener');
+}
+</script>
+
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap');
+
+.contact-shell {
+    --ct-ink: #08263a;
+    --ct-muted: #5c7387;
+    --ct-primary: #0e7490;
+    --ct-primary-deep: #0a6078;
+    --ct-success: #14875e;
+    --ct-border: #d8e5ee;
+    --ct-surface: #ffffff;
+    --ct-shadow: 0 14px 30px rgba(8, 38, 58, 0.08);
+    font-family: 'Manrope', sans-serif;
+    color: var(--ct-ink);
+}
+
+.contact-shell h1,
+.contact-shell h2,
+.contact-shell h3 {
+    font-family: 'Space Grotesk', 'Manrope', sans-serif;
+    letter-spacing: -0.02em;
+}
+
+.contact-hero {
+    border-radius: 24px;
+    padding: 1.7rem;
+    background:
+        radial-gradient(circle at 12% 10%, rgba(255, 255, 255, 0.22), transparent 38%),
+        linear-gradient(128deg, var(--ct-primary-deep) 0%, var(--ct-primary) 56%, #1c9869 100%);
+    color: #fff;
+    box-shadow: var(--ct-shadow);
+}
+
+.contact-kicker {
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+    font-size: 0.74rem;
+    font-weight: 700;
+    opacity: 0.9;
+}
+
+.contact-title {
+    font-size: clamp(1.45rem, 3vw, 2.1rem);
+}
+
+.contact-subtitle {
+    max-width: 62ch;
+    opacity: 0.95;
+}
+
+.hero-metrics {
+    display: grid;
+    gap: 0.65rem;
+}
+
+.hero-metric {
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    background: rgba(255, 255, 255, 0.17);
+    border-radius: 13px;
+    padding: 0.7rem 0.8rem;
+}
+
+.hero-metric span {
+    display: block;
+    font-size: 0.74rem;
+    opacity: 0.9;
+    margin-bottom: 0.2rem;
+}
+
+.hero-metric strong {
+    display: block;
+    font-size: 0.95rem;
+    word-break: break-word;
+}
+
+.contact-panel {
+    background: var(--ct-surface);
+    border: 1px solid var(--ct-border);
+    border-radius: 18px;
+    padding: 1.1rem;
+    box-shadow: 0 10px 24px rgba(8, 38, 58, 0.06);
+}
+
+.panel-head {
+    margin-bottom: 1rem;
+}
+
+.panel-head h2 {
+    font-size: 1.2rem;
+}
+
+.panel-head p {
+    color: var(--ct-muted);
+}
+
+.channel-card {
+    height: 100%;
+    border: 1px solid var(--ct-border);
+    border-radius: 14px;
+    padding: 0.95rem;
+    background: linear-gradient(180deg, #ffffff 0%, #f8fbfe 100%);
+}
+
+.channel-icon {
+    width: 2.4rem;
+    height: 2.4rem;
+    border-radius: 11px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 0.7rem;
+}
+
+.channel-phone {
+    background: rgba(20, 135, 94, 0.15);
+    color: var(--ct-success);
+}
+
+.channel-mail {
+    background: rgba(14, 116, 144, 0.14);
+    color: var(--ct-primary);
+}
+
+.channel-clock {
+    background: rgba(222, 146, 25, 0.15);
+    color: #ba770c;
+}
+
+.channel-map {
+    background: rgba(84, 110, 132, 0.14);
+    color: #4e6375;
+}
+
+.channel-card h3 {
+    font-size: 1rem;
+    margin-bottom: 0.45rem;
+}
+
+.channel-link {
+    display: block;
+    color: var(--ct-primary);
+    font-weight: 700;
+    text-decoration: none;
+    word-break: break-word;
+}
+
+.channel-link:hover {
+    color: var(--ct-primary-deep);
+}
+
+.muted-link {
+    color: #547086;
+    font-size: 0.92rem;
+    margin-top: 0.12rem;
+}
+
+.channel-text {
+    color: var(--ct-ink);
+    font-weight: 600;
+}
+
+.topic-card {
+    height: 100%;
+    border: 1px solid var(--ct-border);
+    border-radius: 12px;
+    padding: 0.85rem 0.9rem;
+    background: #fbfdff;
+}
+
+.topic-card h3 {
+    font-size: 0.98rem;
+    margin-bottom: 0.35rem;
+}
+
+.topic-card p {
+    color: var(--ct-muted);
+    font-size: 0.88rem;
+}
+
+@media (max-width: 991.98px) {
+    .contact-hero {
+        border-radius: 18px;
+    }
+}
+
+@media (max-width: 767.98px) {
+    .contact-panel,
+    .contact-hero {
+        border-radius: 16px;
+    }
+}
+</style>
+{% endblock %}

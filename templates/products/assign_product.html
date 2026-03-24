@@ -1,0 +1,38 @@
+{% extends 'base.html' %}
+
+{% block title %}Assign Product - PureH2O{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-6">
+        <div class="card">
+            <div class="card-header">
+                <h3>Assign Product to {{ client.username }}</h3>
+            </div>
+            <div class="card-body">
+                <div class="mb-3">
+                    <strong>Client Details:</strong><br>
+                    Email: {{ client.email }}<br>
+                    Phone: {{ client.phone }}<br>
+                    Address: {{ client.address }}
+                </div>
+                
+                <form method="post">
+                    {% csrf_token %}
+                    <div class="mb-3">
+                        <label for="product_id" class="form-label">Select Product</label>
+                        <select class="form-control" name="product_id" required>
+                            <option value="">Choose a product...</option>
+                            {% for product in products %}
+                                <option value="{{ product.id }}">{{ product.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <button type="submit" class="btn btn-success">Assign Product</button>
+                    <a href="{% url 'admin_dashboard' %}" class="btn btn-secondary">Cancel</a>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

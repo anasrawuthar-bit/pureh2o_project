@@ -1,0 +1,174 @@
+{% extends 'admin_base.html' %}
+
+{% block page_title %}Edit Product{% endblock %}
+
+{% block breadcrumb %}
+<li class="breadcrumb-item"><a href="{% url 'admin_dashboard' %}">Home</a></li>
+<li class="breadcrumb-item"><a href="{% url 'all_products' %}">Products</a></li>
+<li class="breadcrumb-item active">Edit {{ product.name }}</li>
+{% endblock %}
+
+{% block content %}
+<div class="card">
+    <div class="card-header">
+        <h5 class="mb-0"><i class="fas fa-edit me-2"></i>Edit Product</h5>
+    </div>
+    <div class="card-body">
+        <form method="post" enctype="multipart/form-data">
+            {% csrf_token %}
+            <div class="row">
+                <div class="col-md-6">
+                    <div class="mb-3">
+                        <label for="name" class="form-label">Product Name</label>
+                        <input type="text" class="form-control" name="name" value="{{ product.name }}" required>
+                    </div>
+                </div>
+                <div class="col-md-6">
+                    <div class="mb-3">
+                        <label for="image" class="form-label">Product Image</label>
+                        <input type="file" class="form-control" name="image" accept="image/*">
+                        <small class="text-muted">Leave empty to keep current image</small>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="mb-3">
+                <label for="description" class="form-label">Description</label>
+                <textarea class="form-control" name="description" rows="3" required>{{ product.description }}</textarea>
+            </div>
+            
+            <div class="mb-4">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <h6>Spare Parts</h6>
+                    <button type="button" class="btn btn-outline-primary btn-sm" onclick="addSpareField()">
+                        <i class="fas fa-plus me-1"></i>Add Spare
+                    </button>
+                </div>
+                
+                <div id="spares-container">
+                    {% for spare in product.spares.all %}
+                        <div class="spare-item border rounded p-3 mb-3">
+                            <div class="row">
+                                <div class="col-md-4">
+                                    <input type="text" class="form-control" name="spare_name" placeholder="Spare part name" value="{{ spare.name }}" required>
+                                </div>
+                                <div class="col-md-3">
+                                    <input type="text" class="form-control duration-label-input" name="spare_duration" placeholder="Duration label" value="{{ spare.duration }}" required>
+                                </div>
+                                <div class="col-md-2">
+                                    <input type="number" class="form-control days-input" name="spare_days" value="{{ spare.duration_days }}" min="1" required>
+                                </div>
+                                <div class="col-md-1">
+                                    <select class="form-control preset-select" onchange="applyPreset(this)">
+                                        <option value="">-</option>
+                                        <option value="Monthly" data-days="30">M</option>
+                                        <option value="6 Months" data-days="180">6M</option>
+                                        <option value="Yearly" data-days="365">Y</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-2">
+                                    <button type="button" class="btn btn-outline-danger btn-sm w-100" onclick="removeSpareField(this)">
+                                        <i class="fas fa-trash"></i>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    {% empty %}
+                        <div class="spare-item border rounded p-3 mb-3">
+                            <div class="row">
+                                <div class="col-md-4">
+                                    <input type="text" class="form-control" name="spare_name" placeholder="Spare part name" required>
+                                </div>
+                                <div class="col-md-3">
+                                    <input type="text" class="form-control duration-label-input" name="spare_duration" placeholder="Duration label" required>
+                                </div>
+                                <div class="col-md-2">
+                                    <input type="number" class="form-control days-input" name="spare_days" min="1" placeholder="Days" required>
+                                </div>
+                                <div class="col-md-1">
+                                    <select class="form-control preset-select" onchange="applyPreset(this)">
+                                        <option value="">-</option>
+                                        <option value="Monthly" data-days="30">M</option>
+                                        <option value="6 Months" data-days="180">6M</option>
+                                        <option value="Yearly" data-days="365">Y</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-2">
+                                    <button type="button" class="btn btn-outline-danger btn-sm w-100" onclick="removeSpareField(this)">
+                                        <i class="fas fa-trash"></i>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    {% endfor %}
+                </div>
+            </div>
+            
+            <div class="d-flex justify-content-end">
+                <a href="{% url 'all_products' %}" class="btn btn-secondary me-2">Cancel</a>
+                <button type="submit" class="btn btn-primary">
+                    <i class="fas fa-save me-1"></i>Update Product
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+function applyPreset(selectElement) {
+    const selectedOption = selectElement.options[selectElement.selectedIndex];
+    const row = selectElement.closest('.row');
+    if (!row) {
+        return;
+    }
+    const daysInput = row.querySelector('.days-input');
+    const labelInput = row.querySelector('.duration-label-input');
+    const days = selectedOption.getAttribute('data-days');
+    const label = selectedOption.value;
+
+    if (days && daysInput) {
+        daysInput.value = days;
+    }
+    if (label && labelInput) {
+        labelInput.value = label;
+    }
+}
+
+function addSpareField() {
+    const container = document.getElementById('spares-container');
+    const spareItem = document.createElement('div');
+    spareItem.className = 'spare-item border rounded p-3 mb-3';
+    spareItem.innerHTML = `
+        <div class="row">
+            <div class="col-md-4">
+                <input type="text" class="form-control" name="spare_name" placeholder="Spare part name" required>
+            </div>
+            <div class="col-md-3">
+                <input type="text" class="form-control duration-label-input" name="spare_duration" placeholder="Duration label" required>
+            </div>
+            <div class="col-md-2">
+                <input type="number" class="form-control days-input" name="spare_days" min="1" placeholder="Days" required>
+            </div>
+            <div class="col-md-1">
+                <select class="form-control preset-select" onchange="applyPreset(this)">
+                    <option value="">-</option>
+                    <option value="Monthly" data-days="30">M</option>
+                    <option value="6 Months" data-days="180">6M</option>
+                    <option value="Yearly" data-days="365">Y</option>
+                </select>
+            </div>
+            <div class="col-md-2">
+                <button type="button" class="btn btn-outline-danger btn-sm w-100" onclick="removeSpareField(this)">
+                    <i class="fas fa-trash"></i>
+                </button>
+            </div>
+        </div>
+    `;
+    container.appendChild(spareItem);
+}
+
+function removeSpareField(button) {
+    button.closest('.spare-item').remove();
+}
+</script>
+{% endblock %}

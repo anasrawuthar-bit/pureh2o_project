@@ -1,0 +1,97 @@
+{% extends 'base.html' %}
+
+{% block title %}Manage Users - PureH2O{% endblock %}
+
+{% block content %}
+<div class="row mb-4">
+    <div class="col-12">
+        <h1 class="display-6 fw-bold text-primary mb-0">
+            <i class="fas fa-users-cog me-3"></i>Manage Users
+        </h1>
+        <p class="text-muted">Control user accounts and permissions</p>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header bg-primary text-white">
+        <h5 class="mb-0"><i class="fas fa-users me-2"></i>All Clients</h5>
+    </div>
+    <div class="card-body">
+        {% if clients %}
+            <div class="table-responsive">
+                <table class="table table-hover">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Client</th>
+                            <th>Email</th>
+                            <th>Phone</th>
+                            <th>Status</th>
+                            <th>Registered</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for client in clients %}
+                            <tr>
+                                <td>
+                                    <div class="d-flex align-items-center">
+                                        <div class="avatar bg-primary text-white rounded-circle me-3" style="width: 40px; height: 40px; display: flex; align-items: center; justify-content: center;">
+                                            {{ client.username|first|upper }}
+                                        </div>
+                                        <div>
+                                            <div class="fw-bold">{{ client.username }}</div>
+                                            <small class="text-muted">ID: {{ client.id }}</small>
+                                        </div>
+                                    </div>
+                                </td>
+                                <td>{{ client.email }}</td>
+                                <td>{{ client.phone|default:"Not provided" }}</td>
+                                <td>
+                                    {% if client.is_active %}
+                                        <span class="badge bg-success">Active</span>
+                                    {% else %}
+                                        <span class="badge bg-danger">Inactive</span>
+                                    {% endif %}
+                                    {% if client.is_approved %}
+                                        <span class="badge bg-info">Approved</span>
+                                    {% else %}
+                                        <span class="badge bg-warning">Pending</span>
+                                    {% endif %}
+                                </td>
+                                <td>{{ client.created_at|date:"M d, Y" }}</td>
+                                <td>
+                                    <div class="btn-group" role="group">
+                                        {% if not client.is_approved %}
+                                            <a href="{% url 'assign_product' client.id %}" class="btn btn-success btn-sm">
+                                                <i class="fas fa-check me-1"></i>Approve
+                                            </a>
+                                        {% endif %}
+                                        <a href="{% url 'toggle_user_status' client.id %}" class="btn btn-outline-{% if client.is_active %}danger{% else %}success{% endif %} btn-sm">
+                                            <i class="fas fa-{% if client.is_active %}ban{% else %}check{% endif %} me-1"></i>
+                                            {% if client.is_active %}Deactivate{% else %}Activate{% endif %}
+                                        </a>
+                                    </div>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+            <div class="text-center py-5">
+                <i class="fas fa-users fa-3x text-muted mb-3"></i>
+                <h5>No clients found</h5>
+                <p class="text-muted">No client accounts have been created yet.</p>
+            </div>
+        {% endif %}
+    </div>
+</div>
+
+<div class="row mt-4">
+    <div class="col-12">
+        <a href="{% url 'admin_dashboard' %}" class="btn btn-secondary">
+            <i class="fas fa-arrow-left me-2"></i>Back to Dashboard
+        </a>
+    </div>
+</div>
+{% endblock %}

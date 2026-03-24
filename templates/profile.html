@@ -1,0 +1,482 @@
+{% extends base_template %}
+
+{% block title %}Profile - {{ company_name }}{% endblock %}
+
+{% block page_title %}Company Profile{% endblock %}
+
+{% block breadcrumb %}
+<li class="breadcrumb-item"><a href="{% url 'admin_dashboard' %}">Home</a></li>
+<li class="breadcrumb-item active">Company Profile</li>
+{% endblock %}
+
+{% block content %}
+<div class="row mb-4">
+    <div class="col-12 d-flex justify-content-between align-items-start flex-wrap gap-2">
+        <div>
+            {% if user.role == 'admin' %}
+                <h2 class="fw-bold text-dark mb-1">Profile</h2>
+                <p class="text-muted mb-0">View details first, then use Edit Profile to change them.</p>
+            {% else %}
+                <h2 class="fw-bold text-dark mb-1">Hello, {{ user.username }}</h2>
+                <p class="text-muted mb-0">Manage your personal info and maintenance alert preferences.</p>
+            {% endif %}
+        </div>
+        {% if not is_edit_mode and user.role == 'admin' %}
+            <a href="{% url 'profile' %}?edit=1" class="btn btn-primary">
+                <i class="fas fa-pen me-1"></i>Edit Profile
+            </a>
+        {% endif %}
+    </div>
+</div>
+
+{% if user.role == 'admin' %}
+    {% if is_edit_mode %}
+    <form method="post" enctype="multipart/form-data">
+        {% csrf_token %}
+        <div class="card border-0 shadow-sm">
+            <div class="card-header bg-white border-0 pt-4 px-4">
+                <h5 class="mb-1">Edit Company Profile</h5>
+                <p class="text-muted small mb-0">Only required business fields are editable.</p>
+            </div>
+            <div class="card-body px-4 pb-4">
+                <div class="row align-items-center mb-4">
+                    <div class="col-md-4 text-center mb-3 mb-md-0">
+                        <div class="p-3 border rounded-3 bg-light">
+                            <small class="text-muted d-block mb-2">Current Logo</small>
+                            <img src="{{ company_logo }}" alt="Company Logo" style="width: 110px; height: 110px; object-fit: contain; background: #fff;">
+                        </div>
+                    </div>
+                    <div class="col-md-8">
+                        <div class="mb-3">
+                            <label class="form-label" for="company_name">Company Name *</label>
+                            <input type="text" class="form-control" id="company_name" name="company_name" value="{{ form_data.company_name|default:support_settings.company_name|default:company_name }}" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label" for="company_logo_url">Logo URL</label>
+                            <input type="url" class="form-control" id="company_logo_url" name="company_logo_url" value="{{ form_data.company_logo_url|default:support_settings.company_logo_url|default:'' }}" placeholder="https://example.com/logo.png">
+                            <small class="text-muted">Optional if logo file already exists.</small>
+                        </div>
+                        <div>
+                            <label class="form-label" for="company_logo_file">Logo File</label>
+                            <input type="file" class="form-control" id="company_logo_file" name="company_logo_file" accept="image/*">
+                        </div>
+                    </div>
+                </div>
+
+                <div class="row">
+                    <div class="col-md-6 mb-3">
+                        <label class="form-label" for="support_phone">Support Phone *</label>
+                        <input type="text" class="form-control" id="support_phone" name="support_phone" value="{{ form_data.support_phone|default:support_settings.support_phone|default:support_phone }}" placeholder="Enter support phone number" required>
+                    </div>
+                    <div class="col-md-6 mb-3">
+                        <label class="form-label" for="support_phone_optional">Phone Number2</label>
+                        <input type="text" class="form-control" id="support_phone_optional" name="support_phone_optional" value="{{ form_data.support_phone_optional|default:support_settings.support_phone_optional|default:support_phone_optional }}" placeholder="Optional secondary phone">
+                    </div>
+                    <div class="col-md-6 mb-3">
+                        <label class="form-label" for="support_email">Support Email *</label>
+                        <input type="email" class="form-control" id="support_email" name="support_email" value="{{ form_data.support_email|default:support_settings.support_email|default:support_email }}" placeholder="support@yourdomain.com" required>
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label" for="support_address">Address *</label>
+                        <textarea class="form-control" id="support_address" name="support_address" rows="3" placeholder="Street, city, state, postal code" required>{{ form_data.support_address|default:support_settings.support_address|default:support_address }}</textarea>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="d-flex justify-content-end mt-4">
+            <a href="{% url 'profile' %}" class="btn btn-light me-2">Cancel</a>
+            <button type="submit" class="btn btn-primary">
+                <i class="fas fa-save me-1"></i>Save Changes
+            </button>
+        </div>
+    </form>
+    {% else %}
+    <div class="card border-0 shadow-sm">
+        <div class="card-body p-4">
+            <div class="row align-items-center">
+                <div class="col-md-3 text-center mb-3 mb-md-0">
+                    <img src="{{ company_logo }}" alt="Company Logo" style="width: 120px; height: 120px; object-fit: contain; border: 1px solid #e9ecef; border-radius: 12px; background: #fff; padding: 10px;">
+                </div>
+                <div class="col-md-9">
+                    <h4 class="mb-3">{{ support_settings.company_name|default:company_name }}</h4>
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <small class="text-muted d-block">Support Phone</small>
+                            <strong>{{ support_settings.support_phone|default:support_phone }}</strong>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <small class="text-muted d-block">Support Email</small>
+                            <strong>{{ support_settings.support_email|default:support_email }}</strong>
+                        </div>
+                        {% if support_settings.support_phone_optional %}
+                        <div class="col-md-6 mb-3">
+                            <small class="text-muted d-block">Phone number2 </small>
+                            <strong>{{ support_settings.support_phone_optional }}</strong>
+                        </div>
+                        {% endif %}
+                        <div class="col-12">
+                            <small class="text-muted d-block">Address</small>
+                            <strong>{{ support_settings.support_address|default:support_address }}</strong>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+{% else %}
+<div class="client-profile-shell">
+    <section class="client-profile-hero mb-4">
+        <div class="row g-4 align-items-center">
+            <div class="col-lg-8">
+                <p class="client-profile-kicker mb-2">My Profile</p>
+                <h3 class="client-profile-title mb-2">Welcome, {{ user.username }}</h3>
+                <p class="client-profile-subtitle mb-0">
+                    Keep your contact details and spare alert preference updated so support can reach you quickly.
+                </p>
+            </div>
+            <div class="col-lg-4">
+                <div class="client-chip-grid">
+                    <div class="client-chip">
+                        <span>Email</span>
+                        <strong>{{ user.email|default:'-' }}</strong>
+                    </div>
+                    <div class="client-chip">
+                        <span>Lead Alert</span>
+                        <strong>{{ user.spare_alert_lead_days|default:30 }} day(s)</strong>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    {% if is_edit_mode %}
+    <form method="post" enctype="multipart/form-data" class="client-profile-form">
+        {% csrf_token %}
+        <section class="client-section-card mb-4">
+            <div class="client-section-head">
+                <h4 class="mb-1">Edit Profile Details</h4>
+                <p class="mb-0">All fields below are used by support and maintenance reminders.</p>
+            </div>
+            <div class="client-section-body">
+                <div class="row g-4">
+                    <div class="col-lg-4">
+                        <div class="client-photo-card">
+                            {% if user.logo %}
+                                <img src="{{ user.logo.url }}" alt="Profile photo" class="client-profile-photo" onerror="this.onerror=null;this.src='{{ company_logo }}';this.style.objectFit='contain';this.style.background='#fff';">
+                            {% else %}
+                                <img src="{{ company_logo }}" alt="Profile photo" class="client-profile-photo" style="object-fit: contain; background: #fff;">
+                            {% endif %}
+                            <label class="form-label mt-3 mb-2" for="logo">Profile Photo</label>
+                            <input type="file" class="form-control" id="logo" name="logo" accept="image/*">
+                            <small class="text-muted d-block mt-2">PNG/JPG recommended for best quality.</small>
+                        </div>
+                    </div>
+                    <div class="col-lg-8">
+                        <div class="row g-3">
+                            <div class="col-md-6">
+                                <label class="form-label" for="username">Username *</label>
+                                <input type="text" class="form-control" id="username" name="username" value="{{ form_data.username|default:user.username }}" required>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label" for="email">Email *</label>
+                                <input type="email" class="form-control" id="email" name="email" value="{{ form_data.email|default:user.email }}" required>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label" for="phone">Phone Number *</label>
+                                <div class="row g-2">
+                                    <div class="col-5 col-sm-4">
+                                        <select class="form-select" id="phone_country_code" name="phone_country_code">
+                                            {% for code in country_code_options %}
+                                                <option value="{{ code }}" {% if selected_phone_country_code == code %}selected{% endif %}>
+                                                    {{ code }}
+                                                </option>
+                                            {% endfor %}
+                                        </select>
+                                    </div>
+                                    <div class="col-7 col-sm-8">
+                                        <input
+                                            type="text"
+                                            class="form-control"
+                                            id="phone"
+                                            name="phone"
+                                            value="{{ phone_local_value|default:'' }}"
+                                            placeholder="Mobile number"
+                                            required
+                                        >
+                                    </div>
+                                </div>
+                                <small class="text-muted d-block mt-1">
+                                    Country code is preset but changeable. Login accepts mobile with or without country code.
+                                </small>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label" for="spare_alert_lead_days">Spare Alert Lead Days *</label>
+                                <input type="number" class="form-control" id="spare_alert_lead_days" name="spare_alert_lead_days" min="1" max="365" value="{{ form_data.spare_alert_lead_days|default:user.spare_alert_lead_days|default:30 }}" required>
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label" for="address">Address *</label>
+                                <textarea class="form-control" id="address" name="address" rows="4" required>{{ form_data.address|default:user.address|default:'' }}</textarea>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <div class="d-flex justify-content-end flex-wrap gap-2 mb-1">
+            <a href="{% url 'profile' %}" class="btn btn-light">Cancel</a>
+            <button type="submit" class="btn btn-primary">
+                <i class="fas fa-save me-1"></i>Save Changes
+            </button>
+        </div>
+    </form>
+    {% else %}
+    <div class="row g-4">
+        <div class="col-lg-4">
+            <article class="client-section-card h-100">
+                <div class="client-section-body text-center">
+                    {% if user.logo %}
+                        <img src="{{ user.logo.url }}" alt="Profile photo" class="client-profile-photo mb-3" onerror="this.onerror=null;this.src='{{ company_logo }}';this.style.objectFit='contain';this.style.background='#fff';">
+                    {% else %}
+                        <img src="{{ company_logo }}" alt="Profile photo" class="client-profile-photo mb-3" style="object-fit: contain; background: #fff;">
+                    {% endif %}
+                    <h4 class="mb-1">{{ user.username }}</h4>
+                    <p class="text-muted mb-3">Client Account</p>
+                    <a href="{% url 'profile' %}?edit=1" class="btn btn-primary w-100">
+                        <i class="fas fa-pen me-1"></i>Edit Profile
+                    </a>
+                </div>
+            </article>
+        </div>
+
+        <div class="col-lg-8">
+            <article class="client-section-card mb-4">
+                <div class="client-section-head">
+                    <h4 class="mb-1">Account Information</h4>
+                    <p class="mb-0">This information is used for notifications and support communication.</p>
+                </div>
+                <div class="client-section-body">
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <div class="client-info-item">
+                                <span>Email</span>
+                                <strong>{{ user.email|default:'-' }}</strong>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="client-info-item">
+                                <span>Phone</span>
+                                <strong>{{ user.phone|default:'-' }}</strong>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="client-info-item">
+                                <span>Spare Alert Lead Days</span>
+                                <strong>{{ user.spare_alert_lead_days|default:30 }} day(s)</strong>
+                            </div>
+                        </div>
+                        <div class="col-12">
+                            <div class="client-info-item">
+                                <span>Address</span>
+                                <strong>{{ user.address|default:'-' }}</strong>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </article>
+
+            <article class="client-section-card">
+                <div class="client-section-head">
+                    <h4 class="mb-1">Quick Actions</h4>
+                    <p class="mb-0">Open your dashboard or contact support instantly.</p>
+                </div>
+                <div class="client-section-body">
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <a href="{% url 'client_dashboard' %}" class="btn btn-outline-primary w-100">
+                                <i class="fas fa-gauge me-1"></i>My Dashboard
+                            </a>
+                        </div>
+                        <div class="col-md-6">
+                            <a href="{% url 'contact_us' %}" class="btn btn-outline-success w-100">
+                                <i class="fas fa-phone me-1"></i>Contact Support
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            </article>
+        </div>
+    </div>
+    {% endif %}
+</div>
+{% endif %}
+
+{% if user.role != 'admin' %}
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap');
+
+.client-profile-shell {
+    --cp-ink: #0b2a3f;
+    --cp-muted: #5f7487;
+    --cp-primary: #0e7490;
+    --cp-primary-deep: #0a5f76;
+    --cp-border: #d9e5ee;
+    --cp-surface: #ffffff;
+    --cp-shadow: 0 16px 30px rgba(8, 39, 58, 0.09);
+    font-family: 'Manrope', sans-serif;
+    color: var(--cp-ink);
+}
+
+.client-profile-shell h3,
+.client-profile-shell h4,
+.client-profile-shell h5 {
+    font-family: 'Space Grotesk', 'Manrope', sans-serif;
+    letter-spacing: -0.02em;
+}
+
+.client-profile-hero {
+    border-radius: 22px;
+    padding: 1.6rem;
+    background:
+        radial-gradient(circle at 15% 10%, rgba(255, 255, 255, 0.22), transparent 40%),
+        linear-gradient(130deg, var(--cp-primary-deep) 0%, var(--cp-primary) 58%, #1f966a 100%);
+    color: #fff;
+    box-shadow: var(--cp-shadow);
+}
+
+.client-profile-kicker {
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    font-size: 0.74rem;
+    opacity: 0.9;
+    font-weight: 700;
+}
+
+.client-profile-title {
+    font-size: clamp(1.3rem, 3vw, 1.9rem);
+}
+
+.client-profile-subtitle {
+    opacity: 0.95;
+    max-width: 55ch;
+}
+
+.client-chip-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 0.65rem;
+}
+
+.client-chip {
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    background: rgba(255, 255, 255, 0.16);
+    border-radius: 12px;
+    padding: 0.65rem 0.75rem;
+}
+
+.client-chip span {
+    display: block;
+    font-size: 0.72rem;
+    opacity: 0.9;
+    margin-bottom: 0.2rem;
+}
+
+.client-chip strong {
+    display: block;
+    font-size: 0.95rem;
+    word-break: break-word;
+}
+
+.client-section-card {
+    border: 1px solid var(--cp-border);
+    border-radius: 18px;
+    background: var(--cp-surface);
+    box-shadow: 0 10px 24px rgba(8, 39, 58, 0.06);
+    overflow: hidden;
+}
+
+.client-section-head {
+    padding: 1rem 1.1rem;
+    border-bottom: 1px solid var(--cp-border);
+    background: linear-gradient(180deg, #ffffff 0%, #f8fbfe 100%);
+}
+
+.client-section-head p {
+    color: var(--cp-muted);
+    font-size: 0.88rem;
+}
+
+.client-section-body {
+    padding: 1.1rem;
+}
+
+.client-photo-card {
+    border: 1px dashed var(--cp-border);
+    border-radius: 14px;
+    padding: 0.95rem;
+    background: #fbfdff;
+}
+
+.client-profile-photo {
+    width: 128px;
+    height: 128px;
+    object-fit: cover;
+    border-radius: 50%;
+    border: 2px solid #e2edf4;
+    background: #fff;
+}
+
+.client-info-item {
+    border: 1px solid var(--cp-border);
+    border-radius: 12px;
+    padding: 0.75rem 0.85rem;
+    background: #fbfdff;
+    height: 100%;
+}
+
+.client-info-item span {
+    display: block;
+    color: var(--cp-muted);
+    font-size: 0.78rem;
+    margin-bottom: 0.2rem;
+}
+
+.client-info-item strong {
+    word-break: break-word;
+}
+
+.client-profile-form .form-control,
+.client-profile-form .form-select {
+    border-radius: 12px;
+    border-color: #c9dbe8;
+    padding: 0.62rem 0.78rem;
+}
+
+.client-profile-form .form-control:focus,
+.client-profile-form .form-select:focus {
+    border-color: var(--cp-primary);
+    box-shadow: 0 0 0 0.2rem rgba(14, 116, 144, 0.14);
+}
+
+@media (max-width: 991.98px) {
+    .client-profile-hero {
+        border-radius: 18px;
+    }
+}
+
+@media (max-width: 767.98px) {
+    .client-profile-hero,
+    .client-section-card {
+        border-radius: 16px;
+    }
+
+    .client-profile-photo {
+        width: 106px;
+        height: 106px;
+    }
+}
+</style>
+{% endif %}
+{% endblock %}

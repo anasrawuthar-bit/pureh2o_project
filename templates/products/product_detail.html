@@ -1,0 +1,755 @@
+{% extends 'base.html' %}
+
+{% block title %}{{ client_product.product.name }} - {{ company_name }}{% endblock %}
+
+{% block content %}
+<div class="client-product-detail">
+    <section class="product-hero mb-4">
+        <div class="row g-4 align-items-center">
+            <div class="col-lg-8">
+                <p class="hero-kicker mb-2">Product Maintenance</p>
+                <h1 class="hero-title mb-2">{{ client_product.product.name }}</h1>
+                <p class="hero-subtitle mb-0">
+                    {{ client_product.product.description|default:'Track maintenance status and confirm spare replacements from this page.' }}
+                </p>
+            </div>
+            <div class="col-lg-4">
+                <div class="hero-metrics">
+                    <div class="hero-metric">
+                        <span>Assigned On</span>
+                        <strong>{{ client_product.assigned_date|date:"M d, Y" }}</strong>
+                    </div>
+                    <div class="hero-metric">
+                        <span>Runtime</span>
+                        <strong>{{ client_product.assigned_date|timesince }}</strong>
+                    </div>
+                    <div class="hero-metric">
+                        <span>Spare Items</span>
+                        <strong>{{ spare_info|length }}</strong>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="mt-3">
+            <a href="{% url 'client_dashboard' %}" class="btn btn-light btn-sm hero-back-btn">
+                <i class="fas fa-arrow-left me-1"></i>Back to Dashboard
+            </a>
+        </div>
+    </section>
+
+    <div class="row g-4">
+        <div class="col-lg-4">
+            <section class="detail-panel product-summary-panel mb-4">
+                <div class="panel-head">
+                    <h2 class="mb-1">Product Snapshot</h2>
+                    <p class="mb-0">Current assignment details.</p>
+                </div>
+                <div class="panel-body">
+                    <div class="product-image-wrap mb-3">
+                        {% if client_product.product.image %}
+                            <img src="{{ client_product.product.image.url }}" alt="{{ client_product.product.name }}" onerror="this.onerror=null;this.src='{{ company_logo }}';this.style.objectFit='contain';this.style.background='#fff';">
+                        {% else %}
+                            <img src="{{ company_logo }}" alt="{{ client_product.product.name }}" style="object-fit: contain; background: #fff;">
+                        {% endif %}
+                        <span class="product-live-pill"><i class="fas fa-circle me-1"></i>Operational</span>
+                    </div>
+
+                    <div class="summary-grid">
+                        <div class="summary-item">
+                            <span>Assigned Date</span>
+                            <strong>{{ client_product.assigned_date|date:"M d, Y" }}</strong>
+                        </div>
+                        <div class="summary-item">
+                            <span>Runtime</span>
+                            <strong>{{ client_product.assigned_date|timesince }}</strong>
+                        </div>
+                        <div class="summary-item">
+                            <span>Status</span>
+                            <strong>Active</strong>
+                        </div>
+                        <div class="summary-item">
+                            <span>Maintenance Lines</span>
+                            <strong>{{ spare_info|length }}</strong>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section class="detail-panel">
+                <div class="panel-head">
+                    <h2 class="mb-1">Need Help?</h2>
+                    <p class="mb-0">Reach support directly from here.</p>
+                </div>
+                <div class="panel-body">
+                    <div class="d-grid gap-2">
+                        <button
+                            type="button"
+                            class="btn btn-success"
+                            onclick="callSupport('{{ support_phone|escapejs }}', 'product_detail')"
+                        >
+                            <i class="fas fa-phone me-1"></i>Call Support
+                        </button>
+                        <a href="{% url 'contact_us' %}" class="btn btn-outline-primary">
+                            <i class="fas fa-headset me-1"></i>Contact Center
+                        </a>
+                    </div>
+                </div>
+            </section>
+        </div>
+
+        <div class="col-lg-8">
+            <section class="detail-panel maintenance-panel">
+                <div class="panel-head">
+                    <h2 class="mb-1">Spare Maintenance Board</h2>
+                    <p class="mb-0">Monitor replacement windows and submit confirmations.</p>
+                </div>
+
+                {% if spare_info %}
+                    <div class="row g-3">
+                        {% for info in spare_info %}
+                            <div class="col-md-6">
+                                <article class="spare-card {% if info.needs_change %}spare-overdue{% elif info.due_soon %}spare-due-soon{% else %}spare-good{% endif %}">
+                                    <div class="d-flex justify-content-between align-items-start gap-2 mb-3">
+                                        <div>
+                                            <h3 class="spare-title mb-1">{{ info.spare.name }}</h3>
+                                            <p class="spare-cycle mb-0">{{ info.duration_label }} ({{ info.duration_days }} days)</p>
+                                        </div>
+                                        <span class="badge spare-status-pill {% if info.needs_change %}bg-danger{% elif info.due_soon %}bg-warning text-dark{% else %}bg-success{% endif %}">
+                                            {% if info.needs_change %}
+                                                Overdue
+                                            {% elif info.due_soon %}
+                                                Due Soon
+                                            {% else %}
+                                                On Track
+                                            {% endif %}
+                                        </span>
+                                    </div>
+
+                                    <div class="spare-stats mb-3">
+                                        <div>
+                                            <span>Days Left</span>
+                                            <strong class="{% if info.needs_change %}text-danger{% elif info.due_soon %}text-warning{% else %}text-success{% endif %}">
+                                                {{ info.days_left }} day(s)
+                                            </strong>
+                                        </div>
+                                        <div>
+                                            <span>Next Change</span>
+                                            <strong>{{ info.next_change|date:"M d, Y" }}</strong>
+                                        </div>
+                                    </div>
+
+                                    <div class="spare-progress-row mb-3">
+                                        <div class="spare-progress-track">
+                                            <div
+                                                class="spare-progress-fill {% if info.needs_change %}fill-danger{% elif info.due_soon %}fill-warning{% else %}fill-success{% endif %}"
+                                                style="width: {% if info.needs_change %}100{% else %}{{ info.progress_percent }}{% endif %}%"
+                                            ></div>
+                                        </div>
+                                        <div
+                                            class="spare-ring {% if info.needs_change %}ring-danger{% elif info.due_soon %}ring-warning{% else %}ring-success{% endif %}"
+                                            style="--progress: {{ info.progress_percent }};"
+                                        >
+                                            <div class="ring-inner">{{ info.progress_percent }}%</div>
+                                        </div>
+                                    </div>
+
+                                    {% if info.client_response == 'accepted' %}
+                                        <p class="response-note note-approved mb-3">
+                                            <i class="fas fa-circle-check me-1"></i>Replacement submitted
+                                            {% if info.response_note %}- {{ info.response_note }}{% endif %}
+                                        </p>
+                                    {% elif info.client_response == 'denied' %}
+                                        <p class="response-note note-denied mb-3">
+                                            <i class="fas fa-circle-xmark me-1"></i>Replacement denied
+                                            {% if info.response_note %}- {{ info.response_note }}{% endif %}
+                                        </p>
+                                    {% endif %}
+
+                                    <div class="d-grid gap-2">
+                                        <button
+                                            type="button"
+                                            class="btn btn-outline-secondary btn-sm"
+                                            data-bs-toggle="modal"
+                                            data-bs-target="#clientHistoryModal{{ client_product.id }}{{ info.spare.id }}"
+                                        >
+                                            <i class="fas fa-history me-1"></i>Maintenance History
+                                        </button>
+
+                                        <form
+                                            method="post"
+                                            action="{% url 'web_respond_spare' client_product.id info.spare.id %}"
+                                            class="mark-replaced-form"
+                                            data-spare-name="{{ info.spare.name }}"
+                                        >
+                                            {% csrf_token %}
+                                            <input type="hidden" name="next" value="{{ request.path }}">
+                                            <input type="hidden" name="action" value="accept">
+                                            <input type="hidden" name="note" value="">
+                                            <button type="button" class="btn btn-outline-success btn-sm w-100 mark-replaced-btn">
+                                                <i class="fas fa-check-circle me-1"></i>Mark Replaced
+                                            </button>
+                                        </form>
+                                    </div>
+                                </article>
+                            </div>
+
+                            <div
+                                class="modal fade"
+                                id="clientHistoryModal{{ client_product.id }}{{ info.spare.id }}"
+                                tabindex="-1"
+                                aria-hidden="true"
+                            >
+                                <div class="modal-dialog modal-lg modal-dialog-scrollable">
+                                    <div class="modal-content border-0 shadow-sm">
+                                        <div class="modal-header border-0 pb-1">
+                                            <h5 class="modal-title">{{ info.spare.name }} - Maintenance History</h5>
+                                            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                                        </div>
+                                        <div class="modal-body pt-2">
+                                            {% if info.history %}
+                                                <div class="table-responsive">
+                                                    <table class="table table-sm align-middle mb-0">
+                                                        <thead>
+                                                            <tr>
+                                                                <th>Date</th>
+                                                                <th>Action</th>
+                                                                <th>By</th>
+                                                                <th>Note</th>
+                                                            </tr>
+                                                        </thead>
+                                                        <tbody>
+                                                            {% for history_item in info.history %}
+                                                                <tr>
+                                                                    <td>{{ history_item.created_at|date:"M d, Y H:i" }}</td>
+                                                                    <td>{{ history_item.get_action_display }}</td>
+                                                                    <td>{% if history_item.actor %}{{ history_item.actor.username }}{% else %}-{% endif %}</td>
+                                                                    <td>{{ history_item.note|default:"-" }}</td>
+                                                                </tr>
+                                                            {% endfor %}
+                                                        </tbody>
+                                                    </table>
+                                                </div>
+                                            {% else %}
+                                                <div class="text-center text-muted py-4">
+                                                    No maintenance history found.
+                                                </div>
+                                            {% endif %}
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        {% endfor %}
+                    </div>
+                {% else %}
+                    <div class="empty-state text-center py-5">
+                        <div class="empty-icon mx-auto mb-3">
+                            <i class="fas fa-tools"></i>
+                        </div>
+                        <h3 class="mb-2">No Maintenance Schedule</h3>
+                        <p class="text-muted mb-0">No filter maintenance is currently configured for this product.</p>
+                    </div>
+                {% endif %}
+            </section>
+        </div>
+    </div>
+</div>
+
+<form id="supportCsrfForm" class="d-none">{% csrf_token %}</form>
+
+<div class="modal fade" id="replacementConfirmModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header border-0 pb-1">
+                <h5 class="modal-title" id="replacementModalTitle">Confirm Replacement</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body pt-2">
+                <p class="text-muted small mb-2">Enter who serviced it (company or technician) to submit replacement confirmation.</p>
+                <label for="replacementActorInput" class="form-label">Serviced By (Company / Technician)</label>
+                <input
+                    type="text"
+                    class="form-control"
+                    id="replacementActorInput"
+                    placeholder="e.g. pureh2o / ashif"
+                    maxlength="120"
+                >
+                <div id="replacementActorError" class="text-danger small mt-2 d-none">
+                    Service provider name is required.
+                </div>
+            </div>
+            <div class="modal-footer border-0 pt-1">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-success" id="replacementConfirmBtn">
+                    <i class="fas fa-check-circle me-1"></i>Submit Confirmation
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+const supportCallActionUrl = '{% url "support_call_action" %}';
+let pendingReplacementForm = null;
+
+const replacementModalEl = document.getElementById('replacementConfirmModal');
+let replacementModal = null;
+const replacementActorInput = document.getElementById('replacementActorInput');
+const replacementActorError = document.getElementById('replacementActorError');
+const replacementModalTitle = document.getElementById('replacementModalTitle');
+const replacementConfirmBtn = document.getElementById('replacementConfirmBtn');
+
+function getCsrfToken() {
+    const input = document.querySelector('#supportCsrfForm input[name=csrfmiddlewaretoken]');
+    if (input) {
+        return input.value;
+    }
+    return '';
+}
+
+function logSupportCall(action, sourceScreen, phoneNumber, note = '') {
+    return fetch(supportCallActionUrl, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-CSRFToken': getCsrfToken(),
+        },
+        body: JSON.stringify({
+            action: action,
+            source_screen: sourceScreen,
+            phone_number: phoneNumber,
+            note: note,
+        }),
+    });
+}
+
+function callSupport(phoneNumber, sourceScreen) {
+    logSupportCall('call_now', sourceScreen, phoneNumber).finally(() => {
+        window.location.href = 'tel:' + phoneNumber;
+    });
+}
+
+document.addEventListener('DOMContentLoaded', function () {
+    if (replacementModalEl && window.bootstrap && window.bootstrap.Modal) {
+        replacementModal = new window.bootstrap.Modal(replacementModalEl);
+    }
+
+    document.querySelectorAll('.mark-replaced-btn').forEach((button) => {
+        button.addEventListener('click', function () {
+            const form = button.closest('.mark-replaced-form');
+            if (!form || !replacementModal) {
+                return;
+            }
+
+            pendingReplacementForm = form;
+            const spareName = form.dataset.spareName || 'this spare';
+            replacementModalTitle.textContent = 'Confirm Replacement - ' + spareName;
+            replacementActorInput.value = '';
+            replacementActorError.classList.add('d-none');
+            replacementModal.show();
+            setTimeout(() => replacementActorInput.focus(), 150);
+        });
+    });
+
+    if (replacementConfirmBtn) {
+        replacementConfirmBtn.addEventListener('click', function () {
+            if (!pendingReplacementForm) {
+                return;
+            }
+
+            const cleaned = replacementActorInput.value.trim();
+            if (!cleaned) {
+                replacementActorError.classList.remove('d-none');
+                replacementActorInput.focus();
+                return;
+            }
+
+            const noteField = pendingReplacementForm.querySelector('input[name="note"]');
+            if (noteField) {
+                noteField.value = 'Serviced By: ' + cleaned;
+            }
+
+            replacementModal.hide();
+            pendingReplacementForm.submit();
+        });
+    }
+
+    if (replacementModalEl) {
+        replacementModalEl.addEventListener('hidden.bs.modal', function () {
+            pendingReplacementForm = null;
+        });
+    }
+});
+</script>
+
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap');
+
+.client-product-detail {
+    --pd-ink: #08263a;
+    --pd-muted: #597086;
+    --pd-primary: #0e7490;
+    --pd-primary-deep: #095f77;
+    --pd-success: #198b62;
+    --pd-warning: #cc7d12;
+    --pd-danger: #d34545;
+    --pd-border: #d8e5ef;
+    --pd-surface: #ffffff;
+    --pd-shadow: 0 14px 30px rgba(8, 38, 58, 0.08);
+    font-family: 'Manrope', sans-serif;
+    color: var(--pd-ink);
+}
+
+.client-product-detail h1,
+.client-product-detail h2,
+.client-product-detail h3,
+.client-product-detail h4 {
+    font-family: 'Space Grotesk', 'Manrope', sans-serif;
+    letter-spacing: -0.02em;
+}
+
+.product-hero {
+    border-radius: 24px;
+    padding: 1.65rem;
+    background:
+        radial-gradient(circle at 15% 8%, rgba(255, 255, 255, 0.21), transparent 36%),
+        linear-gradient(130deg, var(--pd-primary-deep) 0%, var(--pd-primary) 58%, #1c9568 100%);
+    color: #fff;
+    box-shadow: var(--pd-shadow);
+}
+
+.hero-kicker {
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+    font-size: 0.72rem;
+    font-weight: 700;
+    opacity: 0.9;
+}
+
+.hero-title {
+    font-size: clamp(1.45rem, 3vw, 2.05rem);
+}
+
+.hero-subtitle {
+    opacity: 0.95;
+    max-width: 62ch;
+}
+
+.hero-back-btn {
+    border: none;
+    color: var(--pd-primary-deep);
+    font-weight: 700;
+}
+
+.hero-metrics {
+    display: grid;
+    gap: 0.65rem;
+}
+
+.hero-metric {
+    border: 1px solid rgba(255, 255, 255, 0.33);
+    background: rgba(255, 255, 255, 0.16);
+    border-radius: 12px;
+    padding: 0.65rem 0.8rem;
+}
+
+.hero-metric span {
+    display: block;
+    font-size: 0.72rem;
+    opacity: 0.9;
+}
+
+.hero-metric strong {
+    display: block;
+    font-size: 0.95rem;
+    margin-top: 0.1rem;
+    word-break: break-word;
+}
+
+.detail-panel {
+    border: 1px solid var(--pd-border);
+    border-radius: 18px;
+    background: var(--pd-surface);
+    box-shadow: 0 10px 24px rgba(8, 38, 58, 0.06);
+    overflow: hidden;
+}
+
+.panel-head {
+    padding: 1rem 1.1rem;
+    border-bottom: 1px solid var(--pd-border);
+    background: linear-gradient(180deg, #ffffff 0%, #f8fbfe 100%);
+}
+
+.panel-head h2 {
+    font-size: 1.18rem;
+}
+
+.panel-head p {
+    color: var(--pd-muted);
+}
+
+.panel-body {
+    padding: 1.1rem;
+}
+
+.product-image-wrap {
+    position: relative;
+    border-radius: 14px;
+    overflow: hidden;
+    height: 210px;
+    background: linear-gradient(140deg, #e7f4f8, #f5fbfe);
+}
+
+.product-image-wrap img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.product-live-pill {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    display: inline-flex;
+    align-items: center;
+    padding: 0.35rem 0.68rem;
+    border-radius: 999px;
+    background: rgba(10, 139, 86, 0.95);
+    color: #fff;
+    font-size: 0.72rem;
+    font-weight: 700;
+}
+
+.product-live-pill i {
+    font-size: 0.4rem;
+}
+
+.summary-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.65rem;
+}
+
+.summary-item {
+    border: 1px solid var(--pd-border);
+    background: #fbfdff;
+    border-radius: 12px;
+    padding: 0.62rem 0.72rem;
+}
+
+.summary-item span {
+    display: block;
+    color: var(--pd-muted);
+    font-size: 0.76rem;
+    margin-bottom: 0.12rem;
+}
+
+.summary-item strong {
+    display: block;
+    font-size: 0.9rem;
+}
+
+.spare-card {
+    height: 100%;
+    border: 1px solid var(--pd-border);
+    border-radius: 14px;
+    padding: 0.95rem;
+    background: #fff;
+    position: relative;
+    overflow: hidden;
+}
+
+.spare-card::before {
+    content: '';
+    position: absolute;
+    top: 10px;
+    bottom: 10px;
+    left: 0;
+    width: 4px;
+    border-radius: 999px;
+    background: #8aa2b4;
+}
+
+.spare-good {
+    background: #f7fdf9;
+}
+
+.spare-good::before {
+    background: var(--pd-success);
+}
+
+.spare-due-soon {
+    background: #fff9ef;
+}
+
+.spare-due-soon::before {
+    background: var(--pd-warning);
+}
+
+.spare-overdue {
+    background: #fff6f6;
+}
+
+.spare-overdue::before {
+    background: var(--pd-danger);
+}
+
+.spare-title {
+    font-size: 1.03rem;
+}
+
+.spare-cycle {
+    color: var(--pd-muted);
+    font-size: 0.82rem;
+    font-weight: 600;
+}
+
+.spare-status-pill {
+    font-size: 0.68rem;
+}
+
+.spare-stats {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.65rem;
+}
+
+.spare-stats div {
+    border: 1px solid #d7e6ef;
+    border-radius: 11px;
+    padding: 0.52rem 0.62rem;
+    background: rgba(255, 255, 255, 0.7);
+}
+
+.spare-stats span {
+    display: block;
+    color: var(--pd-muted);
+    font-size: 0.75rem;
+    margin-bottom: 0.1rem;
+}
+
+.spare-stats strong {
+    display: block;
+    font-size: 0.86rem;
+}
+
+.spare-progress-row {
+    display: flex;
+    align-items: center;
+    gap: 0.8rem;
+}
+
+.spare-progress-track {
+    flex: 1;
+    height: 8px;
+    border-radius: 999px;
+    background: #dce7ef;
+    overflow: hidden;
+}
+
+.spare-progress-fill {
+    height: 100%;
+    border-radius: 999px;
+}
+
+.fill-success {
+    background: linear-gradient(90deg, #1e9a68, #46b988);
+}
+
+.fill-warning {
+    background: linear-gradient(90deg, #db8d22, #efb14f);
+}
+
+.fill-danger {
+    background: linear-gradient(90deg, #d95252, #e97979);
+}
+
+.spare-ring {
+    --progress: 0;
+    width: 58px;
+    height: 58px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    background: conic-gradient(#90a5b5 calc(var(--progress) * 1%), #dce7ef 0);
+    flex-shrink: 0;
+}
+
+.ring-success {
+    background: conic-gradient(#1e9a68 calc(var(--progress) * 1%), #dce7ef 0);
+}
+
+.ring-warning {
+    background: conic-gradient(#db8d22 calc(var(--progress) * 1%), #dce7ef 0);
+}
+
+.ring-danger {
+    background: conic-gradient(#d95252 calc(var(--progress) * 1%), #dce7ef 0);
+}
+
+.ring-inner {
+    width: 42px;
+    height: 42px;
+    border-radius: 50%;
+    background: #fff;
+    display: grid;
+    place-items: center;
+    font-size: 0.72rem;
+    font-weight: 800;
+    color: #3c586c;
+}
+
+.response-note {
+    border-radius: 10px;
+    padding: 0.46rem 0.58rem;
+    font-size: 0.76rem;
+    font-weight: 700;
+}
+
+.note-approved {
+    background: rgba(14, 116, 144, 0.12);
+    color: var(--pd-primary);
+}
+
+.note-denied {
+    background: rgba(211, 69, 69, 0.12);
+    color: var(--pd-danger);
+}
+
+.empty-state .empty-icon {
+    width: 62px;
+    height: 62px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    background: #eef5fa;
+    color: #4f697d;
+    font-size: 1.3rem;
+}
+
+@media (max-width: 991.98px) {
+    .product-hero {
+        border-radius: 18px;
+    }
+
+    .summary-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 767.98px) {
+    .detail-panel,
+    .product-hero {
+        border-radius: 16px;
+    }
+
+    .spare-stats {
+        grid-template-columns: 1fr;
+    }
+
+    .spare-progress-row {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+}
+</style>
+{% endblock %}

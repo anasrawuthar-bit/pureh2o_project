@@ -1,0 +1,148 @@
+{% extends 'admin_base.html' %}
+
+{% block page_title %}Dashboard{% endblock %}
+
+{% block content %}
+<div class="row mb-4">
+    <div class="col-md-4">
+        <div class="stats-card">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <h3 class="text-primary mb-1">{{ total_clients }}</h3>
+                    <p class="text-muted mb-0">Total Clients</p>
+                </div>
+                <i class="fas fa-users fa-2x text-primary opacity-50"></i>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="stats-card">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <h3 class="text-success mb-1">{{ assigned_clients }}</h3>
+                    <p class="text-muted mb-0">Assigned Clients</p>
+                </div>
+                <i class="fas fa-user-check fa-2x text-success opacity-50"></i>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="stats-card">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <h3 class="text-info mb-1">{{ total_products }}</h3>
+                    <p class="text-muted mb-0">Total Products</p>
+                </div>
+                <i class="fas fa-box fa-2x text-info opacity-50"></i>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row mb-4">
+    <div class="col-12">
+        <div class="card h-100">
+            <div class="card-header bg-light d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <div>
+                    <h6 class="mb-0"><i class="fas fa-tools me-2"></i>Upcoming Spare Changes</h6>
+                    <small class="text-muted">Showing {{ spare_alerts|length }} of {{ spare_alert_total }} alerts</small>
+                </div>
+                <form method="get" class="d-flex align-items-center gap-2">
+                    <label for="days" class="small text-muted mb-0">Days</label>
+                    <select id="days" name="days" class="form-select form-select-sm">
+                        {% for option in days_filter_options %}
+                            <option value="{{ option }}" {% if option == days_filter %}selected{% endif %}>
+                                {{ option }} days
+                            </option>
+                        {% endfor %}
+                    </select>
+                    <button type="submit" class="btn btn-outline-primary btn-sm">Apply</button>
+                </form>
+            </div>
+            <div class="card-body p-0">
+                {% if spare_alerts %}
+                    <div class="table-responsive">
+                        <table class="table mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Client</th>
+                                    <th>Product / Spare</th>
+                                    <th>Due Date</th>
+                                    <th>Status</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for alert in spare_alerts %}
+                                    <tr>
+                                        <td>
+                                            <a
+                                                href="{% url 'edit_client' alert.client.id %}?assignment_id={{ alert.client_product_id }}"
+                                                class="fw-semibold text-decoration-none"
+                                            >
+                                                {{ alert.client_username }}
+                                            </a>
+                                        </td>
+                                        <td>
+                                            <div class="fw-semibold">{{ alert.product_name }}</div>
+                                            <small class="text-muted">{{ alert.spare_name }}</small>
+                                        </td>
+                                        <td>{{ alert.due_date|date:"M d, Y" }}</td>
+                                        <td>
+                                            {% if alert.status == 'overdue' %}
+                                                <span class="badge bg-danger">Overdue by {{ alert.days_overdue }} day(s)</span>
+                                            {% elif alert.status == 'due_today' %}
+                                                <span class="badge bg-warning text-dark">Due Today</span>
+                                            {% elif alert.status == 'due_soon' %}
+                                                <span class="badge bg-info text-dark">Due in {{ alert.days_left }} day(s)</span>
+                                            {% else %}
+                                                <span class="badge bg-light text-dark">In {{ alert.days_left }} day(s)</span>
+                                            {% endif %}
+                                        </td>
+                                        <td>
+                                            <div class="d-flex align-items-center gap-1">
+                                                <a
+                                                    href="{% url 'edit_client' alert.client.id %}?assignment_id={{ alert.client_product_id }}"
+                                                    class="btn btn-outline-primary btn-sm"
+                                                    title="Open Client Profile"
+                                                >
+                                                    <i class="fas fa-user me-1"></i>Profile
+                                                </a>
+                                                {% if alert.client.phone %}
+                                                    <a href="tel:{{ alert.client.phone }}" class="btn btn-outline-success btn-sm" title="Call {{ alert.client_username }}">
+                                                        <i class="fas fa-phone"></i>
+                                                    </a>
+                                                    {% if alert.whatsapp_url %}
+                                                        <a
+                                                            href="{{ alert.whatsapp_url }}"
+                                                            target="_blank"
+                                                            rel="noopener"
+                                                            class="btn btn-success btn-sm"
+                                                            title="Send WhatsApp reminder"
+                                                        >
+                                                            <i class="fab fa-whatsapp"></i>
+                                                        </a>
+                                                    {% endif %}
+                                                {% else %}
+                                                    <button type="button" class="btn btn-outline-secondary btn-sm" title="No phone number" disabled>
+                                                        <i class="fas fa-phone-slash"></i>
+                                                    </button>
+                                                {% endif %}
+                                            </div>
+                                        </td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                {% else %}
+                    <div class="p-4 text-center text-muted">
+                        <i class="fas fa-check-circle text-success me-1"></i>No spare alerts in selected days.
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
