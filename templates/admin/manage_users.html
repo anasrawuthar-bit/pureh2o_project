@@ -1,75 +1,166 @@
 {% extends 'admin_base.html' %}
-{% block page_title %}Manage Users{% endblock %}
+{% block page_title %}Clients{% endblock %}
+{% block mobile_title %}Clients{% endblock %}
 {% block breadcrumb %}
 <li class="breadcrumb-item"><a href="{% url 'admin_dashboard' %}">Home</a></li>
-<li class="breadcrumb-item active">Manage Users</li>
+<li class="breadcrumb-item active">Clients</li>
 {% endblock %}
+
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-4">
-    <h5 class="mb-0">All Clients</h5>
+<style>
+.status-dot {
+    display: inline-block;
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    margin-right: 5px;
+}
+.client-avatar {
+    width: 42px; height: 42px;
+    border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 700; font-size: 1rem;
+    flex-shrink: 0;
+    object-fit: cover;
+}
+.filter-tab {
+    border: none; background: none;
+    padding: 0.35rem 0.85rem;
+    border-radius: 20px;
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: #6c757d;
+    cursor: pointer;
+    transition: all .2s;
+}
+.filter-tab.active, .filter-tab:hover {
+    background: linear-gradient(135deg, #667eea, #764ba2);
+    color: #fff;
+}
+.modal-header-gradient {
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+}
+.section-divider {
+    border: 0;
+    border-top: 2px dashed #e2e8ef;
+    margin: 1.2rem 0 1rem;
+}
+.machine-hint {
+    background: linear-gradient(135deg, #f0f4ff 0%, #f8f0ff 100%);
+    border: 1px solid rgba(102,126,234,0.2);
+    border-radius: 10px;
+    padding: 0.65rem 1rem;
+    font-size: 0.83rem;
+    color: #555;
+}
+</style>
+
+<!-- Page header -->
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
     <div>
-        <button class="btn btn-outline-primary btn-sm me-2"><i class="fas fa-download me-1"></i>Export</button>
-        <button class="btn btn-primary btn-sm"><i class="fas fa-plus me-1"></i>Add Client</button>
+        <h5 class="mb-0">All Clients</h5>
+        <small class="text-muted">Manage all registered client accounts</small>
+    </div>
+    <button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#addClientModal" id="openAddClientBtn">
+        <i class="fas fa-user-plus me-1"></i>Add Client
+    </button>
+</div>
+
+<!-- Filter tabs + search -->
+<div class="card mb-3">
+    <div class="card-body py-2 px-3">
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <div class="d-flex gap-1 flex-wrap" id="clientFilterTabs">
+                <button class="filter-tab active" data-filter="all">All <span class="badge bg-secondary ms-1" id="countAll">{{ clients|length }}</span></button>
+                <button class="filter-tab" data-filter="assigned">Assigned <span class="badge bg-success ms-1" id="countAssigned">0</span></button>
+                <button class="filter-tab" data-filter="pending">Pending <span class="badge bg-warning text-dark ms-1" id="countPending">0</span></button>
+                <button class="filter-tab" data-filter="inactive">Inactive <span class="badge bg-danger ms-1" id="countInactive">0</span></button>
+            </div>
+            <div class="ms-auto">
+                <input type="text" class="form-control form-control-sm" id="clientSearchInput" placeholder="Search name / email / phone…" style="min-width:220px;">
+            </div>
+        </div>
     </div>
 </div>
 
-<div class="card">
-    <div class="card-body">
+<!-- Clients table -->
+<div class="card" id="clientsTableCard">
+    <div class="card-body p-0">
         {% if clients %}
         <div class="table-responsive">
-            <table class="table table-hover">
+            <table class="table table-hover mb-0" id="clientsTable">
                 <thead class="table-light">
                     <tr>
-                        <th>Client</th>
+                        <th class="ps-3">Client</th>
                         <th>Contact</th>
                         <th>Status</th>
                         <th>Registered</th>
-                        <th></th>
+                        <th class="text-end pe-3">Actions</th>
                     </tr>
                 </thead>
                 <tbody>
                     {% for client in clients %}
-                    <tr class="clickable-row" style="cursor:pointer;" data-href="{% url 'edit_client' client.id %}">
-                        <td>
-                            <div class="d-flex align-items-center">
-                                <div class="avatar bg-primary text-white rounded-circle me-3 d-flex align-items-center justify-content-center"
-                                    style="width:40px;height:40px;">{{ client.username|first|upper }}</div>
+                    <tr class="clickable-row align-middle"
+                        style="cursor:pointer;"
+                        data-href="{% url 'edit_client' client.id %}"
+                        data-username="{{ client.username|lower }}"
+                        data-email="{{ client.email|lower }}"
+                        data-phone="{{ client.phone|default:'' }}"
+                        data-approved="{{ client.is_approved|yesno:'true,false' }}"
+                        data-active="{{ client.is_active|yesno:'true,false' }}">
+                        <td class="ps-3">
+                            <div class="d-flex align-items-center gap-2">
+                                {% if client.logo %}
+                                <img src="{{ client.logo.url }}" alt="{{ client.username }}" class="client-avatar"
+                                    onerror="this.onerror=null;this.src='{{ company_logo }}';this.style.objectFit='contain';this.style.background='#fff';">
+                                {% else %}
+                                <div class="client-avatar {% if client.is_approved %}bg-success{% else %}bg-warning{% endif %} text-white">
+                                    {{ client.username|first|upper }}
+                                </div>
+                                {% endif %}
                                 <div>
                                     <div class="fw-bold text-primary">{{ client.username }}</div>
-                                    <small class="text-muted">ID: #{{ client.id }}</small>
+                                    {% if client.location %}
+                                    <small class="text-muted"><i class="fas fa-map-marker-alt me-1"></i>Location added</small>
+                                    {% endif %}
                                 </div>
                             </div>
                         </td>
                         <td>
-                            <div>{{ client.email }}</div>
-                            <small class="text-muted">{{ client.phone|default:"No phone" }}</small>
+                            <div class="small">{{ client.email }}</div>
+                            <small class="text-muted">{{ client.phone|default:"—" }}</small>
                         </td>
                         <td>
-                            {% if client.is_active %}
-                            <span class="badge bg-success">Active</span>
+                            {% if client.is_active and client.is_approved %}
+                                <span class="badge bg-success"><i class="fas fa-check-circle me-1"></i>Assigned</span>
+                            {% elif not client.is_approved %}
+                                <span class="badge bg-warning text-dark"><i class="fas fa-clock me-1"></i>Pending</span>
                             {% else %}
-                            <span class="badge bg-danger">Inactive</span>
-                            {% endif %}
-                            {% if client.is_approved %}
-                            <span class="badge bg-info">Approved</span>
-                            {% else %}
-                            <span class="badge bg-warning">Pending</span>
+                                <span class="badge bg-danger"><i class="fas fa-ban me-1"></i>Inactive</span>
                             {% endif %}
                         </td>
-                        <td>{{ client.created_at|date:"M d, Y" }}</td>
-                        <td onclick="event.stopPropagation()">
+                        <td>
+                            <div class="small">{{ client.created_at|date:"M d, Y" }}</div>
+                            <small class="text-muted">{{ client.created_at|date:"H:i" }}</small>
+                        </td>
+                        <td class="text-end pe-3" onclick="event.stopPropagation()">
                             {% if not client.is_approved %}
-                            <a href="{% url 'assign_product' client.id %}" class="btn btn-success btn-sm">
-                                <i class="fas fa-check me-1"></i>Approve
+                            <a href="{% url 'assign_product' client.id %}" class="btn btn-success btn-sm me-1" title="Assign Machine">
+                                <i class="fas fa-check"></i> Assign
+                            </a>
+                            {% endif %}
+                            {% if client.google_maps_directions_url %}
+                            <a href="{{ client.google_maps_directions_url }}" target="_blank" rel="noopener"
+                                class="btn btn-outline-primary btn-sm me-1" title="Open Directions">
+                                <i class="fas fa-route"></i>
                             </a>
                             {% endif %}
                             {% if client.is_active %}
-                            <a href="{% url 'toggle_user_status' client.id %}" class="btn btn-outline-danger btn-sm">
-                                <i class="fas fa-ban me-1"></i>Deactivate
+                            <a href="{% url 'toggle_user_status' client.id %}" class="btn btn-outline-danger btn-sm" title="Deactivate">
+                                <i class="fas fa-ban"></i>
                             </a>
                             {% else %}
-                            <a href="{% url 'toggle_user_status' client.id %}" class="btn btn-outline-success btn-sm">
-                                <i class="fas fa-check me-1"></i>Activate
+                            <a href="{% url 'toggle_user_status' client.id %}" class="btn btn-outline-success btn-sm" title="Activate">
+                                <i class="fas fa-check"></i>
                             </a>
                             {% endif %}
                         </td>
@@ -81,20 +172,215 @@
         {% else %}
         <div class="text-center py-5">
             <i class="fas fa-users fa-3x text-muted mb-3"></i>
-            <h5>No clients found</h5>
-            <p class="text-muted">No client accounts have been created yet.</p>
+            <h5>No clients yet</h5>
+            <p class="text-muted">Add your first client to get started.</p>
+            <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#addClientModal">
+                <i class="fas fa-user-plus me-1"></i>Add First Client
+            </button>
         </div>
         {% endif %}
+    </div>
+</div>
+
+<!-- No results row (hidden by default) -->
+<div id="noResultsMsg" class="text-center py-5 d-none">
+    <i class="fas fa-search fa-2x text-muted mb-2"></i>
+    <p class="text-muted mb-0">No clients match your filter.</p>
+</div>
+
+
+<!-- ── Add Client Modal ─────────────────────────────────────────────── -->
+<div class="modal fade" id="addClientModal" tabindex="-1" aria-labelledby="addClientModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header modal-header-gradient">
+                <h5 class="modal-title text-white" id="addClientModalLabel">
+                    <i class="fas fa-user-plus me-2"></i>Add New Client
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form method="post" action="{% url 'manage_users' %}">
+                {% csrf_token %}
+                <div class="modal-body">
+
+                    {% if add_client_errors %}
+                    <div class="alert alert-danger py-2">
+                        <i class="fas fa-exclamation-circle me-2"></i>
+                        <strong>Please fix the following:</strong>
+                        <ul class="mb-0 mt-1 ps-3">
+                            {% for err in add_client_errors %}<li>{{ err }}</li>{% endfor %}
+                        </ul>
+                    </div>
+                    {% endif %}
+
+                    <!-- ── Section 1: Basic Info ── -->
+                    <p class="fw-bold text-uppercase small text-muted mb-2" style="letter-spacing:.06em;">
+                        <i class="fas fa-user me-1 text-primary"></i>Client Information
+                    </p>
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label for="ac_username" class="form-label fw-semibold">Username <span class="text-danger">*</span></label>
+                            <input type="text" class="form-control" id="ac_username" name="username"
+                                value="{{ add_client_form.username|default:'' }}" placeholder="e.g. ashif" required>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="ac_email" class="form-label fw-semibold">Email <span class="text-muted fw-normal">(optional)</span></label>
+                            <input type="email" class="form-control" id="ac_email" name="email"
+                                value="{{ add_client_form.email|default:'' }}" placeholder="e.g. ashif@example.com">
+                        </div>
+                        <div class="col-md-6">
+                            <label for="ac_password" class="form-label fw-semibold">Password <span class="text-danger">*</span></label>
+                            <div class="input-group">
+                                <input type="password" class="form-control" id="ac_password" name="password"
+                                    placeholder="Set a strong password" required>
+                                <button class="btn btn-outline-secondary" type="button" id="toggleAcPassword" tabindex="-1">
+                                    <i class="fas fa-eye" id="toggleAcPasswordIcon"></i>
+                                </button>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="ac_phone" class="form-label fw-semibold">Phone</label>
+                            <input type="tel" class="form-control" id="ac_phone" name="phone"
+                                value="{{ add_client_form.phone|default:'' }}" placeholder="e.g. +971501234567">
+                        </div>
+                        <div class="col-12">
+                            <label for="ac_address" class="form-label fw-semibold">Address</label>
+                            <textarea class="form-control" id="ac_address" name="address" rows="2"
+                                placeholder="Client's full address">{{ add_client_form.address|default:'' }}</textarea>
+                        </div>
+                        <div class="col-12">
+                            <label for="ac_location" class="form-label fw-semibold">Location</label>
+                            <input type="text" class="form-control" id="ac_location" name="location"
+                                value="{{ add_client_form.location|default:'' }}"
+                                placeholder="Google Maps link, coordinates, plus code, or place name">
+                            <small class="text-muted">Used for one-tap Google Maps directions from the admin panel.</small>
+                        </div>
+                    </div>
+
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">
+                        <i class="fas fa-times me-1"></i>Cancel
+                    </button>
+                    <button type="submit" class="btn btn-primary">
+                        <i class="fas fa-user-plus me-1"></i>Create Client
+                    </button>
+                </div>
+            </form>
+        </div>
     </div>
 </div>
 {% endblock %}
 
 {% block extra_js %}
 <script>
-    document.querySelectorAll('.clickable-row').forEach(row => {
+(function () {
+    // ── Auto open modal on validation error
+    {% if add_client_errors %}
+    var addModal = new bootstrap.Modal(document.getElementById('addClientModal'));
+    addModal.show();
+    {% endif %}
+
+    // ── Password visibility toggle
+    var toggleBtn = document.getElementById('toggleAcPassword');
+    var pwInput   = document.getElementById('ac_password');
+    var pwIcon    = document.getElementById('toggleAcPasswordIcon');
+    if (toggleBtn && pwInput) {
+        toggleBtn.addEventListener('click', function () {
+            var hidden = pwInput.type === 'password';
+            pwInput.type = hidden ? 'text' : 'password';
+            pwIcon.classList.toggle('fa-eye', !hidden);
+            pwIcon.classList.toggle('fa-eye-slash', hidden);
+        });
+    }
+
+    // ── Clickable rows
+    document.querySelectorAll('.clickable-row').forEach(function (row) {
         row.addEventListener('click', function () {
             window.location.href = this.dataset.href;
         });
     });
+
+    // ── Filter tabs + search
+    var rows       = Array.from(document.querySelectorAll('#clientsTable tbody tr'));
+    var searchInput = document.getElementById('clientSearchInput');
+    var noMsg       = document.getElementById('noResultsMsg');
+    var cardTable   = document.getElementById('clientsTableCard');
+
+    // Count badges initial fill
+    var countAll      = document.getElementById('countAll');
+    var countAssigned = document.getElementById('countAssigned');
+    var countPending  = document.getElementById('countPending');
+    var countInactive = document.getElementById('countInactive');
+
+    function updateCounts(visibleRows) {
+        var a = 0, assigned = 0, pending = 0, inactive = 0;
+        visibleRows.forEach(function (r) {
+            a++;
+            var approved = r.dataset.approved === 'true';
+            var active   = r.dataset.active   === 'true';
+            if (approved && active)  assigned++;
+            else if (!approved)      pending++;
+            else                     inactive++;
+        });
+        if (countAll)      countAll.textContent      = a;
+        if (countAssigned) countAssigned.textContent = assigned;
+        if (countPending)  countPending.textContent  = pending;
+        if (countInactive) countInactive.textContent = inactive;
+    }
+
+    // Init counts from all rows
+    updateCounts(rows);
+
+    var activeFilter = 'all';
+    var searchTerm   = '';
+
+    function applyFilters() {
+        var visible = [];
+        rows.forEach(function (row) {
+            var approved = row.dataset.approved === 'true';
+            var active   = row.dataset.active   === 'true';
+            var text     = (row.dataset.username + ' ' + row.dataset.email + ' ' + row.dataset.phone).toLowerCase();
+
+            var filterMatch = true;
+            if (activeFilter === 'assigned') filterMatch = approved && active;
+            else if (activeFilter === 'pending')  filterMatch = !approved;
+            else if (activeFilter === 'inactive') filterMatch = !active;
+
+            var searchMatch = !searchTerm || text.indexOf(searchTerm) !== -1;
+
+            var show = filterMatch && searchMatch;
+            row.style.display = show ? '' : 'none';
+            if (show) visible.push(row);
+        });
+        updateCounts(rows); // always show totals of all rows per tab
+        // Toggle empty state
+        if (noMsg && cardTable) {
+            if (visible.length === 0 && rows.length > 0) {
+                noMsg.classList.remove('d-none');
+                cardTable.classList.add('d-none');
+            } else {
+                noMsg.classList.add('d-none');
+                cardTable.classList.remove('d-none');
+            }
+        }
+    }
+
+    document.querySelectorAll('.filter-tab').forEach(function (tab) {
+        tab.addEventListener('click', function () {
+            document.querySelectorAll('.filter-tab').forEach(function (t) { t.classList.remove('active'); });
+            this.classList.add('active');
+            activeFilter = this.dataset.filter;
+            applyFilters();
+        });
+    });
+
+    if (searchInput) {
+        searchInput.addEventListener('input', function () {
+            searchTerm = this.value.trim().toLowerCase();
+            applyFilters();
+        });
+    }
+})();
 </script>
 {% endblock %}

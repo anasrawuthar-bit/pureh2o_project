@@ -27,6 +27,16 @@
                         <span>Spare Items</span>
                         <strong>{{ spare_info|length }}</strong>
                     </div>
+                    <div class="hero-metric">
+                        <span>Warranty</span>
+                        <strong>
+                            {% if client_product.has_warranty %}
+                                Until {{ client_product.warranty_end_date|date:"M d, Y" }}
+                            {% else %}
+                                Not recorded
+                            {% endif %}
+                        </strong>
+                    </div>
                 </div>
             </div>
         </div>
@@ -72,6 +82,24 @@
                             <strong>{{ spare_info|length }}</strong>
                         </div>
                     </div>
+
+                    <div class="warranty-summary mt-3 {% if not client_product.has_warranty %}warranty-summary-muted{% endif %}">
+                        <div class="warranty-summary-icon">
+                            <i class="fas fa-shield-alt"></i>
+                        </div>
+                        <div>
+                            <span>Warranty Information</span>
+                            {% if client_product.has_warranty %}
+                                <strong>{{ client_product.warranty_period_label }} warranty</strong>
+                                <p class="mb-0">
+                                    From {{ client_product.warranty_start_date|date:"M d, Y" }} to {{ client_product.warranty_end_date|date:"M d, Y" }}
+                                </p>
+                            {% else %}
+                                <strong>No warranty recorded</strong>
+                                <p class="mb-0">Contact support if you need warranty confirmation for this product.</p>
+                            {% endif %}
+                        </div>
+                    </div>
                 </div>
             </section>
 
@@ -105,141 +133,110 @@
                 </div>
 
                 {% if spare_info %}
-                    <div class="row g-3">
+                    <div class="spare-board">
                         {% for info in spare_info %}
-                            <div class="col-md-6">
-                                <article class="spare-card {% if info.needs_change %}spare-overdue{% elif info.due_soon %}spare-due-soon{% else %}spare-good{% endif %}">
-                                    <div class="d-flex justify-content-between align-items-start gap-2 mb-3">
-                                        <div>
-                                            <h3 class="spare-title mb-1">{{ info.spare.name }}</h3>
-                                            <p class="spare-cycle mb-0">{{ info.duration_label }} ({{ info.duration_days }} days)</p>
-                                        </div>
-                                        <span class="badge spare-status-pill {% if info.needs_change %}bg-danger{% elif info.due_soon %}bg-warning text-dark{% else %}bg-success{% endif %}">
-                                            {% if info.needs_change %}
-                                                Overdue
-                                            {% elif info.due_soon %}
-                                                Due Soon
-                                            {% else %}
-                                                On Track
-                                            {% endif %}
-                                        </span>
+                            <article class="sc
+                                {% if info.client_response == 'accepted' %}sc-awaiting
+                                {% elif info.client_response == 'denied' %}sc-denied
+                                {% elif info.needs_change %}sc-overdue
+                                {% elif info.due_soon %}sc-soon
+                                {% else %}sc-good{% endif %}">
+
+                                <div class="sc-head">
+                                    <div>
+                                        <h3 class="sc-name">{{ info.spare.name }}</h3>
+                                        <p class="sc-cycle">{{ info.duration_label }} &middot; {{ info.duration_days }} days</p>
                                     </div>
+                                    <span class="sc-badge
+                                        {% if info.client_response == 'accepted' %}sc-badge-awaiting
+                                        {% elif info.client_response == 'denied' %}sc-badge-denied
+                                        {% elif info.needs_change %}sc-badge-overdue
+                                        {% elif info.due_soon %}sc-badge-soon
+                                        {% else %}sc-badge-good{% endif %}">
+                                        {% if info.client_response == 'accepted' %}<i class="fas fa-shield-halved me-1"></i>Awaiting Approval
+                                        {% elif info.client_response == 'denied' %}<i class="fas fa-ban me-1"></i>Denied
+                                        {% elif info.needs_change %}<i class="fas fa-triangle-exclamation me-1"></i>Overdue
+                                        {% elif info.due_soon %}<i class="fas fa-clock me-1"></i>Due Soon
+                                        {% else %}<i class="fas fa-circle-check me-1"></i>On Track{% endif %}
+                                    </span>
+                                </div>
 
-                                    <div class="spare-stats mb-3">
-                                        <div>
-                                            <span>Days Left</span>
-                                            <strong class="{% if info.needs_change %}text-danger{% elif info.due_soon %}text-warning{% else %}text-success{% endif %}">
-                                                {{ info.days_left }} day(s)
-                                            </strong>
-                                        </div>
-                                        <div>
-                                            <span>Next Change</span>
-                                            <strong>{{ info.next_change|date:"M d, Y" }}</strong>
-                                        </div>
+                                <div class="sc-stats">
+                                    <div class="sc-stat">
+                                        <span>Days Left</span>
+                                        <strong class="{% if info.needs_change %}text-danger{% elif info.due_soon %}text-warning{% else %}text-success{% endif %}">{{ info.days_left }}</strong>
                                     </div>
-
-                                    <div class="spare-progress-row mb-3">
-                                        <div class="spare-progress-track">
-                                            <div
-                                                class="spare-progress-fill {% if info.needs_change %}fill-danger{% elif info.due_soon %}fill-warning{% else %}fill-success{% endif %}"
-                                                style="width: {% if info.needs_change %}100{% else %}{{ info.progress_percent }}{% endif %}%"
-                                            ></div>
-                                        </div>
-                                        <div
-                                            class="spare-ring {% if info.needs_change %}ring-danger{% elif info.due_soon %}ring-warning{% else %}ring-success{% endif %}"
-                                            style="--progress: {{ info.progress_percent }};"
-                                        >
-                                            <div class="ring-inner">{{ info.progress_percent }}%</div>
-                                        </div>
+                                    <div class="sc-stat">
+                                        <span>Next Change</span>
+                                        <strong>{{ info.next_change|date:"M d, Y" }}</strong>
                                     </div>
-
-                                    {% if info.client_response == 'accepted' %}
-                                        <p class="response-note note-approved mb-3">
-                                            <i class="fas fa-circle-check me-1"></i>Replacement submitted
-                                            {% if info.response_note %}- {{ info.response_note }}{% endif %}
-                                        </p>
-                                    {% elif info.client_response == 'denied' %}
-                                        <p class="response-note note-denied mb-3">
-                                            <i class="fas fa-circle-xmark me-1"></i>Replacement denied
-                                            {% if info.response_note %}- {{ info.response_note }}{% endif %}
-                                        </p>
-                                    {% endif %}
-
-                                    <div class="d-grid gap-2">
-                                        <button
-                                            type="button"
-                                            class="btn btn-outline-secondary btn-sm"
-                                            data-bs-toggle="modal"
-                                            data-bs-target="#clientHistoryModal{{ client_product.id }}{{ info.spare.id }}"
-                                        >
-                                            <i class="fas fa-history me-1"></i>Maintenance History
-                                        </button>
-
-                                        <form
-                                            method="post"
-                                            action="{% url 'web_respond_spare' client_product.id info.spare.id %}"
-                                            class="mark-replaced-form"
-                                            data-spare-name="{{ info.spare.name }}"
-                                        >
-                                            {% csrf_token %}
-                                            <input type="hidden" name="next" value="{{ request.path }}">
-                                            <input type="hidden" name="action" value="accept">
-                                            <input type="hidden" name="note" value="">
-                                            <button type="button" class="btn btn-outline-success btn-sm w-100 mark-replaced-btn">
-                                                <i class="fas fa-check-circle me-1"></i>Mark Replaced
-                                            </button>
-                                        </form>
-                                    </div>
-                                </article>
-                            </div>
-
-                            <div
-                                class="modal fade"
-                                id="clientHistoryModal{{ client_product.id }}{{ info.spare.id }}"
-                                tabindex="-1"
-                                aria-hidden="true"
-                            >
-                                <div class="modal-dialog modal-lg modal-dialog-scrollable">
-                                    <div class="modal-content border-0 shadow-sm">
-                                        <div class="modal-header border-0 pb-1">
-                                            <h5 class="modal-title">{{ info.spare.name }} - Maintenance History</h5>
-                                            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-                                        </div>
-                                        <div class="modal-body pt-2">
-                                            {% if info.history %}
-                                                <div class="table-responsive">
-                                                    <table class="table table-sm align-middle mb-0">
-                                                        <thead>
-                                                            <tr>
-                                                                <th>Date</th>
-                                                                <th>Action</th>
-                                                                <th>By</th>
-                                                                <th>Note</th>
-                                                            </tr>
-                                                        </thead>
-                                                        <tbody>
-                                                            {% for history_item in info.history %}
-                                                                <tr>
-                                                                    <td>{{ history_item.created_at|date:"M d, Y H:i" }}</td>
-                                                                    <td>{{ history_item.get_action_display }}</td>
-                                                                    <td>{% if history_item.actor %}{{ history_item.actor.username }}{% else %}-{% endif %}</td>
-                                                                    <td>{{ history_item.note|default:"-" }}</td>
-                                                                </tr>
-                                                            {% endfor %}
-                                                        </tbody>
-                                                    </table>
-                                                </div>
-                                            {% else %}
-                                                <div class="text-center text-muted py-4">
-                                                    No maintenance history found.
-                                                </div>
-                                            {% endif %}
-                                        </div>
+                                    <div class="sc-stat">
+                                        <span>Progress</span>
+                                        <strong>{{ info.progress_percent }}%</strong>
                                     </div>
                                 </div>
-                            </div>
+
+                                <div class="sc-progress-wrap">
+                                    <div class="sc-track">
+                                        <div class="sc-fill
+                                            {% if info.client_response == 'accepted' %}sc-fill-awaiting
+                                            {% elif info.client_response == 'denied' %}sc-fill-denied
+                                            {% elif info.needs_change %}sc-fill-danger
+                                            {% elif info.due_soon %}sc-fill-warning
+                                            {% else %}sc-fill-success{% endif %}"
+                                            style="width:{% if info.needs_change %}100{% else %}{{ info.progress_percent }}{% endif %}%"></div>
+                                    </div>
+                                    <div class="sc-ring
+                                        {% if info.client_response == 'accepted' %}sc-ring-awaiting
+                                        {% elif info.client_response == 'denied' %}sc-ring-denied
+                                        {% elif info.needs_change %}sc-ring-danger
+                                        {% elif info.due_soon %}sc-ring-warning
+                                        {% else %}sc-ring-success{% endif %}"
+                                        style="--p:{{ info.progress_percent }}">
+                                        <div class="sc-ring-inner">{{ info.progress_percent }}%</div>
+                                    </div>
+                                </div>
+
+                                {% if info.client_response == 'accepted' %}
+                                    <div class="sc-response-note sc-note-awaiting">
+                                        <i class="fas fa-shield-halved me-1"></i>Submitted for approval{% if info.response_note %} &mdash; {{ info.response_note }}{% endif %}
+                                    </div>
+                                {% elif info.client_response == 'denied' %}
+                                    <div class="sc-response-note sc-note-denied">
+                                        <i class="fas fa-ban me-1"></i>Replacement denied{% if info.response_note %} &mdash; {{ info.response_note }}{% endif %}
+                                    </div>
+                                {% endif %}
+
+                                <div class="sc-actions">
+                                    <button type="button"
+                                        class="sc-btn sc-btn-history"
+                                        data-bs-toggle="modal"
+                                        data-bs-target="#histModal{{ client_product.id }}_{{ info.spare.id }}">
+                                        <i class="fas fa-history me-1"></i>History
+                                    </button>
+                                    <form method="post"
+                                        action="{% url 'web_respond_spare' client_product.id info.spare.id %}"
+                                        class="mark-replaced-form"
+                                        data-spare-name="{{ info.spare.name }}"
+                                        data-current-note="{{ info.response_note|default:'' }}"
+                                        data-is-redo="{% if info.client_response == 'accepted' %}true{% else %}false{% endif %}">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="next" value="{{ request.path }}">
+                                        <input type="hidden" name="action" value="accept">
+                                        <input type="hidden" name="note" value="">
+                                        <button type="button" class="sc-btn sc-btn-replace mark-replaced-btn">
+                                            {% if info.client_response == 'accepted' %}
+                                                <i class="fas fa-rotate-right me-1"></i>Redo Request
+                                            {% else %}
+                                                <i class="fas fa-check-circle me-1"></i>Mark Replaced
+                                            {% endif %}
+                                        </button>
+                                    </form>
+                                </div>
+                            </article>
                         {% endfor %}
                     </div>
+
                 {% else %}
                     <div class="empty-state text-center py-5">
                         <div class="empty-icon mx-auto mb-3">
@@ -253,6 +250,55 @@
         </div>
     </div>
 </div>
+
+{% if spare_info %}
+{% for info in spare_info %}
+<div class="modal fade" id="histModal{{ client_product.id }}_{{ info.spare.id }}" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header border-bottom-0 pb-1">
+                <h5 class="modal-title fw-bold"><i class="fas fa-history me-2 text-primary"></i>{{ info.spare.name }} &mdash; History</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body pt-2">
+                {% if info.history %}
+                    <div class="mh-timeline">
+                        {% for h in info.history %}
+                            <div class="mh-entry {% if h.action == 'accepted' %}mh-accepted{% elif h.action == 'denied' %}mh-denied{% elif h.action == 'schedule_updated' %}mh-updated{% else %}mh-pending{% endif %}">
+                                <div class="mh-dot">
+                                    {% if h.action == 'accepted' %}<i class="fas fa-check"></i>
+                                    {% elif h.action == 'denied' %}<i class="fas fa-times"></i>
+                                    {% elif h.action == 'schedule_updated' %}<i class="fas fa-calendar-pen"></i>
+                                    {% else %}<i class="fas fa-clock"></i>{% endif %}
+                                </div>
+                                <div class="mh-body">
+                                    <div class="mh-top">
+                                        <span class="mh-action">{{ h.get_action_display }}</span>
+                                        <span class="mh-date">{{ h.created_at|date:"M d, Y · H:i" }}</span>
+                                    </div>
+                                    <div class="mh-meta">
+                                        <span><i class="fas fa-user me-1"></i>{% if h.actor %}{{ h.actor.username }}{% else %}System{% endif %}</span>
+                                        {% if h.note %}<span class="mh-note"><i class="fas fa-comment-dots me-1"></i>{{ h.note }}</span>{% endif %}
+                                    </div>
+                                </div>
+                            </div>
+                        {% endfor %}
+                    </div>
+                {% else %}
+                    <div class="text-center text-muted py-5">
+                        <i class="fas fa-history fa-2x mb-2 d-block opacity-25"></i>
+                        No maintenance history yet.
+                    </div>
+                {% endif %}
+            </div>
+            <div class="modal-footer border-top-0">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endfor %}
+{% endif %}
 
 <form id="supportCsrfForm" class="d-none">{% csrf_token %}</form>
 
@@ -342,11 +388,16 @@ document.addEventListener('DOMContentLoaded', function () {
 
             pendingReplacementForm = form;
             const spareName = form.dataset.spareName || 'this spare';
-            replacementModalTitle.textContent = 'Confirm Replacement - ' + spareName;
-            replacementActorInput.value = '';
+            const isRedo = form.dataset.isRedo === 'true';
+            const currentNote = (form.dataset.currentNote || '').replace(/^Serviced By:\s*/i, '').trim();
+            replacementModalTitle.textContent = (isRedo ? 'Update Replacement Request - ' : 'Confirm Replacement - ') + spareName;
+            replacementActorInput.value = currentNote;
             replacementActorError.classList.add('d-none');
             replacementModal.show();
-            setTimeout(() => replacementActorInput.focus(), 150);
+            setTimeout(() => {
+                replacementActorInput.focus();
+                replacementActorInput.select();
+            }, 150);
         });
     });
 
@@ -548,171 +599,56 @@ document.addEventListener('DOMContentLoaded', function () {
     font-size: 0.9rem;
 }
 
-.spare-card {
-    height: 100%;
-    border: 1px solid var(--pd-border);
-    border-radius: 14px;
-    padding: 0.95rem;
-    background: #fff;
-    position: relative;
-    overflow: hidden;
-}
-
-.spare-card::before {
-    content: '';
-    position: absolute;
-    top: 10px;
-    bottom: 10px;
-    left: 0;
-    width: 4px;
-    border-radius: 999px;
-    background: #8aa2b4;
-}
-
-.spare-good {
-    background: #f7fdf9;
-}
-
-.spare-good::before {
-    background: var(--pd-success);
-}
-
-.spare-due-soon {
-    background: #fff9ef;
-}
-
-.spare-due-soon::before {
-    background: var(--pd-warning);
-}
-
-.spare-overdue {
-    background: #fff6f6;
-}
-
-.spare-overdue::before {
-    background: var(--pd-danger);
-}
-
-.spare-title {
-    font-size: 1.03rem;
-}
-
-.spare-cycle {
-    color: var(--pd-muted);
-    font-size: 0.82rem;
-    font-weight: 600;
-}
-
-.spare-status-pill {
-    font-size: 0.68rem;
-}
-
-.spare-stats {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 0.65rem;
-}
-
-.spare-stats div {
-    border: 1px solid #d7e6ef;
-    border-radius: 11px;
-    padding: 0.52rem 0.62rem;
-    background: rgba(255, 255, 255, 0.7);
-}
-
-.spare-stats span {
-    display: block;
-    color: var(--pd-muted);
-    font-size: 0.75rem;
-    margin-bottom: 0.1rem;
-}
-
-.spare-stats strong {
-    display: block;
-    font-size: 0.86rem;
-}
-
-.spare-progress-row {
+.warranty-summary {
     display: flex;
-    align-items: center;
-    gap: 0.8rem;
+    gap: 0.75rem;
+    align-items: flex-start;
+    border: 1px solid rgba(25, 139, 98, 0.28);
+    background: linear-gradient(180deg, rgba(25, 139, 98, 0.1), rgba(14, 116, 144, 0.06));
+    border-radius: 14px;
+    padding: 0.78rem 0.85rem;
 }
 
-.spare-progress-track {
-    flex: 1;
-    height: 8px;
-    border-radius: 999px;
-    background: #dce7ef;
-    overflow: hidden;
+.warranty-summary-muted {
+    border-color: var(--pd-border);
+    background: #fbfdff;
 }
 
-.spare-progress-fill {
-    height: 100%;
-    border-radius: 999px;
-}
-
-.fill-success {
-    background: linear-gradient(90deg, #1e9a68, #46b988);
-}
-
-.fill-warning {
-    background: linear-gradient(90deg, #db8d22, #efb14f);
-}
-
-.fill-danger {
-    background: linear-gradient(90deg, #d95252, #e97979);
-}
-
-.spare-ring {
-    --progress: 0;
-    width: 58px;
-    height: 58px;
-    border-radius: 50%;
+.warranty-summary-icon {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
     display: grid;
     place-items: center;
-    background: conic-gradient(#90a5b5 calc(var(--progress) * 1%), #dce7ef 0);
+    background: rgba(25, 139, 98, 0.16);
+    color: var(--pd-success);
     flex-shrink: 0;
 }
 
-.ring-success {
-    background: conic-gradient(#1e9a68 calc(var(--progress) * 1%), #dce7ef 0);
+.warranty-summary-muted .warranty-summary-icon {
+    background: #eef5fa;
+    color: var(--pd-muted);
 }
 
-.ring-warning {
-    background: conic-gradient(#db8d22 calc(var(--progress) * 1%), #dce7ef 0);
-}
-
-.ring-danger {
-    background: conic-gradient(#d95252 calc(var(--progress) * 1%), #dce7ef 0);
-}
-
-.ring-inner {
-    width: 42px;
-    height: 42px;
-    border-radius: 50%;
-    background: #fff;
-    display: grid;
-    place-items: center;
-    font-size: 0.72rem;
-    font-weight: 800;
-    color: #3c586c;
-}
-
-.response-note {
-    border-radius: 10px;
-    padding: 0.46rem 0.58rem;
+.warranty-summary span {
+    display: block;
+    color: var(--pd-muted);
     font-size: 0.76rem;
     font-weight: 700;
+    margin-bottom: 0.1rem;
 }
 
-.note-approved {
-    background: rgba(14, 116, 144, 0.12);
-    color: var(--pd-primary);
+.warranty-summary strong {
+    display: block;
+    color: var(--pd-ink);
+    font-size: 0.95rem;
 }
 
-.note-denied {
-    background: rgba(211, 69, 69, 0.12);
-    color: var(--pd-danger);
+.warranty-summary p {
+    color: var(--pd-muted);
+    font-size: 0.78rem;
+    font-weight: 600;
+    margin-top: 0.15rem;
 }
 
 .empty-state .empty-icon {
@@ -726,30 +662,298 @@ document.addEventListener('DOMContentLoaded', function () {
     font-size: 1.3rem;
 }
 
-@media (max-width: 991.98px) {
-    .product-hero {
-        border-radius: 18px;
-    }
+.spare-board {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 1rem;
+    padding: 1rem;
+}
 
-    .summary-grid {
-        grid-template-columns: 1fr;
-    }
+.sc {
+    border-radius: 16px;
+    padding: 1rem;
+    background: #fff;
+    border: 1.5px solid #d8e5ef;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+.sc::before {
+    content: '';
+    position: absolute;
+    top: 12px;
+    bottom: 12px;
+    left: 0;
+    width: 4px;
+    border-radius: 0 4px 4px 0;
+}
+
+.sc-good { background: #f7fdf9; border-color: #b7e4cc; }
+.sc-good::before { background: #198b62; }
+.sc-soon { background: #fff9ef; border-color: #f5d08a; }
+.sc-soon::before { background: #cc7d12; }
+.sc-overdue { background: #fff6f6; border-color: #f5b8b8; }
+.sc-overdue::before { background: #d34545; }
+.sc-awaiting { background: #f0f5ff; border-color: #a5bfff; }
+.sc-awaiting::before { background: #0d6efd; }
+.sc-denied { background: #f8f8f8; border-color: #c8c8c8; }
+.sc-denied::before { background: #6c757d; }
+
+.sc-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 0.5rem;
+}
+
+.sc-name {
+    font-size: 1rem;
+    font-weight: 700;
+    margin: 0;
+    color: var(--pd-ink);
+}
+
+.sc-cycle {
+    font-size: 0.78rem;
+    color: var(--pd-muted);
+    font-weight: 600;
+    margin: 0;
+}
+
+.sc-badge {
+    font-size: 0.68rem;
+    font-weight: 700;
+    padding: 0.28rem 0.6rem;
+    border-radius: 999px;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.sc-badge-good { background: #d1fae5; color: #065f46; }
+.sc-badge-soon { background: #fef3c7; color: #92400e; }
+.sc-badge-overdue { background: #fee2e2; color: #991b1b; }
+.sc-badge-awaiting { background: #dbeafe; color: #1e40af; }
+.sc-badge-denied { background: #e5e7eb; color: #374151; }
+
+.sc-stats {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0.5rem;
+}
+
+.sc-stat {
+    border: 1px solid #d7e6ef;
+    border-radius: 10px;
+    padding: 0.45rem 0.55rem;
+    background: rgba(255,255,255,0.7);
+}
+
+.sc-stat span {
+    display: block;
+    color: var(--pd-muted);
+    font-size: 0.72rem;
+    margin-bottom: 0.08rem;
+}
+
+.sc-stat strong {
+    display: block;
+    font-size: 0.84rem;
+    font-weight: 700;
+}
+
+.sc-progress-wrap {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+}
+
+.sc-track {
+    flex: 1;
+    height: 7px;
+    border-radius: 999px;
+    background: #dce7ef;
+    overflow: hidden;
+}
+
+.sc-fill {
+    height: 100%;
+    border-radius: 999px;
+    transition: width 0.4s ease;
+}
+
+.sc-fill-success  { background: linear-gradient(90deg,#1e9a68,#46b988); }
+.sc-fill-warning  { background: linear-gradient(90deg,#db8d22,#efb14f); }
+.sc-fill-danger   { background: linear-gradient(90deg,#d95252,#e97979); }
+.sc-fill-awaiting { background: linear-gradient(90deg,#3b82f6,#6ea8fe); }
+.sc-fill-denied   { background: #adb5bd; }
+
+.sc-ring {
+    --p: 0;
+    width: 52px;
+    height: 52px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+}
+
+.sc-ring-success  { background: conic-gradient(#1e9a68 calc(var(--p)*1%),#dce7ef 0); }
+.sc-ring-warning  { background: conic-gradient(#db8d22 calc(var(--p)*1%),#dce7ef 0); }
+.sc-ring-danger   { background: conic-gradient(#d95252 calc(var(--p)*1%),#dce7ef 0); }
+.sc-ring-awaiting { background: conic-gradient(#3b82f6 calc(var(--p)*1%),#dce7ef 0); }
+.sc-ring-denied   { background: conic-gradient(#adb5bd calc(var(--p)*1%),#dce7ef 0); }
+
+.sc-ring-inner {
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    background: #fff;
+    display: grid;
+    place-items: center;
+    font-size: 0.68rem;
+    font-weight: 800;
+    color: #3c586c;
+}
+
+.sc-response-note {
+    border-radius: 9px;
+    padding: 0.42rem 0.6rem;
+    font-size: 0.76rem;
+    font-weight: 600;
+}
+
+.sc-note-awaiting { background: rgba(59,130,246,0.1); color: #1e40af; }
+.sc-note-denied   { background: rgba(108,117,125,0.1); color: #495057; }
+
+.sc-actions {
+    display: flex;
+    gap: 0.5rem;
+    margin-top: auto;
+}
+
+.sc-btn {
+    flex: 1;
+    padding: 0.42rem 0.6rem;
+    border-radius: 10px;
+    font-size: 0.8rem;
+    font-weight: 700;
+    border: 1.5px solid;
+    background: transparent;
+    cursor: pointer;
+    transition: background 0.15s, color 0.15s;
+    text-align: center;
+}
+
+.sc-btn-history { border-color: #adb5bd; color: #495057; }
+.sc-btn-history:hover { background: #f1f3f5; }
+.sc-btn-replace { border-color: #198b62; color: #198b62; width: 100%; }
+.sc-btn-replace:hover { background: #d1fae5; }
+
+@media (max-width: 991.98px) {
+    .product-hero { border-radius: 18px; }
+    .summary-grid { grid-template-columns: 1fr; }
 }
 
 @media (max-width: 767.98px) {
-    .detail-panel,
-    .product-hero {
-        border-radius: 16px;
-    }
+    .detail-panel, .product-hero { border-radius: 16px; }
+}
 
-    .spare-stats {
-        grid-template-columns: 1fr;
-    }
+@media (max-width: 480px) {
+    .spare-board { grid-template-columns: 1fr; }
+}
 
-    .spare-progress-row {
-        align-items: flex-start;
-        flex-direction: column;
-    }
+.mh-timeline {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    padding: 0.25rem 0;
+}
+
+.mh-entry {
+    display: flex;
+    gap: 0.85rem;
+    align-items: flex-start;
+    position: relative;
+    padding-bottom: 1.1rem;
+}
+
+.mh-entry:not(:last-child)::before {
+    content: '';
+    position: absolute;
+    left: 15px;
+    top: 32px;
+    bottom: 0;
+    width: 2px;
+    background: #e5eaf0;
+}
+
+.mh-dot {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    font-size: 0.72rem;
+    flex-shrink: 0;
+    position: relative;
+    z-index: 1;
+}
+
+.mh-accepted .mh-dot { background: #d1fae5; color: #065f46; }
+.mh-denied .mh-dot { background: #fee2e2; color: #991b1b; }
+.mh-updated .mh-dot { background: #dbeafe; color: #1e40af; }
+.mh-pending .mh-dot { background: #f3f4f6; color: #6b7280; }
+
+.mh-body {
+    flex: 1;
+    min-width: 0;
+    border: 1px solid #e5eaf0;
+    border-radius: 12px;
+    padding: 0.6rem 0.8rem;
+    background: #fafbfc;
+}
+
+.mh-accepted .mh-body { border-color: #a7f3d0; background: #f0fdf4; }
+.mh-denied .mh-body { border-color: #fecaca; background: #fff5f5; }
+.mh-updated .mh-body { border-color: #bfdbfe; background: #eff6ff; }
+
+.mh-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+    margin-bottom: 0.3rem;
+}
+
+.mh-action {
+    font-weight: 700;
+    font-size: 0.88rem;
+    color: #1a2a3a;
+}
+
+.mh-date {
+    font-size: 0.75rem;
+    color: #7a8fa0;
+}
+
+.mh-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.65rem;
+    font-size: 0.78rem;
+    color: #5a7080;
+}
+
+.mh-note {
+    color: #374151;
+    font-style: italic;
+}
+
+@media (max-width: 575.98px) {
+    .mh-top { flex-direction: column; align-items: flex-start; }
 }
 </style>
 {% endblock %}

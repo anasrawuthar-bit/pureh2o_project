@@ -59,10 +59,25 @@ class ProductSerializer(serializers.ModelSerializer):
 class ClientProductSerializer(serializers.ModelSerializer):
     product = ProductSerializer(read_only=True)
     client_name = serializers.CharField(source='client.username', read_only=True)
+    has_warranty = serializers.BooleanField(read_only=True)
+    warranty_end_date = serializers.DateField(read_only=True)
+    warranty_period_label = serializers.CharField(read_only=True)
     
     class Meta:
         model = ClientProduct
-        fields = ['id', 'product', 'client_name', 'assigned_date', 'is_active']
+        fields = [
+            'id',
+            'product',
+            'client_name',
+            'assigned_date',
+            'is_active',
+            'has_warranty',
+            'warranty_start_date',
+            'warranty_period_value',
+            'warranty_period_unit',
+            'warranty_end_date',
+            'warranty_period_label',
+        ]
 
 
 class ClientSpareScheduleSerializer(serializers.ModelSerializer):

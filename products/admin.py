@@ -1,5 +1,12 @@
 from django.contrib import admin
-from .models import ClientProduct, ClientSpareSchedule, Product, Spare, SpareHistory
+from .models import (
+    ClientProduct,
+    ClientSpareSchedule,
+    Product,
+    Spare,
+    SpareHistory,
+    SpareTemplate,
+)
 
 
 @admin.register(Product)
@@ -10,15 +17,29 @@ class ProductAdmin(admin.ModelAdmin):
 
 @admin.register(Spare)
 class SpareAdmin(admin.ModelAdmin):
-    list_display = ('name', 'product', 'duration', 'duration_days')
+    list_display = ('name', 'product', 'template', 'duration', 'duration_days')
     list_filter = ('duration',)
-    search_fields = ('name', 'product__name')
+    search_fields = ('name', 'product__name', 'template__name')
+
+
+@admin.register(SpareTemplate)
+class SpareTemplateAdmin(admin.ModelAdmin):
+    list_display = ('name', 'duration', 'duration_days', 'created_at')
+    list_filter = ('duration',)
+    search_fields = ('name',)
 
 
 @admin.register(ClientProduct)
 class ClientProductAdmin(admin.ModelAdmin):
-    list_display = ('client', 'product', 'assigned_date', 'is_active')
-    list_filter = ('is_active', 'assigned_date')
+    list_display = (
+        'client',
+        'product',
+        'assigned_date',
+        'has_warranty',
+        'warranty_end_date',
+        'is_active',
+    )
+    list_filter = ('is_active', 'assigned_date', 'warranty_period_unit')
     search_fields = ('client__username', 'product__name')
 
 

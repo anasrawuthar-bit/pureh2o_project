@@ -28,7 +28,7 @@
                         >
                     </div>
                     <div class="mb-3">
-                        <label for="email" class="form-label">Email</label>
+                        <label for="email" class="form-label">Email <span class="text-muted">(optional)</span></label>
                         <input
                             type="email"
                             class="form-control"
@@ -36,7 +36,6 @@
                             name="email"
                             value="{{ form_data.email|default_if_none:'' }}"
                             autocomplete="email"
-                            required
                         >
                     </div>
                     <div class="mb-3">

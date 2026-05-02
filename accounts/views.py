@@ -1,5 +1,6 @@
 from datetime import timedelta
 import json
+import uuid
 from urllib.parse import urlencode
 
 from django.shortcuts import render, redirect, get_object_or_404
@@ -22,7 +23,12 @@ from .models import (
 )
 from .profile_history import TRACKED_PROFILE_FIELDS, record_profile_history
 from .support_utils import get_support_contact_data
-from notifications.models import Notification
+from notifications.models import (
+    Notification,
+    SpareReminderSendLog,
+    WhatsAppDelivery,
+    WhatsAppTemplate,
+)
 from notifications.redirects import (
     build_client_dashboard_url,
     build_client_product_detail_url,
@@ -35,7 +41,21 @@ from notifications.services import (
     collect_spare_alerts_for_user,
     sync_spare_notifications_for_user,
 )
+from notifications.whatsapp import (
+    create_assignment_whatsapp_notification,
+    deliver_pending_spare_whatsapp_notifications,
+    get_spare_whatsapp_config,
+    prepare_client_whatsapp_delivery,
+    send_test_whatsapp_message,
+)
+from notifications.whatsapp_admin import (
+    WhatsAppAdminError,
+    create_spare_template,
+    import_whatsapp_templates,
+    test_whatsapp_connection,
+)
 from products.models import ClientProduct, Product, SpareHistory
+from products.assignment_utils import parse_assignment_datetime, parse_warranty_payload
 from products.spare_utils import resolve_spare_schedule, status_for_days_left
 
 User = get_user_model()
@@ -53,6 +73,49 @@ COUNTRY_CODE_OPTIONS = [
     '+880',  # Bangladesh
     '+1',    # US/Canada
     '+44',   # UK
+]
+
+WHATSAPP_TEMPLATE_DRAFTS = [
+    {
+        'target': 'assignment',
+        'label': 'Product Assignment',
+        'name': 'product_assigned_alert',
+        'language': 'en_US',
+        'variables': '{client_name}, {product_name}, {dashboard_link}',
+        'body': (
+            'Pure H2O update:\n\n'
+            'Hello {client_name}, this is Pure H2O. {product_name} has been assigned '
+            'to your account. View your dashboard for the full spare schedule: '
+            '{dashboard_link}\n\n'
+            'Thank you for choosing Pure H2O.'
+        ),
+    },
+    {
+        'target': 'replacement',
+        'label': 'Replacement Completed',
+        'name': 'spare_replaced_alert',
+        'language': 'en_US',
+        'variables': '{client_name}, {filter_name}, {product_name}, {due_date}',
+        'body': (
+            'Pure H2O service update:\n\n'
+            'Hello {client_name}, this is Pure H2O. {filter_name} for {product_name} '
+            'has been marked as replaced. Next due date: {due_date}.\n\n'
+            'Thank you.'
+        ),
+    },
+    {
+        'target': 'reminder',
+        'label': 'Spare Expiry Reminder',
+        'name': 'spare_expiry_alert',
+        'language': 'en_US',
+        'variables': '{client_name}, {filter_name}, {product_name}, {days_left}, {due_date}',
+        'body': (
+            'Pure H2O reminder:\n\n'
+            'Hello {client_name}, this is Pure H2O. {filter_name} for {product_name} '
+            'is due in {days_left} day(s). Next due date: {due_date}.\n\n'
+            'Please contact support if service is needed.'
+        ),
+    },
 ]
 
 
@@ -93,6 +156,64 @@ def _client_profile_requires_setup(user):
     return not bool((user.phone or '').strip() and (user.address or '').strip())
 
 
+def _admin_whatsapp_redirect():
+    return redirect('whatsapp_integration')
+
+
+def _build_profile_context(
+    request,
+    *,
+    support_settings_obj=None,
+    form_data=None,
+    is_edit_mode=False,
+    base_template='base.html',
+):
+    context = {
+        'user': request.user,
+        'support_settings': support_settings_obj,
+        'form_data': form_data,
+        'is_edit_mode': is_edit_mode,
+        'base_template': base_template,
+        'country_code_options': COUNTRY_CODE_OPTIONS,
+    }
+
+    return context
+
+
+def _default_whatsapp_test_recipient(support_settings_obj, user=None):
+    support_phone = (
+        support_settings_obj.support_phone
+        if support_settings_obj and support_settings_obj.support_phone
+        else ''
+    )
+    user_phone = getattr(user, 'phone', '') or ''
+    return support_phone or user_phone
+
+
+def _build_whatsapp_integration_context(
+    *,
+    support_settings_obj=None,
+    form_data=None,
+    user=None,
+):
+    if support_settings_obj is None:
+        support_settings_obj, _ = SupportSettings.objects.get_or_create(id=1)
+
+    return {
+        'support_settings': support_settings_obj,
+        'form_data': form_data,
+        'default_test_recipient_phone': _default_whatsapp_test_recipient(
+            support_settings_obj,
+            user,
+        ),
+        'whatsapp_template_drafts': WHATSAPP_TEMPLATE_DRAFTS,
+        'whatsapp_config_status': get_spare_whatsapp_config(),
+        'whatsapp_templates': list(
+            WhatsAppTemplate.objects.order_by('name', 'language')
+        ),
+    }
+
+
 def register(request):
     form_data = {
         'username': '',
@@ -124,9 +245,7 @@ def register(request):
         elif User.objects.filter(username__iexact=username).exists():
             validation_errors.append('Username is already in use.')
 
-        if not email:
-            validation_errors.append('Email is required.')
-        else:
+        if email:
             try:
                 validate_email(email)
             except ValidationError:
@@ -210,12 +329,17 @@ def client_dashboard(request):
         )
         return redirect('profile')
     sync_spare_notifications_for_user(request.user)
+    due_soon_days = getattr(request.user, 'spare_alert_lead_days', 30)
     client_products = (
         ClientProduct.objects.filter(client=request.user, is_active=True)
         .select_related('product')
         .order_by('-assigned_date')
     )
-    spare_alerts = collect_spare_alerts_for_user(request.user)
+    spare_alerts = collect_spare_alerts_for_user(
+        request.user,
+        lookahead_days=due_soon_days,
+        due_soon_days=due_soon_days,
+    )
     return render(
         request,
         'accounts/client_dashboard.html',
@@ -225,25 +349,35 @@ def client_dashboard(request):
         },
     )
 
-@login_required
-def admin_dashboard(request):
-    if request.user.role != 'admin':
-        return redirect('client_dashboard')
 
-    days_filter_raw = (request.GET.get('days') or '10').strip()
-    try:
-        days_filter = int(days_filter_raw)
-    except ValueError:
-        days_filter = 10
-    if days_filter <= 0:
-        days_filter = 10
+def _spare_alert_key(alert):
+    return (
+        f"{alert['client_product_id']}:"
+        f"{alert['spare_id']}:"
+        f"{alert['due_date'].isoformat()}"
+    )
 
-    sync_spare_notifications_for_user(request.user)
-    total_clients = User.objects.filter(role='client').count()
-    pending_clients = User.objects.filter(role='client', is_approved=False).count()
-    assigned_clients = User.objects.filter(role='client', is_approved=True).count()
-    total_products = Product.objects.count()
 
+def _enrich_admin_spare_alerts_with_reminder_status(alerts):
+    for alert in alerts:
+        alert['alert_key'] = _spare_alert_key(alert)
+        row_logs = list(
+            SpareReminderSendLog.objects.filter(
+                client_product_id=alert['client_product_id'],
+                spare_id=alert['spare_id'],
+                due_date=alert['due_date'],
+            ).order_by('-created_at')
+        )
+        sent_count = sum(
+            1 for log in row_logs if log.status == SpareReminderSendLog.STATUS_SENT
+        )
+        latest_log = row_logs[0] if row_logs else None
+        alert['reminder_sent_count'] = sent_count
+        alert['reminder_latest_status'] = latest_log.status if latest_log else ''
+        alert['reminder_latest_error'] = latest_log.error if latest_log else ''
+
+
+def _admin_dashboard_spare_alerts(request, days_filter):
     spare_alerts = collect_spare_alerts_for_user(
         request.user,
         lookahead_days=days_filter,
@@ -266,6 +400,30 @@ def admin_dashboard(request):
             "Please confirm replacement status."
         )
         alert['whatsapp_url'] = build_whatsapp_url(phone, reminder_message)
+    _enrich_admin_spare_alerts_with_reminder_status(spare_alerts)
+    return spare_alerts
+
+
+@login_required
+def admin_dashboard(request):
+    if request.user.role != 'admin':
+        return redirect('client_dashboard')
+
+    days_filter_raw = (request.GET.get('days') or '10').strip()
+    try:
+        days_filter = int(days_filter_raw)
+    except ValueError:
+        days_filter = 10
+    if days_filter <= 0:
+        days_filter = 10
+
+    sync_spare_notifications_for_user(request.user)
+    total_clients = User.objects.filter(role='client').count()
+    pending_clients = User.objects.filter(role='client', is_approved=False).count()
+    assigned_clients = User.objects.filter(role='client', is_approved=True).count()
+    total_products = Product.objects.count()
+
+    spare_alerts = _admin_dashboard_spare_alerts(request, days_filter)
 
     overdue_alerts = [alert for alert in spare_alerts if alert['status'] == 'overdue']
     due_soon_alerts = [
@@ -292,13 +450,231 @@ def admin_dashboard(request):
         },
     )
 
+
+def _manual_spare_reminder_config_error(config):
+    if not config.get('enabled'):
+        return 'WhatsApp spare reminder notifications are disabled.'
+    if not config.get('phone_number_id'):
+        return 'WhatsApp phone number ID is not configured.'
+    if not config.get('access_token'):
+        return 'WhatsApp access token is not configured.'
+    if not config.get('template_name'):
+        return 'WhatsApp spare expiry reminder template is not configured.'
+    return ''
+
+
+def _manual_spare_reminder_status(alert):
+    if alert['status'] == 'overdue':
+        return f"overdue by {alert['days_overdue']} day(s)"
+    if alert['status'] == 'due_today':
+        return 'due today'
+    return f"due in {alert['days_left']} day(s)"
+
+
+@login_required
+def send_dashboard_spare_reminders(request):
+    if request.user.role != 'admin':
+        return redirect('client_dashboard')
+    if request.method != 'POST':
+        return redirect('admin_dashboard')
+
+    days_filter_raw = (request.POST.get('days') or '10').strip()
+    try:
+        days_filter = int(days_filter_raw)
+    except ValueError:
+        days_filter = 10
+    if days_filter <= 0:
+        days_filter = 10
+
+    selected_keys = set(request.POST.getlist('selected_alert_keys'))
+    redirect_url = f"{reverse('admin_dashboard')}?{urlencode({'days': days_filter})}"
+    if not selected_keys:
+        messages.warning(request, 'Select at least one spare reminder to send.')
+        return redirect(redirect_url)
+
+    visible_alerts = _admin_dashboard_spare_alerts(request, days_filter)[:10]
+    selected_alerts = [
+        alert for alert in visible_alerts if alert.get('alert_key') in selected_keys
+    ]
+    if not selected_alerts:
+        messages.warning(request, 'Selected reminders are no longer visible on the dashboard.')
+        return redirect(redirect_url)
+
+    config = get_spare_whatsapp_config()
+    config_error = _manual_spare_reminder_config_error(config)
+    batch_id = uuid.uuid4().hex
+    sent_rows = 0
+    failed_rows = 0
+    skipped_rows = 0
+
+    for alert in selected_alerts:
+        client = alert['client']
+        phone = getattr(client, 'phone', '')
+        row_error = config_error
+        if not row_error and not phone:
+            row_error = 'Client phone number is missing.'
+
+        if row_error:
+            SpareReminderSendLog.objects.create(
+                batch_id=batch_id,
+                admin=request.user,
+                client=client,
+                client_product_id=alert['client_product_id'],
+                spare_id=alert['spare_id'],
+                due_date=alert['due_date'],
+                status=SpareReminderSendLog.STATUS_SKIPPED,
+                error=row_error,
+            )
+            skipped_rows += 1
+            continue
+
+        reminder_line = (
+            f"{alert['spare_name']} for {alert['product_name']} - "
+            f"{alert['due_date'].strftime('%b %d, %Y')} "
+            f"({_manual_spare_reminder_status(alert)})"
+        )
+        notification = Notification.objects.create(
+            user=client,
+            title='Spare Replacement Reminder',
+            message=reminder_line,
+            notification_type='spare_change',
+            redirect_url=build_client_product_detail_url(alert['client_product_id']),
+            dedupe_key=(
+                f"manual_spare_reminder:{batch_id}:{client.id}:"
+                f"{alert['client_product_id']}:{alert['spare_id']}:"
+                f"{alert['due_date'].isoformat()}"
+            ),
+        )
+        prepare_client_whatsapp_delivery(notification)
+        deliver_pending_spare_whatsapp_notifications()
+        delivery = (
+            WhatsAppDelivery.objects.filter(notification=notification)
+            .order_by('-created_at')
+            .first()
+        )
+
+        if delivery and delivery.status == 'sent':
+            row_status = SpareReminderSendLog.STATUS_SENT
+            row_error = ''
+            sent_rows += 1
+        else:
+            row_status = SpareReminderSendLog.STATUS_FAILED
+            row_error = (
+                delivery.last_error
+                if delivery and delivery.last_error
+                else 'WhatsApp delivery failed.'
+            )
+            failed_rows += 1
+
+        SpareReminderSendLog.objects.create(
+            batch_id=batch_id,
+            admin=request.user,
+            client=client,
+            client_product_id=alert['client_product_id'],
+            spare_id=alert['spare_id'],
+            due_date=alert['due_date'],
+            status=row_status,
+            error=row_error,
+            client_notification=notification,
+            whatsapp_delivery=delivery,
+        )
+
+    summary_parts = []
+    if sent_rows:
+        summary_parts.append(f'{sent_rows} reminder(s) sent')
+    if failed_rows:
+        summary_parts.append(f'{failed_rows} failed')
+    if skipped_rows:
+        summary_parts.append(f'{skipped_rows} skipped')
+    summary_text = ', '.join(summary_parts) or 'No reminders sent'
+    Notification.objects.create(
+        user=request.user,
+        title='Dashboard Spare Reminder Summary',
+        message=(
+            f'{summary_text}. Rows: {sent_rows} sent, '
+            f'{failed_rows} failed, {skipped_rows} skipped.'
+        ),
+        notification_type='spare_change',
+        redirect_url=redirect_url,
+        dedupe_key=f'manual_spare_reminder_summary:{batch_id}',
+    )
+
+    if sent_rows and not failed_rows and not skipped_rows:
+        messages.success(request, summary_text + '.')
+    elif sent_rows:
+        messages.warning(request, summary_text + '.')
+    else:
+        messages.error(request, summary_text + '.')
+    return redirect(redirect_url)
+
+
 @login_required
 def manage_users(request):
     if request.user.role != 'admin':
         return redirect('client_dashboard')
-    
+
+    add_client_errors = []
+    add_client_form = {}
+
+    if request.method == 'POST':
+        username = (request.POST.get('username') or '').strip()
+        email = (request.POST.get('email') or '').strip()
+        password = request.POST.get('password') or ''
+        phone = (request.POST.get('phone') or '').strip()
+        address = (request.POST.get('address') or '').strip()
+        location = (request.POST.get('location') or '').strip()
+
+        add_client_form = {
+            'username': username,
+            'email': email,
+            'phone': phone,
+            'address': address,
+            'location': location,
+        }
+
+        if not username:
+            add_client_errors.append('Username is required.')
+        elif User.objects.filter(username__iexact=username).exists():
+            add_client_errors.append('Username is already in use.')
+
+        if email:
+            try:
+                from django.core.validators import validate_email as _ve
+                _ve(email)
+            except Exception:
+                add_client_errors.append('Enter a valid email address.')
+            else:
+                if User.objects.filter(email__iexact=email).exists():
+                    add_client_errors.append('Email is already in use.')
+
+        if not password:
+            add_client_errors.append('Password is required.')
+
+        if phone and User.objects.filter(phone=phone).exists():
+            add_client_errors.append('Phone number is already in use.')
+
+        if not add_client_errors:
+            User.objects.create_user(
+                username=username,
+                email=email,
+                password=password,
+                phone=phone,
+                address=address,
+                location=location,
+            )
+            messages.success(
+                request,
+                f'Client "{username}" created. Assign a machine from Pending Approvals.',
+            )
+            return redirect('pending_approvals')
+
     clients = User.objects.filter(role='client').order_by('-created_at')
-    return render(request, 'admin/manage_users.html', {'clients': clients})
+    return render(request, 'admin/manage_users.html', {
+        'clients': clients,
+        'add_client_errors': add_client_errors,
+        'add_client_form': add_client_form,
+    })
+
 
 @login_required
 def toggle_user_status(request, user_id):
@@ -787,6 +1163,17 @@ def edit_client(request, client_id):
                 messages.error(request, 'Select a product to assign.')
                 return redirect(build_client_url(is_edit_mode, current_assignment_id))
 
+            assignment_datetime = parse_assignment_datetime(request.POST.get('assigned_date'))
+            warranty_payload, warranty_errors = parse_warranty_payload(request.POST)
+            if assignment_datetime is None:
+                messages.error(request, 'Choose a valid assigned date.')
+                return redirect(build_client_url(is_edit_mode, current_assignment_id))
+            if warranty_errors:
+                for error_list in warranty_errors.values():
+                    for error in error_list:
+                        messages.error(request, error)
+                return redirect(build_client_url(is_edit_mode, current_assignment_id))
+
             product = get_object_or_404(Product, id=product_id_raw)
             if ClientProduct.objects.filter(
                 client=client,
@@ -802,17 +1189,16 @@ def edit_client(request, client_id):
             new_assignment = ClientProduct.objects.create(
                 client=client,
                 product=product,
+                assigned_date=assignment_datetime,
                 is_active=True,
+                **warranty_payload,
             )
             if not client.is_approved:
                 client.is_approved = True
                 client.save(update_fields=['is_approved'])
 
-            Notification.objects.create(
-                user=client,
-                title='Product Assigned',
-                message=f'{product.name} has been assigned to your account.',
-                notification_type='maintenance',
+            create_assignment_whatsapp_notification(
+                new_assignment,
                 redirect_url=build_client_product_detail_url(new_assignment.id),
             )
             messages.success(
@@ -889,6 +1275,8 @@ def edit_client(request, client_id):
         email = (request.POST.get('email') or '').strip()
         phone = (request.POST.get('phone') or '').strip()
         address = (request.POST.get('address') or '').strip()
+        location = (request.POST.get('location') or '').strip()
+        spare_alert_lead_days_raw = (request.POST.get('spare_alert_lead_days') or '').strip()
 
         if not username:
             messages.error(request, 'Username is required.')
@@ -901,21 +1289,19 @@ def edit_client(request, client_id):
             messages.error(request, 'Username is already in use.')
             return redirect(edit_mode_url)
 
-        if not email:
-            messages.error(request, 'Email is required.')
-            return redirect(edit_mode_url)
-        try:
-            validate_email(email)
-        except ValidationError:
-            messages.error(request, 'Enter a valid email address.')
-            return redirect(edit_mode_url)
-        if (
-            User.objects.exclude(id=client.id)
-            .filter(email__iexact=email)
-            .exists()
-        ):
-            messages.error(request, 'Email is already in use.')
-            return redirect(edit_mode_url)
+        if email:
+            try:
+                validate_email(email)
+            except ValidationError:
+                messages.error(request, 'Enter a valid email address.')
+                return redirect(edit_mode_url)
+            if (
+                User.objects.exclude(id=client.id)
+                .filter(email__iexact=email)
+                .exists()
+            ):
+                messages.error(request, 'Email is already in use.')
+                return redirect(edit_mode_url)
 
         if not phone:
             messages.error(request, 'Phone number is required.')
@@ -928,20 +1314,21 @@ def edit_client(request, client_id):
             messages.error(request, 'Address is required.')
             return redirect(edit_mode_url)
 
-        client.username = username
-        client.email = email
-        client.phone = phone
-        client.address = address
-        spare_alert_lead_days_raw = (request.POST.get('spare_alert_lead_days') or '').strip()
+        spare_alert_lead_days = None
         if spare_alert_lead_days_raw:
             try:
                 spare_alert_lead_days = int(spare_alert_lead_days_raw)
             except ValueError:
-                messages.error(request, 'Spare alert lead days must be a number.')
-                return redirect(edit_mode_url)
-            if spare_alert_lead_days <= 0 or spare_alert_lead_days > 365:
-                messages.error(request, 'Spare alert lead days must be between 1 and 365.')
-                return redirect(edit_mode_url)
+                spare_alert_lead_days = None
+            if spare_alert_lead_days is not None and (spare_alert_lead_days < 1 or spare_alert_lead_days > 365):
+                spare_alert_lead_days = None
+
+        client.username = username
+        client.email = email
+        client.phone = phone
+        client.address = address
+        client.location = location
+        if spare_alert_lead_days is not None:
             client.spare_alert_lead_days = spare_alert_lead_days
 
         client.save()
@@ -980,7 +1367,6 @@ def edit_client(request, client_id):
         'current_page_url': request.get_full_path(),
         'view_mode_url': view_mode_url,
         'edit_mode_url': edit_mode_url,
-        'profile_history_entries': client.profile_change_history.all()[:20],
     })
 
 @login_required
@@ -1060,6 +1446,7 @@ def profile(request):
             phone_local = request.POST.get('phone', '').strip()
             phone = _compose_phone_with_country_code(phone_country_code, phone_local)
             address = request.POST.get('address', '').strip()
+            location = request.POST.get('location', '').strip()
             spare_alert_lead_days_raw = request.POST.get('spare_alert_lead_days', '').strip()
             spare_alert_lead_days = None
 
@@ -1068,14 +1455,12 @@ def profile(request):
             elif User.objects.exclude(id=request.user.id).filter(username=username).exists():
                 validation_errors.append('Username is already in use.')
 
-            if not email:
-                validation_errors.append('Email is required.')
-            else:
+            if email:
                 try:
                     validate_email(email)
                 except ValidationError:
                     validation_errors.append('Enter a valid email address.')
-                if User.objects.exclude(id=request.user.id).filter(email=email).exists():
+                if User.objects.exclude(id=request.user.id).filter(email__iexact=email).exists():
                     validation_errors.append('Email is already in use.')
 
             if not phone_local:
@@ -1108,6 +1493,7 @@ def profile(request):
                 request.user.email = email
                 request.user.phone = phone
                 request.user.address = address
+                request.user.location = location
                 request.user.spare_alert_lead_days = spare_alert_lead_days
 
         if validation_errors:
@@ -1117,12 +1503,13 @@ def profile(request):
                 request,
                 'profile.html',
                 {
-                    'user': request.user,
-                    'support_settings': support_settings_obj,
-                    'form_data': form_data,
-                    'is_edit_mode': is_edit_mode,
-                    'base_template': base_template,
-                    'country_code_options': COUNTRY_CODE_OPTIONS,
+                    **_build_profile_context(
+                        request,
+                        support_settings_obj=support_settings_obj,
+                        form_data=form_data,
+                        is_edit_mode=is_edit_mode,
+                        base_template=base_template,
+                    ),
                     'selected_phone_country_code': _resolved_phone_form_values()[0],
                     'phone_local_value': _resolved_phone_form_values()[1],
                 },
@@ -1151,16 +1538,372 @@ def profile(request):
         request,
         'profile.html',
         {
-            'user': request.user,
-            'support_settings': support_settings_obj,
-            'form_data': form_data,
-            'is_edit_mode': is_edit_mode,
-            'base_template': base_template,
-            'country_code_options': COUNTRY_CODE_OPTIONS,
+            **_build_profile_context(
+                request,
+                support_settings_obj=support_settings_obj,
+                form_data=form_data,
+                is_edit_mode=is_edit_mode,
+                base_template=base_template,
+            ),
             'selected_phone_country_code': _resolved_phone_form_values()[0],
             'phone_local_value': _resolved_phone_form_values()[1],
         },
     )
+
+
+@login_required
+def whatsapp_integration(request):
+    if request.user.role != 'admin':
+        return redirect('client_dashboard')
+
+    support_settings_obj, _ = SupportSettings.objects.get_or_create(id=1)
+    form_data = None
+
+    if request.method == 'POST':
+        form_data = request.POST
+        validation_errors = []
+        whatsapp_business_account_id = request.POST.get(
+            'whatsapp_business_account_id',
+            '',
+        ).strip()
+        whatsapp_phone_number_id = request.POST.get(
+            'whatsapp_phone_number_id',
+            '',
+        ).strip()
+        whatsapp_access_token = request.POST.get(
+            'whatsapp_access_token',
+            '',
+        ).strip()
+        spare_whatsapp_notifications_enabled = (
+            request.POST.get('spare_whatsapp_notifications_enabled') == 'on'
+        )
+        spare_whatsapp_assignment_enabled = (
+            request.POST.get('spare_whatsapp_assignment_enabled') == 'on'
+        )
+        spare_whatsapp_replacement_enabled = (
+            request.POST.get('spare_whatsapp_replacement_enabled') == 'on'
+        )
+        try:
+            spare_whatsapp_reminder_lead_days = int(
+                request.POST.get('spare_whatsapp_reminder_lead_days', '30')
+            )
+        except (TypeError, ValueError):
+            spare_whatsapp_reminder_lead_days = 0
+        spare_whatsapp_template_name = request.POST.get(
+            'spare_whatsapp_template_name',
+            '',
+        ).strip()
+        spare_whatsapp_template_language = request.POST.get(
+            'spare_whatsapp_template_language',
+            '',
+        ).strip() or 'en_US'
+        spare_whatsapp_assignment_template_name = request.POST.get(
+            'spare_whatsapp_assignment_template_name',
+            '',
+        ).strip()
+        spare_whatsapp_assignment_template_language = request.POST.get(
+            'spare_whatsapp_assignment_template_language',
+            '',
+        ).strip() or 'en_US'
+        spare_whatsapp_replacement_template_name = request.POST.get(
+            'spare_whatsapp_replacement_template_name',
+            '',
+        ).strip()
+        spare_whatsapp_replacement_template_language = request.POST.get(
+            'spare_whatsapp_replacement_template_language',
+            '',
+        ).strip() or 'en_US'
+
+        if spare_whatsapp_reminder_lead_days < 1:
+            validation_errors.append('Reminder lead days must be at least 1.')
+
+        missing_template_labels = []
+        if spare_whatsapp_assignment_enabled and not spare_whatsapp_assignment_template_name:
+            missing_template_labels.append('Product Assignment')
+        if spare_whatsapp_replacement_enabled and not spare_whatsapp_replacement_template_name:
+            missing_template_labels.append('Replacement Completed')
+        if spare_whatsapp_notifications_enabled and not spare_whatsapp_template_name:
+            missing_template_labels.append('Spare Expiry Reminder')
+
+        if validation_errors:
+            for error in validation_errors:
+                messages.error(request, error)
+            return render(
+                request,
+                'admin/whatsapp_integration.html',
+                _build_whatsapp_integration_context(
+                    support_settings_obj=support_settings_obj,
+                    form_data=form_data,
+                    user=request.user,
+                ),
+            )
+
+        support_settings_obj.whatsapp_business_account_id = whatsapp_business_account_id
+        support_settings_obj.whatsapp_phone_number_id = whatsapp_phone_number_id
+        if whatsapp_access_token:
+            support_settings_obj.whatsapp_access_token = whatsapp_access_token
+        support_settings_obj.spare_whatsapp_notifications_enabled = (
+            spare_whatsapp_notifications_enabled
+        )
+        support_settings_obj.spare_whatsapp_assignment_enabled = (
+            spare_whatsapp_assignment_enabled
+        )
+        support_settings_obj.spare_whatsapp_assignment_template_name = (
+            spare_whatsapp_assignment_template_name
+        )
+        support_settings_obj.spare_whatsapp_assignment_template_language = (
+            spare_whatsapp_assignment_template_language
+        )
+        support_settings_obj.spare_whatsapp_replacement_enabled = (
+            spare_whatsapp_replacement_enabled
+        )
+        support_settings_obj.spare_whatsapp_replacement_template_name = (
+            spare_whatsapp_replacement_template_name
+        )
+        support_settings_obj.spare_whatsapp_replacement_template_language = (
+            spare_whatsapp_replacement_template_language
+        )
+        support_settings_obj.spare_whatsapp_reminder_lead_days = (
+            spare_whatsapp_reminder_lead_days
+        )
+        support_settings_obj.spare_whatsapp_template_name = spare_whatsapp_template_name
+        support_settings_obj.spare_whatsapp_template_language = (
+            spare_whatsapp_template_language
+        )
+        support_settings_obj.save()
+
+        messages.success(request, 'WhatsApp integration updated successfully!')
+        if missing_template_labels:
+            messages.warning(
+                request,
+                'Template name is still required for enabled WhatsApp message type(s): '
+                f'{", ".join(missing_template_labels)}.',
+            )
+        whatsapp_config_status = get_spare_whatsapp_config()
+        if (
+            whatsapp_config_status['any_message_enabled']
+            and not whatsapp_config_status['is_ready']
+        ):
+            messages.warning(
+                request,
+                'WhatsApp messages are enabled, but Meta API credentials are not fully configured yet.',
+            )
+        return redirect('whatsapp_integration')
+
+    return render(
+        request,
+        'admin/whatsapp_integration.html',
+        _build_whatsapp_integration_context(
+            support_settings_obj=support_settings_obj,
+            form_data=form_data,
+            user=request.user,
+        ),
+    )
+
+
+def _ensure_admin_whatsapp_action_access(request):
+    if request.user.role != 'admin':
+        messages.error(request, 'Only admin users can manage WhatsApp settings.')
+        return False
+    return True
+
+
+@login_required
+def whatsapp_test_connection(request):
+    if request.method != 'POST':
+        return _admin_whatsapp_redirect()
+    if not _ensure_admin_whatsapp_action_access(request):
+        return redirect('client_dashboard')
+
+    try:
+        result = test_whatsapp_connection()
+    except WhatsAppAdminError as exc:
+        messages.error(request, f'WhatsApp connection test failed: {exc}')
+        return _admin_whatsapp_redirect()
+
+    account = result['account']
+    account_name = (account.get('name') or account.get('id') or 'WABA').strip()
+    if result['linked_phone_found']:
+        messages.success(
+            request,
+            'WhatsApp connection successful. '
+            f'{account_name} is reachable and the configured phone number is linked.',
+        )
+    else:
+        messages.warning(
+            request,
+            'Meta connection succeeded, but the configured Phone Number ID was not found '
+            'under this WhatsApp Business Account.',
+        )
+
+    messages.info(
+        request,
+        f"Templates visible: {result['template_count_preview']} | "
+        f"Phone numbers visible: {result['phone_numbers_count']}",
+    )
+    return _admin_whatsapp_redirect()
+
+
+@login_required
+def whatsapp_send_test_message(request):
+    if request.method != 'POST':
+        return _admin_whatsapp_redirect()
+    if not _ensure_admin_whatsapp_action_access(request):
+        return redirect('client_dashboard')
+
+    support_settings_obj, _ = SupportSettings.objects.get_or_create(id=1)
+    recipient_phone = (
+        (request.POST.get('recipient_phone') or '').strip()
+        or _default_whatsapp_test_recipient(support_settings_obj, request.user)
+    )
+    message_target = (request.POST.get('message_target') or 'reminder').strip().lower()
+    message_text = (request.POST.get('message_text') or '').strip()
+
+    result = send_test_whatsapp_message(
+        recipient_phone=recipient_phone,
+        message_target=message_target,
+        message_text=message_text,
+    )
+    if result['sent']:
+        messages.success(
+            request,
+            'WhatsApp test message sent successfully '
+            f"using {result['template_name']} ({result['template_language']}). "
+            f"Message ID: {result['external_message_id'] or 'accepted by Meta'}.",
+        )
+    else:
+        messages.error(
+            request,
+            'WhatsApp test message failed: '
+            f"{result['error'] or 'Unknown error.'}",
+        )
+    return _admin_whatsapp_redirect()
+
+
+@login_required
+def whatsapp_import_templates_view(request):
+    if request.method != 'POST':
+        return _admin_whatsapp_redirect()
+    if not _ensure_admin_whatsapp_action_access(request):
+        return redirect('client_dashboard')
+
+    try:
+        result = import_whatsapp_templates()
+    except WhatsAppAdminError as exc:
+        messages.error(request, f'Could not import WhatsApp templates: {exc}')
+        return _admin_whatsapp_redirect()
+
+    messages.success(
+        request,
+        f"Imported {result['imported']} WhatsApp template record(s) from Meta.",
+    )
+    return _admin_whatsapp_redirect()
+
+
+@login_required
+def whatsapp_create_template_view(request):
+    if request.method != 'POST':
+        return _admin_whatsapp_redirect()
+    if not _ensure_admin_whatsapp_action_access(request):
+        return redirect('client_dashboard')
+
+    template_name = (request.POST.get('template_name') or '').strip()
+    template_language = (request.POST.get('template_language') or 'en_US').strip()
+    example_text = (request.POST.get('example_text') or '').strip()
+    template_target = (request.POST.get('template_target') or 'reminder').strip().lower()
+
+    if not template_name:
+        messages.error(request, 'Template name is required to create a WhatsApp template.')
+        return _admin_whatsapp_redirect()
+
+    try:
+        result = create_spare_template(
+            template_name=template_name,
+            language=template_language,
+            example_text=example_text,
+        )
+    except WhatsAppAdminError as exc:
+        messages.error(request, f'Could not create WhatsApp template: {exc}')
+        return _admin_whatsapp_redirect()
+
+    support_settings_obj, _ = SupportSettings.objects.get_or_create(id=1)
+    update_fields = ['updated_at']
+    if template_target == 'assignment':
+        support_settings_obj.spare_whatsapp_assignment_template_name = result['template'].name
+        support_settings_obj.spare_whatsapp_assignment_template_language = result['template'].language
+        update_fields.extend([
+            'spare_whatsapp_assignment_template_name',
+            'spare_whatsapp_assignment_template_language',
+        ])
+        target_label = 'product assignment messages'
+    elif template_target == 'replacement':
+        support_settings_obj.spare_whatsapp_replacement_template_name = result['template'].name
+        support_settings_obj.spare_whatsapp_replacement_template_language = result['template'].language
+        update_fields.extend([
+            'spare_whatsapp_replacement_template_name',
+            'spare_whatsapp_replacement_template_language',
+        ])
+        target_label = 'replacement completed messages'
+    else:
+        support_settings_obj.spare_whatsapp_template_name = result['template'].name
+        support_settings_obj.spare_whatsapp_template_language = result['template'].language
+        update_fields.extend([
+            'spare_whatsapp_template_name',
+            'spare_whatsapp_template_language',
+        ])
+        target_label = 'spare expiry reminders'
+    support_settings_obj.save(update_fields=update_fields)
+
+    status = (result['response'].get('status') or 'submitted').strip()
+    messages.success(
+        request,
+        f"WhatsApp template '{result['template'].name}' created and selected for {target_label}. "
+        f'Status: {status}.',
+    )
+    return _admin_whatsapp_redirect()
+
+
+@login_required
+def whatsapp_use_template_view(request, template_id):
+    if request.method != 'POST':
+        return _admin_whatsapp_redirect()
+    if not _ensure_admin_whatsapp_action_access(request):
+        return redirect('client_dashboard')
+
+    template = get_object_or_404(WhatsAppTemplate, id=template_id)
+    template_target = (request.POST.get('template_target') or 'reminder').strip().lower()
+    support_settings_obj, _ = SupportSettings.objects.get_or_create(id=1)
+    update_fields = ['updated_at']
+    if template_target == 'assignment':
+        support_settings_obj.spare_whatsapp_assignment_template_name = template.name
+        support_settings_obj.spare_whatsapp_assignment_template_language = template.language
+        update_fields.extend([
+            'spare_whatsapp_assignment_template_name',
+            'spare_whatsapp_assignment_template_language',
+        ])
+        target_label = 'product assignment messages'
+    elif template_target == 'replacement':
+        support_settings_obj.spare_whatsapp_replacement_template_name = template.name
+        support_settings_obj.spare_whatsapp_replacement_template_language = template.language
+        update_fields.extend([
+            'spare_whatsapp_replacement_template_name',
+            'spare_whatsapp_replacement_template_language',
+        ])
+        target_label = 'replacement completed messages'
+    else:
+        support_settings_obj.spare_whatsapp_template_name = template.name
+        support_settings_obj.spare_whatsapp_template_language = template.language
+        update_fields.extend([
+            'spare_whatsapp_template_name',
+            'spare_whatsapp_template_language',
+        ])
+        target_label = 'spare expiry reminders'
+    support_settings_obj.save(update_fields=update_fields)
+    messages.success(
+        request,
+        f"Selected '{template.name}' ({template.language}) for {target_label}.",
+    )
+    return _admin_whatsapp_redirect()
 
 
 @login_required

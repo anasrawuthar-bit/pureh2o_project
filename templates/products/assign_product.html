@@ -24,9 +24,13 @@
                         <select class="form-control" name="product_id" required>
                             <option value="">Choose a product...</option>
                             {% for product in products %}
-                                <option value="{{ product.id }}">{{ product.name }}</option>
+                                <option value="{{ product.id }}" {% if selected_product_id|stringformat:"s" == product.id|stringformat:"s" %}selected{% endif %}>{{ product.name }}</option>
                             {% endfor %}
                         </select>
+                    </div>
+                    <div class="mb-3">
+                        <label for="assigned_date" class="form-label">Assigned Date</label>
+                        <input type="date" class="form-control" id="assigned_date" name="assigned_date" value="{{ assignment_date_value|default:'' }}" required>
                     </div>
                     <button type="submit" class="btn btn-success">Assign Product</button>
                     <a href="{% url 'admin_dashboard' %}" class="btn btn-secondary">Cancel</a>

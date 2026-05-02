@@ -31,7 +31,7 @@
                                     <div class="card product-card {% if current_assignment and product.id == current_assignment.product.id %}border-warning{% endif %}">
                                         <div class="card-body">
                                             <div class="form-check">
-                                                <input class="form-check-input" type="radio" name="product_id" value="{{ product.id }}" id="product{{ product.id }}" {% if current_assignment and product.id == current_assignment.product.id %}disabled{% endif %}>
+                                                <input class="form-check-input" type="radio" name="product_id" value="{{ product.id }}" id="product{{ product.id }}" {% if selected_product_id|stringformat:"s" == product.id|stringformat:"s" %}checked{% endif %} {% if current_assignment and product.id == current_assignment.product.id %}disabled{% endif %}>
                                                 <label class="form-check-label w-100" for="product{{ product.id }}">
                                                     <div class="d-flex align-items-center">
                                                         {% if product.image %}
@@ -61,6 +61,35 @@
                                     </div>
                                 </div>
                             {% endfor %}
+                        </div>
+                    </div>
+
+                    <div class="mb-4">
+                        <label for="assigned_date" class="form-label">Assigned Date</label>
+                        <input type="date" class="form-control" id="assigned_date" name="assigned_date" value="{{ assignment_date_value|default:'' }}" required>
+                    </div>
+
+                    <div class="border rounded p-3 mb-4 bg-light">
+                        <div class="form-check mb-3">
+                            <input class="form-check-input" type="checkbox" id="warranty_enabled" name="warranty_enabled" {% if warranty_enabled %}checked{% endif %}>
+                            <label class="form-check-label fw-semibold" for="warranty_enabled">Warranty product</label>
+                        </div>
+                        <div class="row g-2">
+                            <div class="col-md-5">
+                                <label for="warranty_start_date" class="form-label">Warranty Date</label>
+                                <input type="date" class="form-control" id="warranty_start_date" name="warranty_start_date" value="{{ warranty_start_date|default:assignment_date_value|default:'' }}">
+                            </div>
+                            <div class="col-md-3">
+                                <label for="warranty_period_value" class="form-label">Period</label>
+                                <input type="number" min="1" max="120" class="form-control" id="warranty_period_value" name="warranty_period_value" value="{{ warranty_period_value|default:'1' }}">
+                            </div>
+                            <div class="col-md-4">
+                                <label for="warranty_period_unit" class="form-label">Unit</label>
+                                <select class="form-control" id="warranty_period_unit" name="warranty_period_unit">
+                                    <option value="years" {% if warranty_period_unit|default:'years' == 'years' %}selected{% endif %}>Year</option>
+                                    <option value="months" {% if warranty_period_unit == 'months' %}selected{% endif %}>Month</option>
+                                </select>
+                            </div>
                         </div>
                     </div>
                     
@@ -126,6 +155,13 @@
                     <small class="text-muted">Assigned Date:</small>
                     <div>{{ current_assignment.assigned_date|date:"M d, Y" }}</div>
                 </div>
+
+                {% if current_assignment.has_warranty %}
+                <div class="mb-2">
+                    <small class="text-muted">Warranty:</small>
+                    <div>{{ current_assignment.warranty_period_label }} until {{ current_assignment.warranty_end_date|date:"M d, Y" }}</div>
+                </div>
+                {% endif %}
                 
                 <div>
                     <small class="text-muted">Spare Parts:</small>

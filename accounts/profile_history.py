@@ -6,6 +6,7 @@ TRACKED_PROFILE_FIELDS = (
     'email',
     'phone',
     'address',
+    'location',
     'spare_alert_lead_days',
 )
 

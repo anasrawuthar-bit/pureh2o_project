@@ -180,8 +180,8 @@
                                 <input type="text" class="form-control" id="username" name="username" value="{{ form_data.username|default:user.username }}" required>
                             </div>
                             <div class="col-md-6">
-                                <label class="form-label" for="email">Email *</label>
-                                <input type="email" class="form-control" id="email" name="email" value="{{ form_data.email|default:user.email }}" required>
+                                <label class="form-label" for="email">Email <span class="text-muted">(optional)</span></label>
+                                <input type="email" class="form-control" id="email" name="email" value="{{ form_data.email|default:user.email }}">
                             </div>
                             <div class="col-md-6">
                                 <label class="form-label" for="phone">Phone Number *</label>
@@ -218,6 +218,13 @@
                             <div class="col-12">
                                 <label class="form-label" for="address">Address *</label>
                                 <textarea class="form-control" id="address" name="address" rows="4" required>{{ form_data.address|default:user.address|default:'' }}</textarea>
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label" for="location">Location</label>
+                                <input type="text" class="form-control" id="location" name="location"
+                                    value="{{ form_data.location|default:user.location|default:'' }}"
+                                    placeholder="Google Maps link, coordinates, plus code, or place name">
+                                <small class="text-muted">Support team can open this directly in Google Maps for directions.</small>
                             </div>
                         </div>
                     </div>
@@ -281,6 +288,20 @@
                             <div class="client-info-item">
                                 <span>Address</span>
                                 <strong>{{ user.address|default:'-' }}</strong>
+                            </div>
+                        </div>
+                        <div class="col-12">
+                            <div class="client-info-item">
+                                <span>Location</span>
+                                {% if user.google_maps_directions_url %}
+                                    <strong>
+                                        <a href="{{ user.google_maps_directions_url }}" target="_blank" rel="noopener">
+                                            Open in Google Maps
+                                        </a>
+                                    </strong>
+                                {% else %}
+                                    <strong>-</strong>
+                                {% endif %}
                             </div>
                         </div>
                     </div>

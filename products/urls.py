@@ -12,6 +12,11 @@ urlpatterns = [
     # Web Routes
     path('add/', views.add_product, name='add_product'),
     path('all/', views.all_products, name='all_products'),
+    path(
+        'spares/delete/<int:template_id>/',
+        views.delete_spare_template,
+        name='delete_spare_template',
+    ),
     path('edit/<int:product_id>/', views.edit_product, name='edit_product'),
     path('delete/<int:product_id>/', views.delete_product, name='delete_product'),
     path('assign/<int:client_id>/', views.assign_product, name='assign_product'),

@@ -53,6 +53,8 @@ For local development, set:
 
 - `DJANGO_DEBUG=True`
 - `DJANGO_ALLOWED_HOSTS=127.0.0.1,localhost,testserver`
+- `WHATSAPP_PHONE_NUMBER_ID=...`
+- `WHATSAPP_ACCESS_TOKEN=...`
 
 ## Support Contact Configuration
 
@@ -62,6 +64,7 @@ Admin can configure public support details from:
 - `Profile page (admin) -> Company Branding & Support`
 
 This controls support phone/email/address and the global company logo shown across the app.
+The same admin profile screen now also controls automatic WhatsApp spare-expiry reminders.
 
 ## Default Login Credentials
 
@@ -90,6 +93,14 @@ Run this command daily to check for due maintenance:
 ```bash
 python manage.py check_maintenance
 ```
+
+### WhatsApp Spare Expiry Setup
+1. Add Meta Cloud API credentials to `.env`:
+   - `WHATSAPP_PHONE_NUMBER_ID`
+   - `WHATSAPP_ACCESS_TOKEN`
+2. In WhatsApp Manager, create and get approval for a utility template whose body is only `{{1}}`.
+3. In the admin profile page, enable `WhatsApp Spare Alerts`, then save the approved template name and language code such as `en_US`.
+4. Run `python manage.py check_maintenance` on a daily schedule. The command now prepares and sends pending WhatsApp spare expiry reminders for client notifications.
 
 ## File Structure
 

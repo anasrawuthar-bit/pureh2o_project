@@ -190,6 +190,18 @@
                                     <span><i class="fas fa-calendar-plus me-1"></i>{{ client_product.assigned_date|date:"M d, Y" }}</span>
                                     <span><i class="fas fa-clock me-1"></i>{{ client_product.assigned_date|timesince }}</span>
                                 </div>
+                                {% if client_product.has_warranty %}
+                                    <div class="product-warranty">
+                                        <div class="warranty-top">
+                                            <span><i class="fas fa-shield-alt me-1"></i>Warranty Active</span>
+                                            <strong>{{ client_product.warranty_period_label }}</strong>
+                                        </div>
+                                        <div class="warranty-dates">
+                                            <span>From {{ client_product.warranty_start_date|date:"M d, Y" }}</span>
+                                            <span>Until {{ client_product.warranty_end_date|date:"M d, Y" }}</span>
+                                        </div>
+                                    </div>
+                                {% endif %}
                                 <a href="{% url 'product_detail' client_product.id %}" class="btn btn-primary w-100 mt-auto">
                                     <i class="fas fa-eye me-1"></i>View Maintenance
                                 </a>
@@ -692,6 +704,34 @@ function callSupport(phoneNumber, sourceScreen) {
     color: var(--dash-muted);
     font-size: 0.8rem;
     font-weight: 600;
+}
+
+.product-warranty {
+    border: 1px solid rgba(31, 157, 106, 0.28);
+    border-radius: 12px;
+    padding: 0.65rem 0.75rem;
+    background: linear-gradient(180deg, rgba(31, 157, 106, 0.1), rgba(14, 116, 144, 0.06));
+}
+
+.warranty-top,
+.warranty-dates {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.65rem;
+    flex-wrap: wrap;
+}
+
+.warranty-top {
+    color: var(--dash-success);
+    font-size: 0.82rem;
+    font-weight: 800;
+    margin-bottom: 0.25rem;
+}
+
+.warranty-dates {
+    color: var(--dash-muted);
+    font-size: 0.76rem;
+    font-weight: 650;
 }
 
 .empty-panel {

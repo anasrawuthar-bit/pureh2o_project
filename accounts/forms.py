@@ -101,7 +101,7 @@ class DetailedAuthenticationForm(AuthenticationForm):
     """
 
     username = forms.CharField(
-        label='Username / Email / Mobile Number',
+        label='Username',
         max_length=150,
     )
 

@@ -1,5 +1,6 @@
-from datetime import timedelta
+from datetime import date, timedelta
 import json
+from unittest.mock import Mock, patch
 
 from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -16,7 +17,12 @@ from accounts.models import (
     SupportSettings,
     User,
 )
-from notifications.models import Notification
+from notifications.models import (
+    Notification,
+    SpareReminderSendLog,
+    WhatsAppDelivery,
+    WhatsAppTemplate,
+)
 from notifications.redirects import (
     build_admin_edit_client_url,
     build_pending_approvals_url,
@@ -57,7 +63,7 @@ class ProfileHistoryTests(TestCase):
         self.assertIn('address', history_fields)
         self.assertIn('spare_alert_lead_days', history_fields)
 
-    def test_profile_history_endpoint_returns_entries(self):
+    def test_profile_history_is_not_exposed_by_api(self):
         ProfileChangeHistory.objects.create(
             user=self.user,
             changed_by=self.user,
@@ -66,9 +72,7 @@ class ProfileHistoryTests(TestCase):
             new_value='8888888888',
         )
         response = self.api_client.get('/api/auth/profile/history/')
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(len(response.data), 1)
-        self.assertEqual(response.data[0]['field_name'], 'phone')
+        self.assertEqual(response.status_code, 404)
 
 
 class SupportCallApiTests(TestCase):
@@ -370,6 +374,26 @@ class PasswordResetFlowTests(TestCase):
         self.assertNotContains(response, 'Need quick reset?')
 
 
+class LogoutConfirmationPageTests(TestCase):
+    def test_logout_confirmation_page_uses_branded_layout(self):
+        user = User.objects.create_user(
+            username='logout_user',
+            email='logout_user@example.com',
+            password='testpass123',
+            role='client',
+        )
+        client = DjangoClient()
+        client.force_login(user)
+
+        response = client.get('/logout/')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Ready to step out?')
+        self.assertContains(response, 'Confirm logout')
+        self.assertContains(response, 'Stay signed in')
+        self.assertContains(response, 'logout-card')
+
+
 class MobileLoginAndPhoneUniquenessTests(TestCase):
     def setUp(self):
         self.phone_owner = User.objects.create_user(
@@ -400,11 +424,11 @@ class MobileLoginAndPhoneUniquenessTests(TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertEqual(response.url, '/dashboard/')
 
-    def test_api_login_accepts_mobile_number(self):
+    def test_api_login_accepts_username(self):
         response = self.api_client.post(
             '/api/auth/login/',
             {
-                'login': '15551112222',
+                'username': self.phone_owner.username,
                 'password': 'testpass123',
             },
             format='json',
@@ -424,18 +448,34 @@ class MobileLoginAndPhoneUniquenessTests(TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertEqual(response.url, '/dashboard/')
 
-    def test_api_login_accepts_mobile_number_without_country_code(self):
+    def test_api_login_rejects_mobile_number(self):
         response = self.api_client.post(
             '/api/auth/login/',
             {
-                'login': '5551112222',
+                'username': '5551112222',
                 'password': 'testpass123',
             },
             format='json',
         )
-        self.assertEqual(response.status_code, 200)
-        self.assertIn('token', response.data)
-        self.assertEqual(response.data['user']['id'], self.phone_owner.id)
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('username', response.data)
+
+    def test_api_register_allows_client_without_email(self):
+        response = self.api_client.post(
+            '/api/auth/register/',
+            {
+                'username': 'email_optional_client',
+                'password': 'testpass123',
+                'phone': '5553334444',
+                'address': 'Optional email address',
+            },
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 201)
+        created_user = User.objects.get(username='email_optional_client')
+        self.assertEqual(created_user.email, '')
+        self.assertEqual(created_user.role, 'client')
 
     def test_api_login_shows_identifier_not_found_error(self):
         response = self.api_client.post(
@@ -447,8 +487,8 @@ class MobileLoginAndPhoneUniquenessTests(TestCase):
             format='json',
         )
         self.assertEqual(response.status_code, 400)
-        self.assertIn('login', response.data)
-        self.assertIn('not found', response.data['login'][0].lower())
+        self.assertIn('username', response.data)
+        self.assertIn('not found', response.data['username'][0].lower())
 
     def test_api_login_shows_password_incorrect_error(self):
         response = self.api_client.post(
@@ -645,6 +685,14 @@ class ClientProfileSetupRequirementTests(TestCase):
             product=self.product,
             is_active=True,
         )
+        self.complete_assignment = ClientProduct.objects.create(
+            client=self.complete_client,
+            product=self.product,
+            is_active=True,
+            warranty_start_date=date(2026, 4, 15),
+            warranty_period_value=1,
+            warranty_period_unit='years',
+        )
 
         self.web_client = DjangoClient()
 
@@ -672,6 +720,22 @@ class ClientProfileSetupRequirementTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'My Dashboard')
 
+    def test_client_dashboard_shows_warranty_information(self):
+        self.web_client.force_login(self.complete_client)
+        response = self.web_client.get('/app/client-dashboard/')
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Warranty Active')
+        self.assertContains(response, '1 year')
+        self.assertContains(response, 'Until Apr 15, 2027')
+
+    def test_product_detail_shows_warranty_information(self):
+        self.web_client.force_login(self.complete_client)
+        response = self.web_client.get(f'/products/detail/{self.complete_assignment.id}/')
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Warranty Information')
+        self.assertContains(response, '1 year warranty')
+        self.assertContains(response, 'From Apr 15, 2026 to Apr 15, 2027')
+
 
 class ProfileLayoutTests(TestCase):
     def test_admin_profile_uses_admin_layout(self):
@@ -688,6 +752,7 @@ class ProfileLayoutTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'Admin Panel')
         self.assertContains(response, 'Company Profile')
+        self.assertContains(response, 'href="/app/whatsapp-integration/"', html=False)
 
     def test_client_profile_uses_client_layout(self):
         client_user = User.objects.create_user(
@@ -717,6 +782,23 @@ class ProfileLayoutTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'Enter support phone number')
         self.assertNotContains(response, '+1 (555) 123-4567')
+        self.assertNotContains(response, 'WhatsApp Business Account ID')
+
+    def test_admin_profile_edit_no_longer_shows_whatsapp_fields(self):
+        admin_user = User.objects.create_user(
+            username='admin_profile_without_whatsapp',
+            email='admin_profile_without_whatsapp@example.com',
+            password='testpass123',
+            role='admin',
+        )
+        client = DjangoClient()
+        client.force_login(admin_user)
+
+        response = client.get('/app/profile/?edit=1')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, 'WhatsApp Business Account ID')
+        self.assertNotContains(response, 'WhatsApp Template Manager')
 
     def test_admin_profile_edit_saves_company_settings_without_logo(self):
         admin_user = User.objects.create_user(
@@ -733,19 +815,19 @@ class ProfileLayoutTests(TestCase):
             {
                 'company_name': 'Pure H2O Central',
                 'company_logo_url': '',
-                'support_phone': '+91',
-                'support_phone_optional': '+91',
-                'support_email': '',
-                'support_address': '',
+                'support_phone': '+919048253862',
+                'support_phone_optional': '',
+                'support_email': 'support@example.com',
+                'support_address': 'Dubai',
             },
         )
         self.assertEqual(response.status_code, 302)
         support_settings = SupportSettings.objects.get(id=1)
         self.assertEqual(support_settings.company_name, 'Pure H2O Central')
-        self.assertEqual(support_settings.support_phone, '')
+        self.assertEqual(support_settings.support_phone, '+919048253862')
         self.assertEqual(support_settings.support_phone_optional, '')
-        self.assertEqual(support_settings.support_email, '')
-        self.assertEqual(support_settings.support_address, '')
+        self.assertEqual(support_settings.support_email, 'support@example.com')
+        self.assertEqual(support_settings.support_address, 'Dubai')
 
 
 class ProfilePhoneCountryCodeTests(TestCase):
@@ -781,6 +863,280 @@ class ProfilePhoneCountryCodeTests(TestCase):
         self.assertEqual(self.client_user.phone, '+971501234567')
 
 
+class AdminWhatsAppProfileSettingsTests(TestCase):
+    def setUp(self):
+        self.admin_user = User.objects.create_user(
+            username='admin_whatsapp_profile',
+            email='admin_whatsapp_profile@example.com',
+            password='testpass123',
+            role='admin',
+        )
+        self.client = DjangoClient()
+        self.client.force_login(self.admin_user)
+
+    def test_whatsapp_integration_page_loads_from_sidebar(self):
+        response = self.client.get('/app/whatsapp-integration/')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'WhatsApp Integration')
+        self.assertContains(response, 'Test Connection')
+        self.assertContains(response, 'Send Test Message')
+        self.assertContains(response, 'Product Assignment')
+        self.assertContains(response, 'Replacement Completed')
+        self.assertContains(response, 'Reminder Lead Days')
+        self.assertNotContains(response, 'Combined Spare Reminder')
+        self.assertContains(response, 'Use This Template', count=0)
+
+    def test_whatsapp_test_recipient_prefills_support_phone(self):
+        SupportSettings.objects.update_or_create(
+            id=1,
+            defaults={'support_phone': '+971501234567'},
+        )
+
+        response = self.client.get('/app/whatsapp-integration/')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(
+            response,
+            'value="+971501234567"',
+            html=False,
+        )
+
+    def test_whatsapp_template_manager_shows_editable_named_variables(self):
+        response = self.client.get('/app/whatsapp-integration/')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Hello {client_name}, this is Pure H2O.')
+        self.assertContains(response, '{product_name}')
+        self.assertContains(response, '{filter_name}')
+        self.assertNotContains(response, '{due_spares}')
+        self.assertNotContains(response, 'Combined Spare Reminder')
+        self.assertContains(response, 'Available variables:')
+        self.assertNotContains(response, 'Hello Anas')
+
+    def test_admin_whatsapp_page_saves_whatsapp_spare_settings(self):
+        response = self.client.post(
+            '/app/whatsapp-integration/',
+            {
+                'whatsapp_business_account_id': 'waba-123',
+                'whatsapp_phone_number_id': 'phone-456',
+                'whatsapp_access_token': 'secret-token',
+                'spare_whatsapp_notifications_enabled': 'on',
+                'spare_whatsapp_assignment_enabled': 'on',
+                'spare_whatsapp_assignment_template_name': 'product_assigned_alert',
+                'spare_whatsapp_assignment_template_language': 'en_US',
+                'spare_whatsapp_replacement_enabled': 'on',
+                'spare_whatsapp_replacement_template_name': 'spare_replaced_alert',
+                'spare_whatsapp_replacement_template_language': 'en_US',
+                'spare_whatsapp_reminder_lead_days': '14',
+                'spare_whatsapp_template_name': 'spare_expiry_alert',
+                'spare_whatsapp_template_language': 'en_US',
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.url, '/app/whatsapp-integration/')
+
+        support_settings = SupportSettings.objects.get(id=1)
+        self.assertTrue(support_settings.spare_whatsapp_notifications_enabled)
+        self.assertTrue(support_settings.spare_whatsapp_assignment_enabled)
+        self.assertEqual(
+            support_settings.spare_whatsapp_assignment_template_name,
+            'product_assigned_alert',
+        )
+        self.assertTrue(support_settings.spare_whatsapp_replacement_enabled)
+        self.assertEqual(
+            support_settings.spare_whatsapp_replacement_template_name,
+            'spare_replaced_alert',
+        )
+        self.assertEqual(support_settings.spare_whatsapp_reminder_lead_days, 14)
+        self.assertEqual(
+            support_settings.spare_whatsapp_template_name,
+            'spare_expiry_alert',
+        )
+        self.assertEqual(
+            support_settings.spare_whatsapp_template_language,
+            'en_US',
+        )
+        self.assertEqual(
+            support_settings.whatsapp_business_account_id,
+            'waba-123',
+        )
+        self.assertEqual(
+            support_settings.whatsapp_phone_number_id,
+            'phone-456',
+        )
+        self.assertEqual(
+            support_settings.whatsapp_access_token,
+            'secret-token',
+        )
+
+    def test_admin_whatsapp_page_saves_credentials_even_when_enabled_template_missing(self):
+        response = self.client.post(
+            '/app/whatsapp-integration/',
+            {
+                'whatsapp_business_account_id': 'waba-456',
+                'whatsapp_phone_number_id': 'phone-789',
+                'whatsapp_access_token': 'saved-token',
+                'spare_whatsapp_assignment_enabled': 'on',
+                'spare_whatsapp_assignment_template_name': '',
+                'spare_whatsapp_assignment_template_language': 'en_US',
+                'spare_whatsapp_replacement_enabled': '',
+                'spare_whatsapp_reminder_lead_days': '30',
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        support_settings = SupportSettings.objects.get(id=1)
+        self.assertEqual(support_settings.whatsapp_business_account_id, 'waba-456')
+        self.assertEqual(support_settings.whatsapp_phone_number_id, 'phone-789')
+        self.assertEqual(support_settings.whatsapp_access_token, 'saved-token')
+
+        response = self.client.get('/app/whatsapp-integration/')
+        self.assertContains(response, 'Token saved')
+        self.assertContains(response, 'The saved token is hidden for security.')
+
+    @patch('accounts.views.test_whatsapp_connection')
+    def test_admin_can_test_whatsapp_connection_from_whatsapp_page(self, mock_test_connection):
+        mock_test_connection.return_value = {
+            'account': {'id': 'waba-123', 'name': 'Pure H2O WABA'},
+            'template_count_preview': 2,
+            'phone_numbers_count': 1,
+            'linked_phone_found': True,
+            'linked_phone': {'id': 'phone-456'},
+        }
+
+        response = self.client.post('/app/whatsapp-integration/test-connection/')
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.url, '/app/whatsapp-integration/')
+        mock_test_connection.assert_called_once()
+
+    @patch('accounts.views.send_test_whatsapp_message')
+    def test_admin_can_send_whatsapp_test_message(self, mock_send_test_message):
+        mock_send_test_message.return_value = {
+            'sent': True,
+            'template_name': 'spare_expiry_alert',
+            'template_language': 'en_US',
+            'external_message_id': 'wamid.test',
+            'error': '',
+        }
+
+        response = self.client.post(
+            '/app/whatsapp-integration/send-test-message/',
+            {
+                'recipient_phone': '+971501234567',
+                'message_target': 'reminder',
+                'message_text': 'Pure H2O test message.',
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.url, '/app/whatsapp-integration/')
+        mock_send_test_message.assert_called_once_with(
+            recipient_phone='+971501234567',
+            message_target='reminder',
+            message_text='Pure H2O test message.',
+        )
+
+    @patch('accounts.views.send_test_whatsapp_message')
+    def test_admin_can_send_whatsapp_test_message_with_prefilled_default(
+        self,
+        mock_send_test_message,
+    ):
+        SupportSettings.objects.update_or_create(
+            id=1,
+            defaults={'support_phone': '+971501234567'},
+        )
+        mock_send_test_message.return_value = {
+            'sent': True,
+            'template_name': 'spare_expiry_alert',
+            'template_language': 'en_US',
+            'external_message_id': 'wamid.test',
+            'error': '',
+        }
+
+        response = self.client.post(
+            '/app/whatsapp-integration/send-test-message/',
+            {
+                'message_target': 'reminder',
+                'message_text': 'Pure H2O test message.',
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.url, '/app/whatsapp-integration/')
+        mock_send_test_message.assert_called_once_with(
+            recipient_phone='+971501234567',
+            message_target='reminder',
+            message_text='Pure H2O test message.',
+        )
+
+    @patch('accounts.views.import_whatsapp_templates')
+    def test_admin_can_import_whatsapp_templates_from_whatsapp_page(self, mock_import_templates):
+        mock_import_templates.return_value = {
+            'imported': 3,
+            'seen': 3,
+        }
+
+        response = self.client.post('/app/whatsapp-integration/import-templates/')
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.url, '/app/whatsapp-integration/')
+        mock_import_templates.assert_called_once()
+
+    @patch('accounts.views.create_spare_template')
+    def test_admin_can_create_and_select_whatsapp_template(self, mock_create_template):
+        template = WhatsAppTemplate.objects.create(
+            name='spare_expiry_alert',
+            language='en_US',
+            category='UTILITY',
+            status='PENDING',
+        )
+        mock_create_template.return_value = {
+            'template': template,
+            'response': {'status': 'PENDING'},
+        }
+
+        response = self.client.post(
+            '/app/whatsapp-integration/create-template/',
+            {
+                'template_name': 'spare_expiry_alert',
+                'template_language': 'en_US',
+                'example_text': 'Replacement due soon.',
+                'template_target': 'replacement',
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.url, '/app/whatsapp-integration/')
+        support_settings = SupportSettings.objects.get(id=1)
+        self.assertEqual(
+            support_settings.spare_whatsapp_replacement_template_name,
+            'spare_expiry_alert',
+        )
+        self.assertEqual(
+            support_settings.spare_whatsapp_replacement_template_language,
+            'en_US',
+        )
+
+    def test_admin_can_select_imported_template_for_spare_alerts(self):
+        template = WhatsAppTemplate.objects.create(
+            name='service_reminder',
+            language='en',
+            category='UTILITY',
+            status='APPROVED',
+        )
+
+        response = self.client.post(f'/app/whatsapp-integration/use-template/{template.id}/')
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.url, '/app/whatsapp-integration/')
+        support_settings = SupportSettings.objects.get(id=1)
+        self.assertEqual(support_settings.spare_whatsapp_template_name, 'service_reminder')
+        self.assertEqual(support_settings.spare_whatsapp_template_language, 'en')
+
+
 class AdminClientDetailsPageTests(TestCase):
     def setUp(self):
         self.admin_user = User.objects.create_user(
@@ -794,6 +1150,8 @@ class AdminClientDetailsPageTests(TestCase):
             email='client_page@example.com',
             password='testpass123',
             role='client',
+            phone='9048253862',
+            address='Mina Road, Abu Dhabi',
             spare_alert_lead_days=15,
         )
         image = SimpleUploadedFile(
@@ -853,15 +1211,93 @@ class AdminClientDetailsPageTests(TestCase):
         )
         self.web_client = DjangoClient()
         self.web_client.force_login(self.admin_user)
+        self.api_client = APIClient()
+        self.api_client.force_authenticate(user=self.admin_user)
 
     def test_admin_client_page_has_maintenance_filter_and_replace_button(self):
         response = self.web_client.get(f'/app/edit-client/{self.client_user.id}/')
         self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Client Workspace')
         self.assertContains(response, 'Maintenance Schedule & Details')
         self.assertContains(response, 'Filter Maintenance')
+        self.assertContains(response, 'Reset Password')
         self.assertContains(response, 'Mark Replaced')
+        self.assertContains(response, 'Replacement Date')
+        self.assertContains(response, 'name="replacement_date"', html=False)
+        self.assertContains(response, 'id="adminReplacementDateInput"', html=False)
+        self.assertContains(response, 'id="assignmentListContainer"', html=False)
+        self.assertContains(response, 'id="clientMaintenancePanel"', html=False)
+        self.assertContains(response, 'id="clientMaintenanceHistoryModals"', html=False)
+        self.assertContains(
+            response,
+            "replaceSectionFromResponse('clientMaintenanceHistoryModals'",
+            html=False,
+        )
+        self.assertNotContains(response, 'Customize')
+        self.assertNotContains(response, 'scheduleModal')
+        self.assertNotContains(response, 'Client Information')
+        self.assertNotContains(response, 'Current Focus')
         self.assertNotContains(response, 'Update Due Schedule')
         self.assertNotContains(response, '>Deny<', html=False)
+
+    def test_admin_client_page_shows_inline_contact_summary_and_edit_modal(self):
+        response = self.web_client.get(f'/app/edit-client/{self.client_user.id}/')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'client_page@example.com')
+        self.assertContains(response, '9048253862')
+        self.assertContains(response, 'Mina Road, Abu Dhabi')
+        self.assertContains(response, 'Back to Assigned Clients')
+        self.assertContains(response, 'Client Name')
+        self.assertContains(response, 'id="openEditClientModalBtn"', html=False)
+        self.assertContains(response, 'id="editClientModal"', html=False)
+        self.assertContains(response, 'Toggle Status')
+        self.assertContains(response, 'Apply Changes')
+        self.assertNotContains(response, 'Client Snapshot')
+        self.assertNotContains(response, 'id="editClientLeadDaysInput"', html=False)
+
+    def test_admin_client_edit_does_not_update_spare_alert_lead_days(self):
+        response = self.web_client.post(
+            f'/app/edit-client/{self.client_user.id}/',
+            {
+                'username': 'client_page_updated',
+                'email': 'client_page_updated@example.com',
+                'phone': '9876543211',
+                'address': 'Updated Mina Road',
+                'spare_alert_lead_days': '99',
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.client_user.refresh_from_db()
+        self.assertEqual(self.client_user.username, 'client_page_updated')
+        self.assertEqual(self.client_user.spare_alert_lead_days, 15)
+
+    def test_admin_client_edit_allows_blank_email(self):
+        response = self.web_client.post(
+            f'/app/edit-client/{self.client_user.id}/',
+            {
+                'username': 'client_without_email',
+                'email': '',
+                'phone': '9876543211',
+                'address': 'Updated Mina Road',
+                'spare_alert_lead_days': '15',
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.client_user.refresh_from_db()
+        self.assertEqual(self.client_user.email, '')
+
+    def test_admin_client_page_mode_edit_keeps_modal_flow_markup(self):
+        response = self.web_client.get(
+            f'/app/edit-client/{self.client_user.id}/',
+            {'mode': 'edit'},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Edit Client - client_page')
+        self.assertContains(response, 'if (true && editClientModal)', html=False)
 
     def test_admin_client_page_denied_filter_returns_denied_entries(self):
         response = self.web_client.get(
@@ -1009,6 +1445,14 @@ class ReportsStatsTests(TestCase):
         self.assertEqual(response.context['parts_acceptance_rate'], 67)
         self.assertEqual(response.context['parts_acceptance_rate_range'], 50)
         self.assertEqual(response.context['top_parts_sales'][0]['total_sold'], 1)
+        self.assertContains(response, 'Report Information')
+        self.assertContains(response, 'What this report is telling you')
+        self.assertContains(response, 'Parts Sales Overview')
+        self.assertContains(response, 'Product Assignment Report')
+        self.assertNotContains(response, 'Acceptance')
+        self.assertNotContains(response, 'Accepted')
+        self.assertNotContains(response, 'Sales Quality')
+        self.assertNotContains(response, 'Total Clients')
         self.assertNotContains(response, 'Sold (90 days)')
         self.assertNotContains(response, 'View as Client')
 
@@ -1084,6 +1528,12 @@ class AdminListsAndBadgesTests(TestCase):
             duration='Monthly',
             duration_days=30,
         )
+        self.second_assigned_spare = Spare.objects.create(
+            product=self.assigned_product,
+            name='UV Filter',
+            duration='Monthly',
+            duration_days=30,
+        )
         other_image = SimpleUploadedFile(
             'secondary-product.jpg',
             b'secondary-fake-image-content',
@@ -1115,9 +1565,16 @@ class AdminListsAndBadgesTests(TestCase):
             spare=self.assigned_spare,
             next_due_date=timezone.now().date() + timedelta(days=3),
         )
+        ClientSpareSchedule.objects.create(
+            client_product=self.client_one_assignment,
+            spare=self.second_assigned_spare,
+            next_due_date=timezone.now().date() + timedelta(days=4),
+        )
 
         self.web_client = DjangoClient()
         self.web_client.force_login(self.admin_user)
+        self.api_client = APIClient()
+        self.api_client.force_authenticate(user=self.admin_user)
 
     def test_pending_approvals_badge_count_is_available(self):
         response = self.web_client.get('/app/assigned-clients/')
@@ -1137,6 +1594,31 @@ class AdminListsAndBadgesTests(TestCase):
         response = self.web_client.get('/app/assigned-clients/')
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'href="tel:5551112222"', html=False)
+
+    def test_manage_users_does_not_show_internal_client_id(self):
+        response = self.web_client.get('/app/clients/')
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, f'ID #{self.client_one.id}')
+
+    def test_manage_users_can_create_client_without_email(self):
+        response = self.web_client.post(
+            '/app/clients/',
+            {
+                'username': 'no_email_client',
+                'email': '',
+                'password': 'SafePass#1234',
+                'phone': '5553334444',
+                'address': 'No email street',
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        client = User.objects.get(username='no_email_client')
+        self.assertEqual(client.email, '')
+
+    def test_pending_approvals_does_not_show_internal_client_id(self):
+        response = self.web_client.get('/app/pending-approvals/')
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, f'ID: #{self.pending_client.id}')
 
     def test_assigned_clients_search_by_phone(self):
         response = self.web_client.get('/app/assigned-clients/', {'q': '9990000'})
@@ -1173,6 +1655,222 @@ class AdminListsAndBadgesTests(TestCase):
             html=False,
         )
 
+    def test_admin_dashboard_shows_approve_for_client_replacement_request(self):
+        ClientSpareSchedule.objects.filter(
+            client_product=self.client_one_assignment,
+            spare=self.assigned_spare,
+        ).update(
+            client_response='accepted',
+            response_note='Technician Team',
+            responded_at=timezone.now(),
+        )
+
+        response = self.web_client.get('/app/admin-dashboard/')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Awaiting Approval')
+        self.assertContains(response, 'dashboard-approve-replacement')
+        self.assertContains(response, 'dashboard-deny-replacement')
+        self.assertContains(response, 'id="dashboardApprovalModal"', html=False)
+        self.assertContains(response, 'id="dashboardDenyModal"', html=False)
+        self.assertContains(response, 'Confirm Replacement')
+        self.assertContains(response, 'Technician Team')
+        self.assertContains(
+            response,
+            f'/products/client-product/{self.client_one_assignment.id}/spare/{self.assigned_spare.id}/respond/',
+            html=False,
+        )
+
+    def test_admin_dashboard_approve_resolves_pending_replacement_history(self):
+        schedule = ClientSpareSchedule.objects.get(
+            client_product=self.client_one_assignment,
+            spare=self.assigned_spare,
+        )
+        schedule.client_response = 'accepted'
+        schedule.response_note = 'Technician Team'
+        schedule.responded_at = timezone.now()
+        schedule.save()
+        pending_history = SpareHistory.objects.create(
+            client_product=self.client_one_assignment,
+            spare=self.assigned_spare,
+            actor=self.client_one,
+            action='pending',
+            previous_due_date=schedule.next_due_date,
+            new_due_date=schedule.next_due_date,
+            previous_duration_days=30,
+            new_duration_days=30,
+            note='Technician Team',
+        )
+
+        response = self.web_client.post(
+            f'/products/client-product/{self.client_one_assignment.id}/spare/{self.assigned_spare.id}/respond/',
+            {
+                'action': 'accept',
+                'note': 'Pure H2O Service Team',
+                'replacement_date': timezone.now().date().isoformat(),
+                'next': '/app/admin-dashboard/',
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        pending_history.refresh_from_db()
+        self.assertEqual(pending_history.action, 'accepted')
+        self.assertEqual(pending_history.actor, self.admin_user)
+        self.assertEqual(pending_history.note, 'Pure H2O Service Team')
+
+    def test_admin_dashboard_deny_resolves_pending_replacement_history(self):
+        schedule = ClientSpareSchedule.objects.get(
+            client_product=self.client_one_assignment,
+            spare=self.assigned_spare,
+        )
+        schedule.client_response = 'accepted'
+        schedule.response_note = 'Technician Team'
+        schedule.responded_at = timezone.now()
+        schedule.save()
+        pending_history = SpareHistory.objects.create(
+            client_product=self.client_one_assignment,
+            spare=self.assigned_spare,
+            actor=self.client_one,
+            action='pending',
+            previous_due_date=schedule.next_due_date,
+            new_due_date=schedule.next_due_date,
+            previous_duration_days=30,
+            new_duration_days=30,
+            note='Technician Team',
+        )
+
+        response = self.web_client.post(
+            f'/products/client-product/{self.client_one_assignment.id}/spare/{self.assigned_spare.id}/respond/',
+            {
+                'action': 'deny',
+                'note': 'Photo verification required',
+                'next': '/app/admin-dashboard/',
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        pending_history.refresh_from_db()
+        self.assertEqual(pending_history.action, 'denied')
+        self.assertEqual(pending_history.actor, self.admin_user)
+        self.assertEqual(pending_history.note, 'Photo verification required')
+
+    def test_admin_dashboard_spare_alerts_show_bulk_reminder_controls(self):
+        response = self.web_client.get('/app/admin-dashboard/')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'id="dashboardSpareReminderForm"', html=False)
+        self.assertContains(response, 'id="selectAllSpareReminders"', html=False)
+        self.assertContains(response, 'name="selected_alert_keys"', html=False)
+        self.assertContains(response, 'Reminder Sent')
+        self.assertContains(response, 'Not sent')
+        self.assertContains(response, 'Send WhatsApp Reminder')
+
+    @override_settings(
+        WHATSAPP_BUSINESS_ACCOUNT_ID='9988776655',
+        WHATSAPP_PHONE_NUMBER_ID='1234567890',
+        WHATSAPP_ACCESS_TOKEN='meta-token',
+        WHATSAPP_CLOUD_API_VERSION='v23.0',
+    )
+    @patch('notifications.whatsapp.requests.post')
+    def test_dashboard_spare_reminder_sends_selected_rows_separately(self, mock_post):
+        mock_response = Mock()
+        mock_response.ok = True
+        mock_response.json.return_value = {'messages': [{'id': 'wamid.manual'}]}
+        mock_post.return_value = mock_response
+        SupportSettings.objects.update_or_create(
+            id=1,
+            defaults={
+                'company_name': 'Pure H2O',
+                'support_phone': '+971500000111',
+                'spare_whatsapp_notifications_enabled': True,
+                'spare_whatsapp_assignment_enabled': False,
+                'spare_whatsapp_replacement_enabled': False,
+                'spare_whatsapp_template_name': 'spare_expiry_alert',
+                'spare_whatsapp_template_language': 'en_US',
+            },
+        )
+        first_key = (
+            f'{self.client_one_assignment.id}:'
+            f'{self.assigned_spare.id}:'
+            f'{(timezone.now().date() + timedelta(days=3)).isoformat()}'
+        )
+        second_key = (
+            f'{self.client_one_assignment.id}:'
+            f'{self.second_assigned_spare.id}:'
+            f'{(timezone.now().date() + timedelta(days=4)).isoformat()}'
+        )
+
+        response = self.web_client.post(
+            '/app/admin-dashboard/spare-reminders/send/',
+            {
+                'days': '10',
+                'selected_alert_keys': [first_key, second_key],
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        client_notifications = Notification.objects.filter(
+            user=self.client_one,
+            dedupe_key__startswith='manual_spare_reminder:',
+        )
+        self.assertEqual(client_notifications.count(), 2)
+        self.assertTrue(
+            client_notifications.filter(message__icontains='Sediment Filter').exists()
+        )
+        self.assertTrue(
+            client_notifications.filter(message__icontains='UV Filter').exists()
+        )
+        self.assertEqual(
+            WhatsAppDelivery.objects.filter(
+                notification__in=client_notifications,
+                status=WhatsAppDelivery.STATUS_SENT,
+            ).count(),
+            2,
+        )
+        self.assertEqual(
+            SpareReminderSendLog.objects.filter(
+                client=self.client_one,
+                status=SpareReminderSendLog.STATUS_SENT,
+            ).count(),
+            2,
+        )
+        self.assertTrue(
+            Notification.objects.filter(
+                user=self.admin_user,
+                title='Dashboard Spare Reminder Summary',
+            ).exists()
+        )
+        self.assertEqual(mock_post.call_count, 2)
+
+        dashboard_response = self.web_client.get('/app/admin-dashboard/')
+        self.assertContains(dashboard_response, '<span class="badge bg-success">Sent</span>', html=False)
+
+    def test_dashboard_spare_reminder_skips_when_whatsapp_config_missing(self):
+        alert_key = (
+            f'{self.client_one_assignment.id}:'
+            f'{self.assigned_spare.id}:'
+            f'{(timezone.now().date() + timedelta(days=3)).isoformat()}'
+        )
+
+        response = self.web_client.post(
+            '/app/admin-dashboard/spare-reminders/send/',
+            {
+                'days': '10',
+                'selected_alert_keys': [alert_key],
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        log = SpareReminderSendLog.objects.get()
+        self.assertEqual(log.status, SpareReminderSendLog.STATUS_SKIPPED)
+        self.assertIn('disabled', log.error.lower())
+        self.assertFalse(
+            Notification.objects.filter(
+                user=self.client_one,
+                dedupe_key__startswith='manual_spare_reminder:',
+            ).exists()
+        )
+
     def test_edit_client_can_add_multiple_products(self):
         new_image = SimpleUploadedFile(
             'third-product.jpg',
@@ -1189,6 +1887,7 @@ class AdminListsAndBadgesTests(TestCase):
             {
                 'form_action': 'add_assignment',
                 'product_id': str(new_product.id),
+                'assigned_date': '2026-04-15',
             },
         )
         self.assertEqual(response.status_code, 302)
@@ -1198,6 +1897,100 @@ class AdminListsAndBadgesTests(TestCase):
         )
         self.assertEqual(active_assignments.count(), 2)
         self.assertTrue(active_assignments.filter(product=new_product).exists())
+        self.assertEqual(
+            timezone.localtime(
+                active_assignments.get(product=new_product).assigned_date
+            ).date().isoformat(),
+            '2026-04-15',
+        )
+
+    def test_edit_client_can_add_product_with_warranty(self):
+        new_image = SimpleUploadedFile(
+            'warranty-product.jpg',
+            b'warranty-fake-image-content',
+            content_type='image/jpeg',
+        )
+        new_product = Product.objects.create(
+            name='Warranty Pump',
+            description='Warranty pump description',
+            image=new_image,
+        )
+        response = self.web_client.post(
+            f'/app/edit-client/{self.client_one.id}/',
+            {
+                'form_action': 'add_assignment',
+                'product_id': str(new_product.id),
+                'assigned_date': '2026-04-15',
+                'warranty_enabled': 'on',
+                'warranty_start_date': '2026-04-15',
+                'warranty_period_value': '1',
+                'warranty_period_unit': 'years',
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        assignment = ClientProduct.objects.get(
+            client=self.client_one,
+            product=new_product,
+        )
+        self.assertTrue(assignment.has_warranty)
+        self.assertEqual(assignment.warranty_start_date.isoformat(), '2026-04-15')
+        self.assertEqual(assignment.warranty_period_value, 1)
+        self.assertEqual(assignment.warranty_period_unit, 'years')
+        self.assertEqual(assignment.warranty_end_date.isoformat(), '2027-04-15')
+
+    def test_assign_product_api_accepts_assigned_date(self):
+        response = self.api_client.post(
+            f'/api/auth/admin/clients/{self.pending_client.id}/assign-product/',
+            {
+                'product_id': self.other_product.id,
+                'assigned_date': '2026-04-20',
+            },
+            format='json',
+        )
+        self.assertEqual(response.status_code, 200)
+        assignment = ClientProduct.objects.get(
+            client=self.pending_client,
+            product=self.other_product,
+        )
+        self.assertEqual(
+            timezone.localtime(assignment.assigned_date).date().isoformat(),
+            '2026-04-20',
+        )
+        self.assertEqual(response.data['assignment']['assigned_date'], assignment.assigned_date)
+
+    def test_assign_product_api_accepts_warranty_period(self):
+        response = self.api_client.post(
+            f'/api/auth/admin/clients/{self.pending_client.id}/assign-product/',
+            {
+                'product_id': self.other_product.id,
+                'assigned_date': '2026-04-20',
+                'warranty_enabled': True,
+                'warranty_start_date': '2026-04-20',
+                'warranty_period_value': 6,
+                'warranty_period_unit': 'months',
+            },
+            format='json',
+        )
+        self.assertEqual(response.status_code, 200)
+        assignment = ClientProduct.objects.get(
+            client=self.pending_client,
+            product=self.other_product,
+        )
+        self.assertTrue(response.data['assignment']['has_warranty'])
+        self.assertEqual(assignment.warranty_end_date.isoformat(), '2026-10-20')
+        self.assertEqual(response.data['assignment']['warranty_period_unit'], 'months')
+
+    def test_assign_product_api_rejects_invalid_assigned_date(self):
+        response = self.api_client.post(
+            f'/api/auth/admin/clients/{self.pending_client.id}/assign-product/',
+            {
+                'product_id': self.other_product.id,
+                'assigned_date': '20-04-2026',
+            },
+            format='json',
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('assigned_date', response.data)
 
     def test_edit_client_remove_assignment_only_deactivates_target(self):
         extra_image = SimpleUploadedFile(
@@ -1244,3 +2037,83 @@ class AdminListsAndBadgesTests(TestCase):
         self.assertEqual(response.status_code, 200)
         product_ids = list(response.context['products'].values_list('id', flat=True))
         self.assertEqual(product_ids, [self.assigned_product.id])
+
+
+class DjangoAdminAccessTests(TestCase):
+    def setUp(self):
+        self.web_client = DjangoClient()
+
+    def test_admin_role_user_is_created_with_django_admin_flags(self):
+        admin_user = User.objects.create_user(
+            username='django_admin_user',
+            email='django_admin_user@example.com',
+            password='SafePass#1234',
+            role='admin',
+        )
+
+        self.assertTrue(admin_user.is_staff)
+        self.assertTrue(admin_user.is_superuser)
+
+    def test_admin_role_user_can_log_into_django_admin(self):
+        User.objects.create_user(
+            username='django_admin_login',
+            email='django_admin_login@example.com',
+            password='SafePass#1234',
+            role='admin',
+        )
+
+        response = self.web_client.post(
+            '/admin/login/?next=/admin/',
+            {
+                'username': 'django_admin_login',
+                'password': 'SafePass#1234',
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.url, '/admin/')
+
+    def test_admin_group_changelist_page_loads(self):
+        admin_user = User.objects.create_user(
+            username='django_admin_page',
+            email='django_admin_page@example.com',
+            password='SafePass#1234',
+            role='admin',
+        )
+        self.web_client.force_login(admin_user)
+
+        response = self.web_client.get('/admin/auth/group/')
+
+        self.assertEqual(response.status_code, 200)
+
+    def test_admin_can_reset_user_password_from_django_admin(self):
+        admin_user = User.objects.create_user(
+            username='django_admin_password_reset',
+            email='django_admin_password_reset@example.com',
+            password='SafePass#1234',
+            role='admin',
+        )
+        client_user = User.objects.create_user(
+            username='django_admin_target_client',
+            email='django_admin_target_client@example.com',
+            password='OldPass#1234',
+            role='client',
+        )
+        self.web_client.force_login(admin_user)
+
+        change_response = self.web_client.get(f'/admin/accounts/user/{client_user.id}/change/')
+        self.assertEqual(change_response.status_code, 200)
+        self.assertContains(change_response, f'../../{client_user.id}/password/', html=False)
+
+        new_password = 'NewSafePass#5678'
+        reset_response = self.web_client.post(
+            f'/admin/accounts/user/{client_user.id}/password/',
+            {
+                'password1': new_password,
+                'password2': new_password,
+            },
+        )
+
+        self.assertEqual(reset_response.status_code, 302)
+        client_user.refresh_from_db()
+        self.assertTrue(client_user.check_password(new_password))

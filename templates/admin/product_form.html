@@ -1,0 +1,642 @@
+{% extends 'admin_base.html' %}
+
+{% block page_title %}{% if product %}Edit Purifier Machine{% else %}Add Purifier Machine{% endif %}{% endblock %}
+
+{% block breadcrumb %}
+<li class="breadcrumb-item"><a href="{% url 'admin_dashboard' %}">Home</a></li>
+<li class="breadcrumb-item"><a href="{% url 'all_products' %}">Products</a></li>
+<li class="breadcrumb-item active">{% if product %}Edit {{ product.name }}{% else %}Add Purifier Machine{% endif %}</li>
+{% endblock %}
+
+{% block content %}
+<style>
+    .product-builder-shell {
+        display: grid;
+        gap: 1.5rem;
+    }
+
+    .product-builder-card {
+        border: none;
+        border-radius: 24px;
+        background:
+            radial-gradient(circle at top right, rgba(55, 125, 255, 0.14), transparent 34%),
+            linear-gradient(180deg, #ffffff 0%, #f6fbff 100%);
+        box-shadow: 0 18px 40px rgba(28, 69, 112, 0.08);
+    }
+
+    .product-builder-card .card-body {
+        padding: 1.5rem;
+    }
+
+    .product-hero {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 1rem;
+        flex-wrap: wrap;
+        margin-bottom: 1.5rem;
+    }
+
+    .product-hero h2 {
+        margin-bottom: 0.35rem;
+        font-size: 1.7rem;
+        font-weight: 700;
+        color: #17324d;
+    }
+
+    .product-hero p {
+        margin: 0;
+        max-width: 620px;
+        color: #58728b;
+    }
+
+    .builder-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+        padding: 0.5rem 0.9rem;
+        border-radius: 999px;
+        background: #e9f3ff;
+        color: #17507f;
+        font-size: 0.92rem;
+        font-weight: 600;
+    }
+
+    .section-kicker {
+        display: inline-block;
+        margin-bottom: 0.45rem;
+        color: #17717f;
+        font-size: 0.8rem;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+    }
+
+    .section-title {
+        margin-bottom: 0.35rem;
+        font-size: 1.35rem;
+        font-weight: 700;
+        color: #17324d;
+    }
+
+    .section-copy {
+        margin-bottom: 1.25rem;
+        color: #5d758b;
+    }
+
+    .image-preview-frame {
+        width: 100%;
+        min-height: 220px;
+        border-radius: 22px;
+        border: 1px dashed rgba(23, 113, 127, 0.26);
+        background:
+            linear-gradient(160deg, rgba(226, 245, 255, 0.88), rgba(245, 250, 255, 0.98));
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        overflow: hidden;
+    }
+
+    .image-preview-frame img {
+        width: 100%;
+        height: 220px;
+        object-fit: cover;
+    }
+
+    .image-preview-placeholder {
+        padding: 1.5rem;
+        text-align: center;
+        color: #638096;
+    }
+
+    .quick-create-panel {
+        display: grid;
+        grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) auto;
+        gap: 0.85rem;
+        padding: 1rem;
+        border-radius: 20px;
+        background: #eff8ff;
+        border: 1px solid rgba(23, 113, 127, 0.12);
+        margin-bottom: 1rem;
+    }
+
+    .selected-spares-strip {
+        min-height: 62px;
+        border: 1px dashed rgba(23, 113, 127, 0.18);
+        border-radius: 18px;
+        background: rgba(255, 255, 255, 0.84);
+        padding: 0.95rem 1rem;
+        margin-bottom: 1rem;
+    }
+
+    .selected-spares-strip.is-empty {
+        display: flex;
+        align-items: center;
+        color: #7b8ea0;
+    }
+
+    .draft-spare-list {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.75rem;
+    }
+
+    .draft-spare-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.55rem;
+        padding: 0.6rem 0.85rem;
+        border-radius: 999px;
+        background: #17324d;
+        color: #ffffff;
+        font-size: 0.92rem;
+    }
+
+    .draft-spare-pill button {
+        border: none;
+        background: transparent;
+        color: #ffffff;
+        padding: 0;
+        line-height: 1;
+    }
+
+    .library-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+        gap: 1rem;
+    }
+
+    .spare-library-card {
+        position: relative;
+        height: 100%;
+        border-radius: 20px;
+        border: 1px solid rgba(23, 113, 127, 0.12);
+        background: #ffffff;
+        transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+        cursor: pointer;
+    }
+
+    .spare-library-card:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 14px 24px rgba(18, 62, 91, 0.08);
+    }
+
+    .spare-library-card.is-selected {
+        border-color: rgba(32, 119, 255, 0.42);
+        box-shadow: 0 18px 32px rgba(32, 119, 255, 0.15);
+        background: linear-gradient(180deg, #ffffff 0%, #eef6ff 100%);
+    }
+
+    .spare-library-card label {
+        display: block;
+        height: 100%;
+        padding: 1.1rem;
+    }
+
+    .spare-library-card input[type="checkbox"] {
+        position: absolute;
+        top: 1rem;
+        right: 1rem;
+        width: 1.05rem;
+        height: 1.05rem;
+    }
+
+    .spare-card-duration {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+        padding: 0.35rem 0.7rem;
+        border-radius: 999px;
+        background: #ebf5f7;
+        color: #176c78;
+        font-size: 0.8rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+    }
+
+    .spare-card-name {
+        margin: 0.9rem 0 0.35rem;
+        font-size: 1.05rem;
+        font-weight: 700;
+        color: #17324d;
+    }
+
+    .spare-card-copy {
+        margin: 0;
+        color: #637c91;
+        font-size: 0.92rem;
+    }
+
+    .attached-spares-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+        gap: 0.85rem;
+    }
+
+    .attached-spare-card {
+        padding: 1rem;
+        border-radius: 18px;
+        background: #f8fbff;
+        border: 1px solid rgba(23, 113, 127, 0.1);
+    }
+
+    .attached-spare-card h6 {
+        margin-bottom: 0.35rem;
+        font-size: 1rem;
+        font-weight: 700;
+        color: #17324d;
+    }
+
+    .attached-spare-card p {
+        margin-bottom: 0;
+        color: #607a90;
+        font-size: 0.92rem;
+    }
+
+    @media (max-width: 991.98px) {
+        .quick-create-panel {
+            grid-template-columns: 1fr;
+        }
+    }
+</style>
+
+<div class="product-builder-shell">
+    <div class="product-hero">
+        <div>
+            <span class="section-kicker">Product Builder</span>
+            <h2>{% if product %}Update purifier machine and its spare bundle{% else %}Create purifier machine with spare bundle{% endif %}</h2>
+            <p>Save machine details, choose reusable spare items from the library, and create new spares on this same screen when needed.</p>
+        </div>
+        <div class="builder-chip">
+            <i class="fas fa-screwdriver-wrench"></i>
+            <span><strong id="selectedSpareCount">{{ selected_spare_count }}</strong> spare item(s) selected</span>
+        </div>
+    </div>
+
+    <form method="post" enctype="multipart/form-data">
+        {% csrf_token %}
+        <div class="row g-4">
+            <div class="col-lg-5">
+                <div class="card product-builder-card h-100">
+                    <div class="card-body">
+                        <span class="section-kicker">Machine Details</span>
+                        <h3 class="section-title">Purifier information</h3>
+                        <p class="section-copy">Save the machine name, image, and description here. The same details will be used in the admin product list and the client assignment flow.</p>
+
+                        <div class="mb-3">
+                            <label for="name" class="form-label">Purifier machine name</label>
+                            <input
+                                type="text"
+                                class="form-control"
+                                id="name"
+                                name="name"
+                                value="{{ form_name }}"
+                                placeholder="Example: PureH2O Elite RO"
+                                required
+                            >
+                            <small class="text-muted">Each purifier machine name must be unique.</small>
+                        </div>
+
+                        <div class="mb-3">
+                            <label for="description" class="form-label">Machine description</label>
+                            <textarea
+                                class="form-control"
+                                id="description"
+                                name="description"
+                                rows="5"
+                                placeholder="Short feature summary for admins and clients"
+                                required
+                            >{{ form_description }}</textarea>
+                        </div>
+
+                        <div class="mb-4">
+                            <label for="image" class="form-label">Machine image {% if not product %}<span class="text-danger">*</span>{% endif %}</label>
+                            <input
+                                type="file"
+                                class="form-control"
+                                id="image"
+                                name="image"
+                                accept="image/*"
+                                {% if not product %}required{% endif %}
+                            >
+                            {% if product %}
+                                <small class="text-muted">Leave empty to keep the current product image.</small>
+                            {% endif %}
+                        </div>
+
+                        <div class="image-preview-frame">
+                            {% if product and product.image %}
+                                <img src="{{ product.image.url }}" alt="{{ product.name }}">
+                            {% else %}
+                                <div class="image-preview-placeholder">
+                                    <i class="fas fa-droplet fa-2x mb-3"></i>
+                                    <div class="fw-semibold mb-1">Image preview appears after upload</div>
+                                    <div>Add a clean purifier image so admin listing cards look polished.</div>
+                                </div>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-lg-7">
+                <div class="card product-builder-card h-100">
+                    <div class="card-body">
+                        <span class="section-kicker">Spare Library</span>
+                        <h3 class="section-title">Select reusable spare items</h3>
+                        <p class="section-copy">Create spare items with a number and unit, or select any existing library item with a checkbox to attach it to this purifier machine.</p>
+
+                        <div class="quick-create-panel">
+                            <div>
+                                <label for="quickSpareName" class="form-label">New spare name</label>
+                                <input
+                                    type="text"
+                                    class="form-control"
+                                    id="quickSpareName"
+                                    placeholder="Example: Sediment Filter"
+                                >
+                            </div>
+                            <div>
+                                <label for="quickSpareDurationValue" class="form-label">Replacement interval</label>
+                                <div class="input-group">
+                                    <input
+                                        type="number"
+                                        class="form-control"
+                                        id="quickSpareDurationValue"
+                                        min="1"
+                                        max="3650"
+                                        placeholder="e.g. 10"
+                                    >
+                                    <select class="form-select" id="quickSpareDurationUnit">
+                                        <option value="months">Months</option>
+                                        <option value="days">Days</option>
+                                    </select>
+                                </div>
+                                <small class="text-muted">Months are calculated as 30 days.</small>
+                            </div>
+                            <div class="d-flex align-items-end">
+                                <button type="button" class="btn btn-primary w-100" id="addDraftSpareButton">
+                                    <i class="fas fa-plus me-1"></i>Create & Select
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="selected-spares-strip{% if not draft_spares %} is-empty{% endif %}" id="selectedDraftStrip">
+                            <div id="draftSparePreview" class="draft-spare-list"></div>
+                            <div id="draftSpareEmptyState">Quick-created spares will appear here before save.</div>
+                        </div>
+
+                        <div id="draftSpareInputs">
+                            {% for draft in draft_spares %}
+                                <input type="hidden" name="new_spare_name" value="{{ draft.name }}">
+                                <input type="hidden" name="new_spare_duration_key" value="{{ draft.duration_key }}">
+                                <input type="hidden" name="new_spare_duration_value" value="{{ draft.duration_value }}">
+                                <input type="hidden" name="new_spare_duration_unit" value="{{ draft.duration_unit }}">
+                            {% endfor %}
+                        </div>
+
+                        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                            <div class="fw-semibold text-dark">Available spare items</div>
+                            <a href="{% url 'all_products' %}#spare-library" class="btn btn-outline-secondary btn-sm">
+                                <i class="fas fa-layer-group me-1"></i>Open full spare library
+                            </a>
+                        </div>
+
+                        {% if spare_templates %}
+                            <div class="library-grid" id="spareLibraryGrid">
+                                {% for template in spare_templates %}
+                                    <div class="spare-library-card{% if template.id in selected_template_ids %} is-selected{% endif %}">
+                                        <label>
+                                            <input
+                                                type="checkbox"
+                                                name="spare_template_ids"
+                                                value="{{ template.id }}"
+                                                {% if template.id in selected_template_ids %}checked{% endif %}
+                                            >
+                                            <span class="spare-card-duration">
+                                                <i class="fas fa-calendar-alt"></i>
+                                                {{ template.duration }}
+                                            </span>
+                                            <h4 class="spare-card-name">{{ template.name }}</h4>
+                                            <p class="spare-card-copy">Replacement cycle: every {{ template.duration_days }} day(s)</p>
+                                        </label>
+                                    </div>
+                                {% endfor %}
+                            </div>
+                        {% else %}
+                            <div class="selected-spares-strip is-empty">
+                                The spare library is empty. Add a spare name and duration above to create your first reusable spare.
+                            </div>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        {% if product %}
+            <div class="card product-builder-card mt-4">
+                <div class="card-body">
+                    <span class="section-kicker">Current Setup</span>
+                    <h3 class="section-title">Currently attached spare items</h3>
+                    <p class="section-copy">When you save edits, the selected library items stay synced with this product. If a spare has maintenance history, the system preserves it safely even after you unselect it.</p>
+
+                    <div class="attached-spares-grid">
+                        {% for spare in attached_spares %}
+                            <div class="attached-spare-card">
+                                <h6>{{ spare.name }}</h6>
+                                <p>{{ spare.duration }} • {{ spare.duration_days }} day(s)</p>
+                            </div>
+                        {% empty %}
+                            <div class="attached-spare-card">
+                                <h6>No spare attached yet</h6>
+                                <p>Select one or more spare items above and save this purifier machine.</p>
+                            </div>
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+        {% endif %}
+
+        <div class="d-flex justify-content-end gap-2 mt-4">
+            <a href="{% url 'all_products' %}" class="btn btn-outline-secondary">Cancel</a>
+            <button type="submit" class="btn btn-primary">
+                <i class="fas fa-save me-1"></i>{% if product %}Update Purifier Machine{% else %}Save Purifier Machine{% endif %}
+            </button>
+        </div>
+    </form>
+</div>
+
+<script>
+    (function () {
+        const presetMeta = {
+            {% for preset in spare_duration_presets %}
+                '{{ preset.key }}': '{{ preset.label }}'{% if not forloop.last %},{% endif %}
+            {% endfor %}
+        };
+        const draftInputContainer = document.getElementById('draftSpareInputs');
+        const draftPreview = document.getElementById('draftSparePreview');
+        const draftEmptyState = document.getElementById('draftSpareEmptyState');
+        const selectedDraftStrip = document.getElementById('selectedDraftStrip');
+        const selectedCountElement = document.getElementById('selectedSpareCount');
+        const quickSpareName = document.getElementById('quickSpareName');
+        const quickSpareDurationValue = document.getElementById('quickSpareDurationValue');
+        const quickSpareDurationUnit = document.getElementById('quickSpareDurationUnit');
+        const addDraftSpareButton = document.getElementById('addDraftSpareButton');
+        const libraryCheckboxes = Array.from(document.querySelectorAll('input[name="spare_template_ids"]'));
+
+        function getDraftRows() {
+            const names = Array.from(draftInputContainer.querySelectorAll('input[name="new_spare_name"]'));
+            const durations = Array.from(draftInputContainer.querySelectorAll('input[name="new_spare_duration_key"]'));
+            const customDaysList = Array.from(draftInputContainer.querySelectorAll('input[name="new_spare_custom_days"]'));
+            const durationValues = Array.from(draftInputContainer.querySelectorAll('input[name="new_spare_duration_value"]'));
+            const durationUnits = Array.from(draftInputContainer.querySelectorAll('input[name="new_spare_duration_unit"]'));
+            const rows = [];
+            const totalRows = Math.max(names.length, durations.length, durationValues.length, durationUnits.length);
+            for (let index = 0; index < totalRows; index += 1) {
+                const row = {
+                    name: names[index] ? names[index].value.trim() : '',
+                    durationKey: durations[index] ? durations[index].value.trim() : '',
+                    customDays: customDaysList[index] ? customDaysList[index].value.trim() : '',
+                    durationValue: durationValues[index] ? durationValues[index].value.trim() : '',
+                    durationUnit: durationUnits[index] ? durationUnits[index].value.trim() : '',
+                };
+                if (row.name || row.durationKey || row.durationValue) rows.push(row);
+            }
+            return rows;
+        }
+
+        function writeDraftRows(rows) {
+            draftInputContainer.innerHTML = '';
+            rows.forEach((row) => {
+                const nameInput = document.createElement('input');
+                nameInput.type = 'hidden'; nameInput.name = 'new_spare_name'; nameInput.value = row.name;
+                draftInputContainer.appendChild(nameInput);
+                const durationInput = document.createElement('input');
+                durationInput.type = 'hidden'; durationInput.name = 'new_spare_duration_key'; durationInput.value = row.durationKey;
+                draftInputContainer.appendChild(durationInput);
+                const customDaysInput = document.createElement('input');
+                customDaysInput.type = 'hidden'; customDaysInput.name = 'new_spare_custom_days'; customDaysInput.value = row.customDays || '';
+                draftInputContainer.appendChild(customDaysInput);
+                const durationValueInput = document.createElement('input');
+                durationValueInput.type = 'hidden'; durationValueInput.name = 'new_spare_duration_value'; durationValueInput.value = row.durationValue || '';
+                draftInputContainer.appendChild(durationValueInput);
+                const durationUnitInput = document.createElement('input');
+                durationUnitInput.type = 'hidden'; durationUnitInput.name = 'new_spare_duration_unit'; durationUnitInput.value = row.durationUnit || '';
+                draftInputContainer.appendChild(durationUnitInput);
+            });
+        }
+
+        function syncSelectedCards() {
+            libraryCheckboxes.forEach((checkbox) => {
+                const card = checkbox.closest('.spare-library-card');
+                if (!card) {
+                    return;
+                }
+                card.classList.toggle('is-selected', checkbox.checked);
+            });
+        }
+
+        function updateSelectedCount() {
+            const checkedLibraryCount = libraryCheckboxes.filter((checkbox) => checkbox.checked).length;
+            const draftCount = getDraftRows().length;
+            selectedCountElement.textContent = checkedLibraryCount + draftCount;
+        }
+
+        function renderDraftPreview() {
+            const rows = getDraftRows();
+            draftPreview.innerHTML = '';
+
+            if (!rows.length) {
+                selectedDraftStrip.classList.add('is-empty');
+                draftEmptyState.style.display = 'block';
+                updateSelectedCount();
+                return;
+            }
+
+            rows.forEach((row, index) => {
+                const pill = document.createElement('div');
+                pill.className = 'draft-spare-pill';
+                const text = document.createElement('span');
+                text.textContent = `${row.name} • ${
+                    row.durationKey === 'custom'
+                        ? (row.customDays ? row.customDays + ' Days' : 'Custom')
+                        : (presetMeta[row.durationKey] || row.durationKey)
+                }`;
+
+                if (row.durationValue) {
+                    text.textContent = `${row.name} - ${row.durationValue} ${row.durationUnit === 'days' ? 'Days' : 'Months'}`;
+                }
+
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.setAttribute('aria-label', 'Remove spare');
+                button.setAttribute('data-index', String(index));
+
+                const icon = document.createElement('i');
+                icon.className = 'fas fa-times';
+                button.appendChild(icon);
+
+                pill.appendChild(text);
+                pill.appendChild(button);
+                draftPreview.appendChild(pill);
+            });
+
+            selectedDraftStrip.classList.remove('is-empty');
+            draftEmptyState.style.display = 'none';
+            updateSelectedCount();
+        }
+
+        function addDraftRow() {
+            const spareName = quickSpareName.value.trim();
+            const durationValue = quickSpareDurationValue ? quickSpareDurationValue.value.trim() : '';
+            const durationUnit = quickSpareDurationUnit ? quickSpareDurationUnit.value.trim() : 'months';
+
+            if (!spareName) { quickSpareName.focus(); return; }
+            if (!durationValue) { if (quickSpareDurationValue) quickSpareDurationValue.focus(); return; }
+
+            const rows = getDraftRows();
+            rows.push({
+                name: spareName,
+                durationKey: '',
+                customDays: '',
+                durationValue: durationValue,
+                durationUnit: durationUnit,
+            });
+            writeDraftRows(rows);
+            renderDraftPreview();
+            quickSpareName.value = '';
+            if (quickSpareDurationValue) quickSpareDurationValue.value = '';
+            if (quickSpareDurationUnit) quickSpareDurationUnit.value = 'months';
+            quickSpareName.focus();
+        }
+
+        if (addDraftSpareButton) {
+            addDraftSpareButton.addEventListener('click', addDraftRow);
+        }
+
+        draftPreview.addEventListener('click', function (event) {
+            const removeButton = event.target.closest('button[data-index]');
+            if (!removeButton) {
+                return;
+            }
+
+            const removeIndex = Number(removeButton.getAttribute('data-index'));
+            const rows = getDraftRows().filter((row, index) => index !== removeIndex);
+            writeDraftRows(rows);
+            renderDraftPreview();
+        });
+
+        libraryCheckboxes.forEach((checkbox) => {
+            checkbox.addEventListener('change', function () {
+                syncSelectedCards();
+                updateSelectedCount();
+            });
+        });
+
+        syncSelectedCards();
+        renderDraftPreview();
+        updateSelectedCount();
+    })();
+</script>
+{% endblock %}

@@ -1,0 +1,595 @@
+{% extends 'admin_base.html' %}
+
+{% block title %}WhatsApp Integration - {{ company_name }}{% endblock %}
+{% block page_title %}WhatsApp Integration{% endblock %}
+{% block mobile_title %}WhatsApp{% endblock %}
+
+{% block breadcrumb %}
+<li class="breadcrumb-item"><a href="{% url 'admin_dashboard' %}">Home</a></li>
+<li class="breadcrumb-item active">WhatsApp Integration</li>
+{% endblock %}
+
+{% block content %}
+<style>
+    .wa-page {
+        color: #1f2937;
+    }
+
+    .wa-header {
+        background: #ffffff;
+        border: 1px solid #e5e7eb;
+        border-radius: 8px;
+        padding: 1.25rem;
+        box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
+    }
+
+    .wa-status-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: .45rem;
+        border-radius: 999px;
+        padding: .45rem .75rem;
+        font-weight: 700;
+        font-size: .86rem;
+        white-space: nowrap;
+    }
+
+    .wa-status-ready {
+        background: #dcfce7;
+        color: #166534;
+    }
+
+    .wa-status-warning {
+        background: #fef3c7;
+        color: #92400e;
+    }
+
+    .wa-status-muted {
+        background: #f1f5f9;
+        color: #475569;
+    }
+
+    .wa-metric {
+        background: #ffffff;
+        border: 1px solid #e5e7eb;
+        border-radius: 8px;
+        padding: .95rem 1rem;
+        min-height: 86px;
+    }
+
+    .wa-metric small {
+        color: #64748b;
+        display: block;
+        margin-bottom: .25rem;
+    }
+
+    .wa-metric strong {
+        display: block;
+        color: #111827;
+        overflow-wrap: anywhere;
+    }
+
+    .wa-panel {
+        background: #ffffff;
+        border: 1px solid #e5e7eb;
+        border-radius: 8px;
+        box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
+    }
+
+    .wa-panel-header {
+        padding: 1.1rem 1.25rem;
+        border-bottom: 1px solid #eef2f7;
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 1rem;
+    }
+
+    .wa-panel-body {
+        padding: 1.25rem;
+    }
+
+    .wa-section-title {
+        display: flex;
+        align-items: center;
+        gap: .55rem;
+        margin-bottom: 0;
+        font-weight: 800;
+        color: #111827;
+    }
+
+    .wa-icon {
+        width: 34px;
+        height: 34px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: 8px;
+        background: #ecfdf5;
+        color: #128c7e;
+        flex: 0 0 auto;
+    }
+
+    .wa-template-row {
+        border: 1px solid #e5e7eb;
+        border-radius: 8px;
+        padding: 1rem;
+        margin-bottom: .85rem;
+        background: #fbfdff;
+    }
+
+    .wa-template-row:last-child {
+        margin-bottom: 0;
+    }
+
+    .wa-switch-label {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 1rem;
+        margin-bottom: .85rem;
+    }
+
+    .wa-actions {
+        display: grid;
+        gap: .75rem;
+    }
+
+    .wa-actions .btn {
+        justify-content: center;
+    }
+
+    .wa-template-table th {
+        color: #64748b;
+        font-size: .78rem;
+        text-transform: uppercase;
+        letter-spacing: 0;
+        white-space: nowrap;
+    }
+
+    .wa-template-table td {
+        vertical-align: middle;
+    }
+
+    .wa-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: .35rem;
+        border: 1px solid #d1fae5;
+        background: #ecfdf5;
+        color: #047857;
+        border-radius: 999px;
+        padding: .22rem .55rem;
+        font-size: .75rem;
+        font-weight: 700;
+        margin-top: .3rem;
+        margin-right: .25rem;
+    }
+
+    .wa-table-actions {
+        display: flex;
+        justify-content: flex-end;
+        flex-wrap: wrap;
+        gap: .4rem;
+    }
+
+    .wa-empty {
+        border: 1px dashed #cbd5e1;
+        border-radius: 8px;
+        padding: 1.25rem;
+        background: #f8fafc;
+    }
+
+    .wa-draft-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 1rem;
+        margin-bottom: 1.25rem;
+    }
+
+    .wa-draft {
+        border: 1px solid #e5e7eb;
+        border-radius: 8px;
+        background: #fbfdff;
+        padding: 1rem;
+        min-width: 0;
+    }
+
+    .wa-draft textarea {
+        background: #ffffff;
+        color: #111827;
+        border: 1px solid #d1d5db;
+        border-radius: 8px;
+        padding: .85rem;
+        font-size: .9rem;
+        width: 100%;
+        min-height: 190px;
+        resize: vertical;
+        margin-bottom: .85rem;
+    }
+
+    @media (max-width: 767.98px) {
+        .wa-header,
+        .wa-panel-body,
+        .wa-panel-header {
+            padding: 1rem;
+        }
+
+        .wa-panel-header,
+        .wa-switch-label {
+            align-items: stretch;
+            flex-direction: column;
+        }
+
+        .wa-table-actions {
+            justify-content: flex-start;
+        }
+
+        .wa-draft-grid {
+            grid-template-columns: 1fr;
+        }
+    }
+</style>
+
+<div class="wa-page">
+    <div class="wa-header mb-4">
+        <div class="d-flex justify-content-between align-items-start flex-wrap gap-3">
+            <div>
+                <h2 class="fw-bold text-dark mb-1">WhatsApp Integration</h2>
+                <p class="text-muted mb-0">Meta Cloud API credentials, delivery templates, and live test tools.</p>
+            </div>
+            <span class="wa-status-badge {% if whatsapp_config_status.is_ready %}wa-status-ready{% elif whatsapp_config_status.any_message_enabled %}wa-status-warning{% else %}wa-status-muted{% endif %}">
+                {% if whatsapp_config_status.is_ready %}
+                    <i class="fas fa-circle-check"></i>Ready to send
+                {% elif whatsapp_config_status.any_message_enabled %}
+                    <i class="fas fa-triangle-exclamation"></i>Setup pending
+                {% else %}
+                    <i class="fas fa-circle-minus"></i>Disabled
+                {% endif %}
+            </span>
+        </div>
+    </div>
+
+    <div class="row g-3 mb-4">
+        <div class="col-md-3 col-sm-6">
+            <div class="wa-metric">
+                <small>Phone Number ID</small>
+                <strong>{{ support_settings.whatsapp_phone_number_id|default:'Not set' }}</strong>
+            </div>
+        </div>
+        <div class="col-md-3 col-sm-6">
+            <div class="wa-metric">
+                <small>Business Account ID</small>
+                <strong>{{ support_settings.whatsapp_business_account_id|default:'Not set' }}</strong>
+            </div>
+        </div>
+        <div class="col-md-3 col-sm-6">
+            <div class="wa-metric">
+                <small>Saved Templates</small>
+                <strong>{{ whatsapp_templates|length }} imported</strong>
+            </div>
+        </div>
+        <div class="col-md-3 col-sm-6">
+            <div class="wa-metric">
+                <small>Reminder Lead</small>
+                <strong>{{ support_settings.spare_whatsapp_reminder_lead_days|default:30 }} day(s)</strong>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-4 align-items-start">
+        <div class="col-xl-8">
+            <form method="post" class="wa-panel">
+                {% csrf_token %}
+                <div class="wa-panel-header">
+                    <div>
+                        <h5 class="wa-section-title"><span class="wa-icon"><i class="fab fa-whatsapp"></i></span>Cloud API Settings</h5>
+                        <p class="text-muted small mb-0 mt-2">Credentials are used for template import, connection checks, and automated delivery.</p>
+                    </div>
+                    <button type="submit" class="btn btn-primary">
+                        <i class="fas fa-save me-1"></i>Save Settings
+                    </button>
+                </div>
+
+                <div class="wa-panel-body">
+                    <div class="row g-3">
+                        <div class="col-lg-6">
+                            <label class="form-label" for="whatsapp_business_account_id">WhatsApp Business Account ID</label>
+                            <input
+                                type="text"
+                                class="form-control"
+                                id="whatsapp_business_account_id"
+                                name="whatsapp_business_account_id"
+                                value="{{ form_data.whatsapp_business_account_id|default:support_settings.whatsapp_business_account_id|default:whatsapp_config_status.business_account_id|default:'' }}"
+                                placeholder="Enter WABA ID"
+                            >
+                        </div>
+                        <div class="col-lg-6">
+                            <label class="form-label" for="whatsapp_phone_number_id">Phone Number ID</label>
+                            <input
+                                type="text"
+                                class="form-control"
+                                id="whatsapp_phone_number_id"
+                                name="whatsapp_phone_number_id"
+                                value="{{ form_data.whatsapp_phone_number_id|default:support_settings.whatsapp_phone_number_id|default:whatsapp_config_status.phone_number_id|default:'' }}"
+                                placeholder="Enter Phone Number ID"
+                            >
+                        </div>
+                        <div class="col-12">
+                            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                                <label class="form-label mb-0" for="whatsapp_access_token">Access Token</label>
+                                {% if whatsapp_config_status.access_token_configured %}
+                                    <span class="badge bg-success-subtle text-success border border-success-subtle">
+                                        <i class="fas fa-lock me-1"></i>Token saved
+                                    </span>
+                                {% endif %}
+                            </div>
+                            <input
+                                type="password"
+                                class="form-control"
+                                id="whatsapp_access_token"
+                                name="whatsapp_access_token"
+                                value=""
+                                placeholder="{% if whatsapp_config_status.access_token_saved_in_profile %}Saved token will stay unless you replace it{% elif whatsapp_config_status.access_token_configured %}Token is coming from environment{% else %}Paste Meta access token{% endif %}"
+                                autocomplete="new-password"
+                            >
+                            <small class="text-muted">
+                                {% if whatsapp_config_status.access_token_configured %}
+                                    The saved token is hidden for security. Leave this blank to keep it, or paste a new token to replace it.
+                                {% else %}
+                                    Paste a Meta access token, then save settings.
+                                {% endif %}
+                            </small>
+                        </div>
+                    </div>
+
+                    <hr class="my-4">
+
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                        <div>
+                            <h5 class="mb-1">Delivery Templates</h5>
+                            <p class="text-muted small mb-0">Each message type can use a separate approved Meta template.</p>
+                        </div>
+                        <span class="badge bg-light text-dark border">
+                            WABA {% if whatsapp_config_status.business_account_id_configured %}configured{% else %}missing{% endif %}
+                            | Phone ID {% if whatsapp_config_status.phone_number_id_configured %}configured{% else %}missing{% endif %}
+                            | Token {% if whatsapp_config_status.access_token_configured %}configured{% else %}missing{% endif %}
+                        </span>
+                    </div>
+
+                    <div class="wa-template-row">
+                        <div class="wa-switch-label">
+                            <div>
+                                <h6 class="mb-1">Product Assignment</h6>
+                                <small class="text-muted">Sent after assigning a product.</small>
+                            </div>
+                            <div class="form-check form-switch m-0">
+                                <input class="form-check-input" type="checkbox" role="switch" id="spare_whatsapp_assignment_enabled" name="spare_whatsapp_assignment_enabled" {% if form_data %}{% if form_data.spare_whatsapp_assignment_enabled == 'on' %}checked{% endif %}{% elif support_settings.spare_whatsapp_assignment_enabled %}checked{% endif %}>
+                            </div>
+                        </div>
+                        <div class="row g-3">
+                            <div class="col-md-8">
+                                <label class="form-label" for="spare_whatsapp_assignment_template_name">Template Name</label>
+                                <input type="text" class="form-control" id="spare_whatsapp_assignment_template_name" name="spare_whatsapp_assignment_template_name" value="{{ form_data.spare_whatsapp_assignment_template_name|default:support_settings.spare_whatsapp_assignment_template_name|default:'' }}" placeholder="hello_world">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label" for="spare_whatsapp_assignment_template_language">Language</label>
+                                <input type="text" class="form-control" id="spare_whatsapp_assignment_template_language" name="spare_whatsapp_assignment_template_language" value="{{ form_data.spare_whatsapp_assignment_template_language|default:support_settings.spare_whatsapp_assignment_template_language|default:'en_US' }}" placeholder="en_US">
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="wa-template-row">
+                        <div class="wa-switch-label">
+                            <div>
+                                <h6 class="mb-1">Replacement Completed</h6>
+                                <small class="text-muted">Sent after a spare replacement is marked complete.</small>
+                            </div>
+                            <div class="form-check form-switch m-0">
+                                <input class="form-check-input" type="checkbox" role="switch" id="spare_whatsapp_replacement_enabled" name="spare_whatsapp_replacement_enabled" {% if form_data %}{% if form_data.spare_whatsapp_replacement_enabled == 'on' %}checked{% endif %}{% elif support_settings.spare_whatsapp_replacement_enabled %}checked{% endif %}>
+                            </div>
+                        </div>
+                        <div class="row g-3">
+                            <div class="col-md-8">
+                                <label class="form-label" for="spare_whatsapp_replacement_template_name">Template Name</label>
+                                <input type="text" class="form-control" id="spare_whatsapp_replacement_template_name" name="spare_whatsapp_replacement_template_name" value="{{ form_data.spare_whatsapp_replacement_template_name|default:support_settings.spare_whatsapp_replacement_template_name|default:'' }}" placeholder="job_created_update">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label" for="spare_whatsapp_replacement_template_language">Language</label>
+                                <input type="text" class="form-control" id="spare_whatsapp_replacement_template_language" name="spare_whatsapp_replacement_template_language" value="{{ form_data.spare_whatsapp_replacement_template_language|default:support_settings.spare_whatsapp_replacement_template_language|default:'en_US' }}" placeholder="en">
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="wa-template-row">
+                        <div class="wa-switch-label">
+                            <div>
+                                <h6 class="mb-1">Spare Expiry Reminder</h6>
+                                <small class="text-muted">Sent before the next spare due date.</small>
+                            </div>
+                            <div class="form-check form-switch m-0">
+                                <input class="form-check-input" type="checkbox" role="switch" id="spare_whatsapp_notifications_enabled" name="spare_whatsapp_notifications_enabled" {% if form_data %}{% if form_data.spare_whatsapp_notifications_enabled == 'on' %}checked{% endif %}{% elif support_settings.spare_whatsapp_notifications_enabled %}checked{% endif %}>
+                            </div>
+                        </div>
+                        <div class="row g-3">
+                            <div class="col-md-3">
+                                <label class="form-label" for="spare_whatsapp_reminder_lead_days">Reminder Lead Days</label>
+                                <input type="number" class="form-control" id="spare_whatsapp_reminder_lead_days" name="spare_whatsapp_reminder_lead_days" min="1" max="3650" value="{{ form_data.spare_whatsapp_reminder_lead_days|default:support_settings.spare_whatsapp_reminder_lead_days|default:30 }}">
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label" for="spare_whatsapp_template_name">Template Name</label>
+                                <input type="text" class="form-control" id="spare_whatsapp_template_name" name="spare_whatsapp_template_name" value="{{ form_data.spare_whatsapp_template_name|default:support_settings.spare_whatsapp_template_name|default:'' }}" placeholder="job_created_update">
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label" for="spare_whatsapp_template_language">Language</label>
+                                <input type="text" class="form-control" id="spare_whatsapp_template_language" name="spare_whatsapp_template_language" value="{{ form_data.spare_whatsapp_template_language|default:support_settings.spare_whatsapp_template_language|default:'en_US' }}" placeholder="en">
+                            </div>
+                        </div>
+                    </div>
+
+                </div>
+            </form>
+        </div>
+
+        <div class="col-xl-4">
+            <div class="wa-panel mb-4">
+                <div class="wa-panel-header">
+                    <div>
+                        <h5 class="wa-section-title"><span class="wa-icon"><i class="fas fa-paper-plane"></i></span>Test Delivery</h5>
+                        <p class="text-muted small mb-0 mt-2">Send a Meta template message to a WhatsApp recipient.</p>
+                    </div>
+                </div>
+                <div class="wa-panel-body">
+                    <form method="post" action="{% url 'whatsapp_send_test_message' %}">
+                        {% csrf_token %}
+                        <div class="mb-3">
+                            <label class="form-label" for="test_recipient_phone">Recipient WhatsApp Number</label>
+                            <input
+                                type="text"
+                                class="form-control"
+                                id="test_recipient_phone"
+                                name="recipient_phone"
+                                value="{{ default_test_recipient_phone|default:'' }}"
+                                placeholder="+91XXXXXXXXXX"
+                                required
+                            >
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label" for="test_message_target">Template Type</label>
+                            <select class="form-select" id="test_message_target" name="message_target">
+                                <option value="assignment">Product Assignment</option>
+                                <option value="replacement">Replacement Completed</option>
+                                <option value="reminder">Spare Expiry Reminder</option>
+                            </select>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label" for="test_message_text">Test Message Text</label>
+                            <textarea
+                                class="form-control"
+                                id="test_message_text"
+                                name="message_text"
+                                rows="4"
+                            >Pure H2O WhatsApp test message. Your Meta Cloud API setup is working.</textarea>
+                        </div>
+                        <button type="submit" class="btn btn-success w-100">
+                            <i class="fab fa-whatsapp me-1"></i>Send Test Message
+                        </button>
+                    </form>
+                </div>
+            </div>
+
+            <div class="wa-panel">
+                <div class="wa-panel-header">
+                    <div>
+                        <h5 class="wa-section-title"><span class="wa-icon"><i class="fas fa-plug"></i></span>Meta Tools</h5>
+                        <p class="text-muted small mb-0 mt-2">Check the account link and refresh approved templates.</p>
+                    </div>
+                </div>
+                <div class="wa-panel-body">
+                    <div class="wa-actions">
+                        <form method="post" action="{% url 'whatsapp_test_connection' %}">
+                            {% csrf_token %}
+                            <button type="submit" class="btn btn-outline-primary w-100">
+                                <i class="fas fa-plug me-1"></i>Test Connection
+                            </button>
+                        </form>
+                        <form method="post" action="{% url 'whatsapp_import_templates' %}">
+                            {% csrf_token %}
+                            <button type="submit" class="btn btn-outline-secondary w-100">
+                                <i class="fas fa-rotate me-1"></i>Import Templates
+                            </button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="wa-panel mt-4">
+        <div class="wa-panel-header">
+            <div>
+                <h5 class="wa-section-title"><span class="wa-icon"><i class="fas fa-layer-group"></i></span>Template Manager</h5>
+                <p class="text-muted small mb-0 mt-2">Edit the template body drafts here and assign imported templates below.</p>
+            </div>
+            <span class="badge bg-light text-dark border">{{ whatsapp_templates|length }} template(s)</span>
+        </div>
+        <div class="wa-panel-body">
+            <div class="wa-draft-grid">
+                {% for draft in whatsapp_template_drafts %}
+                <div class="wa-draft">
+                    <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                        <div>
+                            <h6 class="mb-1">{{ draft.label }}</h6>
+                        </div>
+                    </div>
+                    <label class="form-label small fw-semibold" for="template_draft_{{ draft.target }}">Template Body</label>
+                    <textarea class="form-control" id="template_draft_{{ draft.target }}" spellcheck="false">{{ draft.body }}</textarea>
+                    <small class="text-muted d-block">Available variables: {{ draft.variables }}</small>
+                </div>
+                {% endfor %}
+            </div>
+
+            {% if whatsapp_templates %}
+            <div class="table-responsive">
+                <table class="table wa-template-table align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>Name</th>
+                            <th>Language</th>
+                            <th>Category</th>
+                            <th>Status</th>
+                            <th class="text-end">Set Template For</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for template in whatsapp_templates %}
+                        <tr>
+                            <td>
+                                <div class="fw-semibold">{{ template.name }}</div>
+                                {% if support_settings.spare_whatsapp_assignment_template_name == template.name and support_settings.spare_whatsapp_assignment_template_language == template.language %}
+                                <span class="wa-chip"><i class="fas fa-check"></i>Assignment</span>
+                                {% endif %}
+                                {% if support_settings.spare_whatsapp_replacement_template_name == template.name and support_settings.spare_whatsapp_replacement_template_language == template.language %}
+                                <span class="wa-chip"><i class="fas fa-check"></i>Replacement</span>
+                                {% endif %}
+                                {% if support_settings.spare_whatsapp_template_name == template.name and support_settings.spare_whatsapp_template_language == template.language %}
+                                <span class="wa-chip"><i class="fas fa-check"></i>Reminder</span>
+                                {% endif %}
+                            </td>
+                            <td>{{ template.language }}</td>
+                            <td>{{ template.category|default:'-' }}</td>
+                            <td>{{ template.status|default:'-' }}</td>
+                            <td>
+                                <div class="wa-table-actions">
+                                    <form method="post" action="{% url 'whatsapp_use_template' template.id %}">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="template_target" value="assignment">
+                                        <button type="submit" class="btn btn-sm btn-outline-primary">Assignment</button>
+                                    </form>
+                                    <form method="post" action="{% url 'whatsapp_use_template' template.id %}">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="template_target" value="replacement">
+                                        <button type="submit" class="btn btn-sm btn-outline-primary">Replacement</button>
+                                    </form>
+                                    <form method="post" action="{% url 'whatsapp_use_template' template.id %}">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="template_target" value="reminder">
+                                        <button type="submit" class="btn btn-sm btn-outline-primary">Reminder</button>
+                                    </form>
+                                </div>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <div class="wa-empty">
+                <h6 class="mb-1">No imported templates yet</h6>
+                <p class="text-muted mb-0">Save credentials, then run Import Templates to load approved templates.</p>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}

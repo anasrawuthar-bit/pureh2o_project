@@ -13,34 +13,92 @@
 {% endblock %}
 
 {% block content %}
+<div class="client-detail-nav mb-3">
+    <a href="{% url 'assigned_clients' %}" class="client-back-link">
+        <i class="fas fa-arrow-left"></i>
+        <span>Back to Assigned Clients</span>
+    </a>
+</div>
+
 <section class="client-overview mb-4">
     <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
-        <div>
-            <p class="overview-kicker mb-1">Client Workspace</p>
-            <h4 class="mb-1">Client: {{ client.username }}</h4>
-            <small class="overview-subtitle">Maintenance schedule, replacement tracking, and client details.</small>
-        </div>
-        <div class="d-flex gap-2">
-            <a href="{% url 'assigned_clients' %}" class="btn btn-outline-light btn-sm">
-                <i class="fas fa-arrow-left me-1"></i>Back
-            </a>
-            {% if client.phone %}
-                <a href="tel:{{ client.phone }}" class="btn btn-success btn-sm">
-                    <i class="fas fa-phone me-1"></i>Call Client
-                </a>
-            {% endif %}
-            {% if is_edit_mode %}
-                <a href="{{ view_mode_url }}" class="btn btn-light btn-sm">
-                    <i class="fas fa-eye me-1"></i>View Mode
-                </a>
+        <div class="d-flex align-items-start gap-3 flex-wrap">
+            {% if client.logo %}
+                <img src="{{ client.logo.url }}" alt="{{ client.username }}" class="client-overview-photo"
+                    onerror="this.onerror=null;this.src='{{ company_logo }}';this.style.objectFit='contain';this.style.background='#fff';">
             {% else %}
-                <a href="{{ edit_mode_url }}" class="btn btn-warning btn-sm">
-                    <i class="fas fa-pen me-1"></i>Edit Client
-                </a>
+                <div class="client-overview-photo client-overview-initial">{{ client.username|first|upper }}</div>
             {% endif %}
+            <div>
+                <p class="overview-kicker mb-1">Client Workspace</p>
+                <h4 class="mb-2">{{ client.username }}</h4>
+                <div class="client-summary-line mb-2">
+                <span class="client-summary-item">
+                    <i class="fas fa-envelope"></i>
+                    {{ client.email|default:"No email added" }}
+                </span>
+                <span class="client-summary-separator">|</span>
+                <span class="client-summary-item">
+                    <i class="fas fa-phone"></i>
+                    {{ client.phone|default:"No phone added" }}
+                </span>
+                <span class="client-summary-separator">|</span>
+                <span class="client-summary-item">
+                    <i class="fas fa-location-dot"></i>
+                    {{ client.address|default:"No address added" }}
+                </span>
+                {% if client.location %}
+                <span class="client-summary-separator">|</span>
+                <span class="client-summary-item">
+                    <i class="fas fa-map-pin"></i>
+                    Location added
+                </span>
+                {% endif %}
+                </div>
+                <small class="overview-subtitle">Maintenance schedule and replacement tracking in one focused workspace.</small>
+            </div>
+        </div>
+        <div id="clientWorkspaceActionArea">
+            <div class="d-flex gap-2 flex-wrap">
+                {% if client.phone %}
+                    <a href="tel:{{ client.phone }}" class="btn btn-success btn-sm">
+                        <i class="fas fa-phone me-1"></i>Call Client
+                    </a>
+                {% endif %}
+                {% if client.google_maps_directions_url %}
+                    <a href="{{ client.google_maps_directions_url }}" target="_blank" rel="noopener" class="btn btn-primary btn-sm">
+                        <i class="fas fa-route me-1"></i>Directions
+                    </a>
+                {% endif %}
+                <button type="button" class="btn btn-light btn-sm" id="openResetPasswordModalBtn">
+                    <i class="fas fa-key me-1"></i>Reset Password
+                </button>
+                <a href="{% url 'toggle_user_status' client.id %}" class="btn btn-outline-light btn-sm">
+                    <i class="fas fa-toggle-on me-1"></i>Toggle Status
+                </a>
+                <button type="button" class="btn btn-warning btn-sm" id="openEditClientModalBtn">
+                    <i class="fas fa-pen me-1"></i>Edit Client
+                </button>
+            </div>
+
+            <form method="post" action="{{ current_page_url }}" id="resetClientPasswordForm" class="d-none">
+                {% csrf_token %}
+                <input type="hidden" name="form_action" value="reset_password">
+                {% if is_edit_mode %}
+                    <input type="hidden" name="mode" value="edit">
+                {% endif %}
+                {% if maintenance_filter != 'all' %}
+                    <input type="hidden" name="maintenance_filter" value="{{ maintenance_filter }}">
+                {% endif %}
+                {% if client_product %}
+                    <input type="hidden" name="assignment_id" value="{{ client_product.id }}">
+                {% endif %}
+                <input type="hidden" name="new_password" id="resetPasswordHiddenInput">
+                <input type="hidden" name="confirm_new_password" id="resetPasswordConfirmHiddenInput">
+            </form>
         </div>
     </div>
-    <div class="overview-metrics mt-3">
+    <div class="overview-metrics mt-3" id="clientOverviewMetrics">
         <div class="overview-metric">
             <span>Status</span>
             <strong>{% if client.is_active %}Active{% else %}Inactive{% endif %}</strong>
@@ -60,98 +118,21 @@
     </div>
 </section>
 
-<div class="row g-3 mb-4">
-    <div class="col-xl-4">
-        <div class="card h-100 profile-card">
-            <div class="card-header d-flex justify-content-between align-items-center">
-                <h5 class="mb-0">
-                    <i class="fas fa-id-card me-2"></i>
-                    {% if is_edit_mode %}Edit Client Information{% else %}Client Information{% endif %}
-                </h5>
-                {% if not is_edit_mode %}
-                    <a href="{{ edit_mode_url }}" class="btn btn-outline-primary btn-sm" title="Edit Client">
-                        <i class="fas fa-pen"></i>
-                    </a>
-                {% endif %}
+<div class="row g-3 align-items-start mb-4">
+    <div class="col-xxl-4 col-xl-5">
+        <div class="card assignments-card assignments-card-sticky">
+            <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <div>
+                    <h5 class="mb-1"><i class="fas fa-box me-2"></i>Assigned Products</h5>
+                    <small class="text-muted">Choose a product here and review its maintenance details alongside it.</small>
+                </div>
+                <span class="badge rounded-pill bg-primary">{{ client_products|length }} Active</span>
             </div>
             <div class="card-body">
-                {% if is_edit_mode %}
-                <form method="post" action="{{ edit_mode_url }}">
-                    {% csrf_token %}
-                    <div class="mb-3">
-                        <label for="username" class="form-label">Username</label>
-                        <input type="text" class="form-control" id="username" name="username" value="{{ client.username }}" required>
-                    </div>
-                    <div class="mb-3">
-                        <label for="email" class="form-label">Email</label>
-                        <input type="email" class="form-control" id="email" name="email" value="{{ client.email }}" required>
-                    </div>
-                    <div class="mb-3">
-                        <label for="phone" class="form-label">Phone</label>
-                        <input type="text" class="form-control" id="phone" name="phone" value="{{ client.phone|default:'' }}">
-                    </div>
-                    <div class="mb-3">
-                        <label for="spare_alert_lead_days" class="form-label">Spare Alert Lead Days</label>
-                        <input type="number" class="form-control" id="spare_alert_lead_days" name="spare_alert_lead_days" min="1" max="365" value="{{ client.spare_alert_lead_days }}">
-                    </div>
-                    <div class="mb-3">
-                        <label for="address" class="form-label">Address</label>
-                        <textarea class="form-control" id="address" name="address" rows="3">{{ client.address|default:'' }}</textarea>
-                    </div>
-                    <div class="d-flex justify-content-end gap-2">
-                        <a href="{{ view_mode_url }}" class="btn btn-outline-secondary">Cancel</a>
-                        <button type="submit" class="btn btn-primary">
-                            <i class="fas fa-save me-1"></i>Save Changes
-                        </button>
-                    </div>
-                </form>
-                {% else %}
-                <div class="row g-3">
-                    <div class="col-12">
-                        <small class="text-muted d-block">Username</small>
-                        <div class="fw-semibold">{{ client.username }}</div>
-                    </div>
-                    <div class="col-12">
-                        <small class="text-muted d-block">Email</small>
-                        <div class="fw-semibold">{{ client.email }}</div>
-                    </div>
-                    <div class="col-12">
-                        <small class="text-muted d-block">Phone</small>
-                        <div class="fw-semibold">{{ client.phone|default:"-" }}</div>
-                    </div>
-                    <div class="col-12">
-                        <small class="text-muted d-block">Address</small>
-                        <div class="fw-semibold">{{ client.address|default:"-" }}</div>
-                    </div>
-                    <div class="col-12">
-                        <small class="text-muted d-block">Spare Alert Lead Days</small>
-                        <div class="fw-semibold">{{ client.spare_alert_lead_days }} day(s)</div>
-                    </div>
-                    <div class="col-12">
-                        <small class="text-muted d-block">Status</small>
-                        {% if client.is_active %}
-                            <span class="badge bg-success">Active</span>
-                        {% else %}
-                            <span class="badge bg-danger">Inactive</span>
-                        {% endif %}
-                        <a href="{% url 'toggle_user_status' client.id %}" class="btn btn-outline-secondary btn-sm ms-2">
-                            Toggle Status
-                        </a>
-                    </div>
-                </div>
-                {% endif %}
-
-                <hr class="my-4">
-                <div class="border rounded-3 p-3 profile-reset-box">
-                    <h6 class="mb-1">
-                        <i class="fas fa-key me-1"></i>Reset Client Password
-                    </h6>
-                    <p class="small text-muted mb-3">
-                        Set a new password when the client cannot access their account.
-                    </p>
-                    <form method="post" action="{{ current_page_url }}" id="resetClientPasswordForm" class="d-none">
+                <div class="assignment-toolbar mb-3">
+                    <form method="post" class="row g-2 align-items-end">
                         {% csrf_token %}
-                        <input type="hidden" name="form_action" value="reset_password">
+                        <input type="hidden" name="form_action" value="add_assignment">
                         {% if is_edit_mode %}
                             <input type="hidden" name="mode" value="edit">
                         {% endif %}
@@ -161,51 +142,47 @@
                         {% if client_product %}
                             <input type="hidden" name="assignment_id" value="{{ client_product.id }}">
                         {% endif %}
-                        <input type="hidden" name="new_password" id="resetPasswordHiddenInput">
-                        <input type="hidden" name="confirm_new_password" id="resetPasswordConfirmHiddenInput">
+                        <div class="col-md-5">
+                            <label for="product_id" class="form-label small text-muted mb-1">Add Product</label>
+                            <select class="form-select form-select-sm" id="product_id" name="product_id" {% if available_products %}required{% else %}disabled{% endif %}>
+                                <option value="">Select a product...</option>
+                                {% for product in available_products %}
+                                    <option value="{{ product.id }}">{{ product.name }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label for="assigned_date" class="form-label small text-muted mb-1">Assigned Date</label>
+                            <input type="date" class="form-control form-control-sm" id="assigned_date" name="assigned_date" value="{% now 'Y-m-d' %}" {% if available_products %}required{% else %}disabled{% endif %}>
+                        </div>
+                        <div class="col-12">
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" id="warranty_enabled" name="warranty_enabled" {% if available_products %}{% else %}disabled{% endif %}>
+                                <label class="form-check-label small" for="warranty_enabled">Warranty product</label>
+                            </div>
+                        </div>
+                        <div class="col-md-4">
+                            <label for="warranty_start_date" class="form-label small text-muted mb-1">Warranty Date</label>
+                            <input type="date" class="form-control form-control-sm" id="warranty_start_date" name="warranty_start_date" value="{% now 'Y-m-d' %}" {% if available_products %}{% else %}disabled{% endif %}>
+                        </div>
+                        <div class="col-md-3">
+                            <label for="warranty_period_value" class="form-label small text-muted mb-1">Period</label>
+                            <input type="number" min="1" max="120" class="form-control form-control-sm" id="warranty_period_value" name="warranty_period_value" value="1" {% if available_products %}{% else %}disabled{% endif %}>
+                        </div>
+                        <div class="col-md-2">
+                            <label for="warranty_period_unit" class="form-label small text-muted mb-1">Unit</label>
+                            <select class="form-select form-select-sm" id="warranty_period_unit" name="warranty_period_unit" {% if available_products %}{% else %}disabled{% endif %}>
+                                <option value="years" selected>Year</option>
+                                <option value="months">Month</option>
+                            </select>
+                        </div>
+                        <div class="col-md-3">
+                            <button type="submit" class="btn btn-primary btn-sm w-100" {% if not available_products %}disabled{% endif %}>
+                                <i class="fas fa-plus me-1"></i>Add Product
+                            </button>
+                        </div>
                     </form>
-                    <button type="button" class="btn btn-warning btn-sm" id="openResetPasswordModalBtn">
-                        <i class="fas fa-key me-1"></i>Reset Password
-                    </button>
                 </div>
-            </div>
-        </div>
-    </div>
-
-    <div class="col-xl-8">
-        <div class="card h-100 assignments-card">
-            <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
-                <h5 class="mb-0"><i class="fas fa-box me-2"></i>Assigned Products</h5>
-                <span class="badge bg-primary">{{ client_products|length }} Active</span>
-            </div>
-            <div class="card-body">
-                <form method="post" class="row g-2 align-items-end mb-3">
-                    {% csrf_token %}
-                    <input type="hidden" name="form_action" value="add_assignment">
-                    {% if is_edit_mode %}
-                        <input type="hidden" name="mode" value="edit">
-                    {% endif %}
-                    {% if maintenance_filter != 'all' %}
-                        <input type="hidden" name="maintenance_filter" value="{{ maintenance_filter }}">
-                    {% endif %}
-                    {% if client_product %}
-                        <input type="hidden" name="assignment_id" value="{{ client_product.id }}">
-                    {% endif %}
-                    <div class="col-md-8">
-                        <label for="product_id" class="form-label small text-muted mb-1">Add Product</label>
-                        <select class="form-select form-select-sm" id="product_id" name="product_id" {% if available_products %}required{% else %}disabled{% endif %}>
-                            <option value="">Select a product...</option>
-                            {% for product in available_products %}
-                                <option value="{{ product.id }}">{{ product.name }}</option>
-                            {% endfor %}
-                        </select>
-                    </div>
-                    <div class="col-md-4">
-                        <button type="submit" class="btn btn-primary btn-sm w-100" {% if not available_products %}disabled{% endif %}>
-                            <i class="fas fa-plus me-1"></i>Add Product
-                        </button>
-                    </div>
-                </form>
 
                 {% if not available_products %}
                     <div class="small text-muted mb-3">
@@ -213,34 +190,44 @@
                     </div>
                 {% endif %}
 
+                <div id="assignmentListContainer">
                 {% if client_products %}
-                    <div class="list-group">
+                    <div class="assignment-list">
                         {% for assignment in client_products %}
-                            <div class="list-group-item d-flex justify-content-between align-items-start gap-3 {% if client_product and assignment.id == client_product.id %}border-primary bg-primary-subtle{% endif %}">
-                                <div class="d-flex align-items-start gap-3">
+                            <div class="assignment-card assignment-card-clickable {% if client_product and assignment.id == client_product.id %}assignment-card-active{% endif %}">
+                                <div class="d-flex justify-content-between align-items-start gap-3 flex-wrap">
+                                <div class="d-flex align-items-start gap-3 flex-grow-1">
                                     {% if assignment.product.image %}
-                                        <img src="{{ assignment.product.image.url }}" class="rounded" style="width: 58px; height: 58px; object-fit: cover;" onerror="this.onerror=null;this.src='{{ company_logo }}';this.style.objectFit='contain';this.style.background='#fff';">
+                                        <img src="{{ assignment.product.image.url }}" class="assignment-thumb" style="object-fit: cover;" onerror="this.onerror=null;this.src='{{ company_logo }}';this.style.objectFit='contain';this.style.background='#fff';">
                                     {% else %}
-                                        <img src="{{ company_logo }}" class="rounded" style="width: 58px; height: 58px; object-fit: contain; background: #fff;">
+                                        <img src="{{ company_logo }}" class="assignment-thumb" style="object-fit: contain; background: #fff;">
                                     {% endif %}
                                     <div>
-                                        <div class="fw-semibold">{{ assignment.product.name }}</div>
+                                        <div class="assignment-title-row">
+                                            <div class="fw-semibold">{{ assignment.product.name }}</div>
+                                            {% if client_product and assignment.id == client_product.id %}
+                                                <span class="badge rounded-pill assignment-selected-badge">Selected</span>
+                                            {% endif %}
+                                        </div>
                                         <div class="small text-muted">{{ assignment.product.description|truncatewords:10 }}</div>
-                                        <div class="small text-muted mt-1">
-                                            Assigned {{ assignment.assigned_date|date:"M d, Y H:i" }} |
-                                            {{ assignment.product.spares.count }} spare part(s)
+                                        <div class="assignment-meta-row">
+                                            <span><i class="fas fa-calendar-alt me-1"></i>{{ assignment.assigned_date|date:"M d, Y H:i" }}</span>
+                                            <span><i class="fas fa-screwdriver-wrench me-1"></i>{{ assignment.product.spares.count }} spare part(s)</span>
+                                            {% if assignment.has_warranty %}
+                                                <span><i class="fas fa-shield-alt me-1"></i>Warranty until {{ assignment.warranty_end_date|date:"M d, Y" }}</span>
+                                            {% endif %}
                                         </div>
                                     </div>
                                 </div>
-                                <div class="d-flex flex-column align-items-end gap-2">
+                                <div class="assignment-card-actions">
                                     <a
                                         href="{% url 'edit_client' client.id %}?assignment_id={{ assignment.id }}{% if maintenance_filter != 'all' %}&maintenance_filter={{ maintenance_filter }}{% endif %}{% if is_edit_mode %}&mode=edit{% endif %}"
-                                        class="btn btn-outline-primary btn-sm"
+                                        class="btn btn-outline-primary btn-sm assignment-open-link"
                                     >
                                         {% if client_product and assignment.id == client_product.id %}
                                             Viewing
                                         {% else %}
-                                            View Maintenance
+                                            Open Schedule
                                         {% endif %}
                                     </a>
                                     <form method="post" onsubmit="return confirm('Remove {{ assignment.product.name }} from this client?');">
@@ -258,24 +245,32 @@
                                         </button>
                                     </form>
                                 </div>
+                                </div>
                             </div>
                         {% endfor %}
                     </div>
                 {% else %}
-                    <div class="text-center py-4">
+                    <div class="empty-state-card text-center">
                         <i class="fas fa-box-open fa-3x text-muted mb-3"></i>
                         <p class="text-muted mb-0">No product assigned yet.</p>
                     </div>
                 {% endif %}
+                </div>
             </div>
         </div>
     </div>
-</div>
-
-<div class="card mb-4 maintenance-card">
-    <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
-        <h5 class="mb-0"><i class="fas fa-wrench me-2"></i>Maintenance Schedule & Details</h5>
-        <form method="get" class="d-flex align-items-center gap-2">
+    <div class="col-xxl-8 col-xl-7">
+<div class="card mb-4 mb-xl-0 maintenance-card" id="clientMaintenancePanel">
+    <div class="card-header maintenance-header d-flex justify-content-between align-items-center flex-wrap gap-3">
+        <div class="maintenance-header-copy">
+            <h5 class="mb-1"><i class="fas fa-wrench me-2"></i>Maintenance Schedule & Details</h5>
+            {% if client_product %}
+                <small class="text-muted">{{ client_product.product.name }} | Assigned {{ client_product.assigned_date|date:"M d, Y" }} | {{ client_product.product.spares.count }} spare part(s){% if client_product.has_warranty %} | Warranty {{ client_product.warranty_period_label }} until {{ client_product.warranty_end_date|date:"M d, Y" }}{% endif %}</small>
+            {% else %}
+                <small class="text-muted">Select a product on the left to see its maintenance schedule and history here.</small>
+            {% endif %}
+        </div>
+        <form method="get" class="maintenance-filter-form d-flex align-items-center gap-2">
             {% if is_edit_mode %}
                 <input type="hidden" name="mode" value="edit">
             {% endif %}
@@ -357,28 +352,47 @@
                                 </div>
                             {% endif %}
 
-                            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mt-3">
-                                <form
-                                    method="post"
-                                    action="{% url 'web_respond_spare' client_product.id entry.spare.id %}"
-                                    class="mark-replaced-form"
-                                    data-spare-name="{{ entry.spare.name }}"
-                                >
-                                    {% csrf_token %}
-                                    <input type="hidden" name="action" value="accept">
-                                    <input type="hidden" name="note" value="">
-                                    <input type="hidden" name="next" value="{{ current_page_url }}">
-                                    <button type="button" class="btn btn-outline-success btn-sm mark-replaced-btn">
-                                        <i class="fas fa-check-circle me-1"></i>
-                                        {% if entry.maintenance_status == 'approval_pending' %}Approve Replacement{% else %}Mark Replaced{% endif %}
-                                    </button>
-                                </form>
-                                <div class="d-flex align-items-center gap-2">
+                                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mt-3">
+                                    <div class="d-flex gap-2 flex-wrap">
+                                        <form
+                                            method="post"
+                                            action="{% url 'web_respond_spare' client_product.id entry.spare.id %}"
+                                            class="mark-replaced-form"
+                                            data-spare-name="{{ entry.spare.name }}"
+                                            data-client-note="{{ entry.response_note|escapejs }}"
+                                        >
+                                            {% csrf_token %}
+                                            <input type="hidden" name="action" value="accept">
+                                            <input type="hidden" name="note" value="">
+                                            <input type="hidden" name="replacement_date" value="">
+                                            <input type="hidden" name="next" value="{{ current_page_url }}">
+                                            <button type="button" class="btn btn-outline-success btn-sm mark-replaced-btn">
+                                                <i class="fas fa-check-circle me-1"></i>
+                                                {% if entry.maintenance_status == 'approval_pending' %}Approve Replacement{% else %}Mark Replaced{% endif %}
+                                            </button>
+                                        </form>
+                                        {% if entry.maintenance_status == 'approval_pending' %}
+                                        <form
+                                            method="post"
+                                            action="{% url 'web_respond_spare' client_product.id entry.spare.id %}"
+                                            class="deny-replacement-form"
+                                            data-spare-name="{{ entry.spare.name }}"
+                                        >
+                                            {% csrf_token %}
+                                            <input type="hidden" name="action" value="deny">
+                                            <input type="hidden" name="note" value="">
+                                            <input type="hidden" name="next" value="{{ current_page_url }}">
+                                            <button type="button" class="btn btn-outline-danger btn-sm deny-replacement-btn">
+                                                <i class="fas fa-ban me-1"></i>Deny
+                                            </button>
+                                        </form>
+                                        {% endif %}
+                                    </div>
                                     <button
                                         type="button"
                                         class="btn btn-outline-secondary btn-sm"
                                         data-bs-toggle="modal"
-                                        data-bs-target="#maintenanceHistoryModal{{ client_product.id }}{{ entry.spare.id }}"
+                                        data-bs-target="#mhModal{{ client_product.id }}_{{ entry.spare.id }}"
                                     >
                                         <i class="fas fa-history me-1"></i>History Log
                                     </button>
@@ -404,98 +418,166 @@
                             </div>
                         </div>
                     </div>
-                    <div
-                        class="modal fade"
-                        id="maintenanceHistoryModal{{ client_product.id }}{{ entry.spare.id }}"
-                        tabindex="-1"
-                        aria-hidden="true"
-                    >
-                        <div class="modal-dialog modal-lg modal-dialog-scrollable">
-                            <div class="modal-content">
-                                <div class="modal-header">
-                                    <h5 class="modal-title">{{ entry.spare.name }} - Maintenance History</h5>
-                                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-                                </div>
-                                <div class="modal-body">
-                                    {% if entry.history %}
-                                        <div class="table-responsive">
-                                            <table class="table table-sm align-middle mb-0">
-                                                <thead>
-                                                    <tr>
-                                                        <th>Date</th>
-                                                        <th>Action</th>
-                                                        <th>By</th>
-                                                        <th>Note</th>
-                                                    </tr>
-                                                </thead>
-                                                <tbody>
-                                                    {% for item in entry.history %}
-                                                        <tr>
-                                                            <td>{{ item.created_at|date:"M d, Y H:i" }}</td>
-                                                            <td>{{ item.get_action_display }}</td>
-                                                            <td>{% if item.actor %}{{ item.actor.username }}{% else %}-{% endif %}</td>
-                                                            <td>{{ item.note|default:"-" }}</td>
-                                                        </tr>
-                                                    {% endfor %}
-                                                </tbody>
-                                            </table>
-                                        </div>
-                                    {% else %}
-                                        <div class="text-center text-muted py-4">
-                                            No maintenance history found.
-                                        </div>
-                                    {% endif %}
-                                </div>
-                            </div>
-                        </div>
-                    </div>
                 {% endfor %}
             </div>
         {% elif client_product %}
-            <div class="text-center py-4 text-muted">
-                No spare entries found for the selected filter.
+            <div class="empty-state-card text-center text-muted">
+                <i class="fas fa-calendar-check fa-3x mb-3"></i>
+                <p class="mb-0">No spare entries found for the selected filter.</p>
             </div>
         {% else %}
-            <div class="text-center py-4 text-muted">
-                Assign a product to view maintenance schedule details.
+            <div class="empty-state-card text-center text-muted">
+                <i class="fas fa-boxes-stacked fa-3x mb-3"></i>
+                <p class="mb-0">Assign or select a product to view maintenance schedule details.</p>
             </div>
         {% endif %}
     </div>
 </div>
-
-{% if profile_history_entries %}
-<div class="card history-card">
-    <div class="card-header">
-        <h5 class="mb-0"><i class="fas fa-history me-2"></i>Client Profile History</h5>
     </div>
-    <div class="card-body">
-        <div class="table-responsive">
-            <table class="table table-sm align-middle mb-0">
-                <thead>
-                    <tr>
-                        <th>Field</th>
-                        <th>Old Value</th>
-                        <th>New Value</th>
-                        <th>Changed On</th>
-                        <th>Changed By</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for item in profile_history_entries %}
-                        <tr>
-                            <td>{{ item.field_name }}</td>
-                            <td>{{ item.old_value|default:"-" }}</td>
-                            <td>{{ item.new_value|default:"-" }}</td>
-                            <td>{{ item.created_at|date:"M d, Y H:i" }}</td>
-                            <td>{% if item.changed_by %}{{ item.changed_by.username }}{% else %}-{% endif %}</td>
-                        </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
+</div>
+
+<div id="clientMaintenanceHistoryModals">
+{% if client_product and spare_schedule_entries %}
+{% for entry in spare_schedule_entries %}
+<div class="modal fade" id="mhModal{{ client_product.id }}_{{ entry.spare.id }}" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header border-bottom-0 pb-1">
+                <h5 class="modal-title fw-bold"><i class="fas fa-history me-2 text-primary"></i>{{ entry.spare.name }} &mdash; History</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body pt-2">
+                {% if entry.history %}
+                    <div class="mh-timeline">
+                        {% for item in entry.history %}
+                            <div class="mh-entry {% if item.action == 'accepted' %}mh-accepted{% elif item.action == 'denied' %}mh-denied{% elif item.action == 'schedule_updated' %}mh-updated{% else %}mh-pending{% endif %}">
+                                <div class="mh-dot">
+                                    {% if item.action == 'accepted' %}<i class="fas fa-check"></i>
+                                    {% elif item.action == 'denied' %}<i class="fas fa-times"></i>
+                                    {% elif item.action == 'schedule_updated' %}<i class="fas fa-calendar-pen"></i>
+                                    {% else %}<i class="fas fa-clock"></i>{% endif %}
+                                </div>
+                                <div class="mh-body">
+                                    <div class="mh-top">
+                                        <span class="mh-action">{{ item.get_action_display }}</span>
+                                        <span class="mh-date">{{ item.created_at|date:"M d, Y · H:i" }}</span>
+                                    </div>
+                                    <div class="mh-meta">
+                                        <span><i class="fas fa-user me-1"></i>{% if item.actor %}{{ item.actor.username }}{% else %}System{% endif %}</span>
+                                        {% if item.note %}<span class="mh-note"><i class="fas fa-comment-dots me-1"></i>{{ item.note }}</span>{% endif %}
+                                    </div>
+                                </div>
+                            </div>
+                        {% endfor %}
+                    </div>
+                {% else %}
+                    <div class="text-center text-muted py-5">
+                        <i class="fas fa-history fa-2x mb-2 d-block opacity-25"></i>
+                        No maintenance history found.
+                    </div>
+                {% endif %}
+            </div>
+            <div class="modal-footer border-top-0">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+            </div>
         </div>
     </div>
 </div>
+{% endfor %}
 {% endif %}
+</div>
+
+<div class="modal fade" id="editClientModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <form method="post" action="{{ edit_mode_url }}" class="modal-content border-0 shadow">
+            {% csrf_token %}
+            <div class="modal-header border-0 pb-1">
+                <div>
+                    <h5 class="modal-title mb-1">Edit Client - {{ client.username }}</h5>
+                    <small class="text-muted">Update the client contact details and apply changes instantly.</small>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body pt-2">
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <label for="editClientUsernameInput" class="form-label">Client Name</label>
+                        <input
+                            type="text"
+                            class="form-control"
+                            id="editClientUsernameInput"
+                            name="username"
+                            value="{{ client.username }}"
+                            required
+                        >
+                    </div>
+                    <div class="col-md-6">
+                        <label for="editClientEmailInput" class="form-label">Email <span class="text-muted fw-normal">(optional)</span></label>
+                        <input
+                            type="email"
+                            class="form-control"
+                            id="editClientEmailInput"
+                            name="email"
+                            value="{{ client.email }}"
+                        >
+                    </div>
+                    <div class="col-md-6">
+                        <label for="editClientPhoneInput" class="form-label">Phone</label>
+                        <input
+                            type="text"
+                            class="form-control"
+                            id="editClientPhoneInput"
+                            name="phone"
+                            value="{{ client.phone|default:'' }}"
+                            required
+                        >
+                    </div>
+                    <div class="col-md-6">
+                        <label for="editClientAlertDaysInput" class="form-label">Alert Lead Days</label>
+                        <input
+                            type="number"
+                            class="form-control"
+                            id="editClientAlertDaysInput"
+                            name="spare_alert_lead_days"
+                            min="1"
+                            max="365"
+                            value="{{ client.spare_alert_lead_days|default:30 }}"
+                            required
+                        >
+                    </div>
+                    <div class="col-12">
+                        <label for="editClientAddressInput" class="form-label">Address</label>
+                        <textarea
+                            class="form-control"
+                            id="editClientAddressInput"
+                            name="address"
+                            rows="4"
+                            required
+                        >{{ client.address|default:'' }}</textarea>
+                    </div>
+                    <div class="col-12">
+                        <label for="editClientLocationInput" class="form-label">Location</label>
+                        <input
+                            type="text"
+                            class="form-control"
+                            id="editClientLocationInput"
+                            name="location"
+                            value="{{ client.location|default:'' }}"
+                            placeholder="Google Maps link, coordinates, plus code, or place name"
+                        >
+                        <small class="text-muted">Admin directions uses this first, then address as fallback.</small>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer border-0 pt-1">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-primary">
+                    <i class="fas fa-save me-1"></i>Apply Changes
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
 
 <div class="modal fade" id="resetPasswordModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
@@ -542,6 +624,28 @@
     </div>
 </div>
 
+<div class="modal fade" id="adminDenyConfirmModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header border-0 pb-1">
+                <h5 class="modal-title" id="adminDenyModalTitle"><i class="fas fa-ban text-danger me-2"></i>Deny Replacement</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body pt-2">
+                <p class="text-muted small mb-2">Add a reason for denying this replacement request (optional).</p>
+                <label for="adminDenyNoteInput" class="form-label">Reason (optional)</label>
+                <input type="text" class="form-control" id="adminDenyNoteInput" placeholder="e.g. Not yet due" maxlength="200">
+            </div>
+            <div class="modal-footer border-0 pt-1">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-danger" id="adminDenyConfirmBtn">
+                    <i class="fas fa-ban me-1"></i>Confirm Deny
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
 <div class="modal fade" id="adminReplacementConfirmModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content border-0 shadow">
@@ -564,6 +668,17 @@
                 <div id="adminReplacementActorError" class="text-danger small mt-2 d-none">
                     Technician or company name is required.
                 </div>
+                <label for="adminReplacementDateInput" class="form-label mt-3">Replacement Date</label>
+                <input
+                    type="date"
+                    class="form-control"
+                    id="adminReplacementDateInput"
+                    value="{% now 'Y-m-d' %}"
+                    required
+                >
+                <div id="adminReplacementDateError" class="text-danger small mt-2 d-none">
+                    Replacement date is required.
+                </div>
             </div>
             <div class="modal-footer border-0 pt-1">
                 <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
@@ -576,14 +691,64 @@
 </div>
 
 <style>
+.client-detail-nav {
+    display: flex;
+    align-items: center;
+}
+
+.client-back-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.58rem 0.9rem;
+    border: 1px solid #dbe7f7;
+    border-radius: 999px;
+    background: linear-gradient(180deg, #ffffff 0%, #f6faff 100%);
+    color: #17324d;
+    font-size: 0.9rem;
+    font-weight: 700;
+    text-decoration: none;
+    box-shadow: 0 8px 18px rgba(8, 36, 82, 0.07);
+    transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+}
+
+.client-back-link:hover {
+    border-color: #9dbcf0;
+    color: #0f3d9f;
+    transform: translateX(-2px);
+    box-shadow: 0 10px 22px rgba(8, 36, 82, 0.1);
+}
+
+.client-back-link i {
+    font-size: 0.86rem;
+}
+
 .client-overview {
-    border-radius: 22px;
-    padding: 1.2rem;
+    border-radius: 24px;
+    padding: 1.25rem;
     color: #fff;
     background:
         radial-gradient(circle at 12% 10%, rgba(255, 255, 255, 0.22), transparent 38%),
-        linear-gradient(135deg, #0d6efd 0%, #0f3d9f 52%, #198754 100%);
+        linear-gradient(135deg, #0d6efd 0%, #0f3d9f 48%, #138a72 100%);
     box-shadow: 0 18px 30px rgba(13, 60, 138, 0.22);
+}
+
+.client-overview-photo {
+    width: 74px;
+    height: 74px;
+    border-radius: 22px;
+    object-fit: cover;
+    border: 2px solid rgba(255, 255, 255, 0.55);
+    background: rgba(255, 255, 255, 0.18);
+    flex-shrink: 0;
+}
+
+.client-overview-initial {
+    display: grid;
+    place-items: center;
+    font-weight: 800;
+    font-size: 1.6rem;
+    color: #fff;
 }
 
 .overview-kicker {
@@ -598,17 +763,43 @@
     color: rgba(255, 255, 255, 0.88) !important;
 }
 
+.client-summary-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.55rem;
+    color: rgba(255, 255, 255, 0.94);
+    font-size: 0.93rem;
+}
+
+.client-summary-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.42rem;
+    min-width: 0;
+}
+
+.client-summary-item i {
+    opacity: 0.88;
+}
+
+.client-summary-separator {
+    opacity: 0.58;
+    font-weight: 700;
+}
+
 .overview-metrics {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 0.65rem;
+    gap: 0.75rem;
 }
 
 .overview-metric {
     border: 1px solid rgba(255, 255, 255, 0.32);
-    border-radius: 14px;
-    padding: 0.65rem 0.75rem;
+    border-radius: 16px;
+    padding: 0.72rem 0.85rem;
     background: rgba(255, 255, 255, 0.12);
+    backdrop-filter: blur(10px);
 }
 
 .overview-metric span {
@@ -622,7 +813,6 @@
     font-size: 1rem;
 }
 
-.profile-card,
 .assignments-card,
 .maintenance-card,
 .history-card {
@@ -630,18 +820,110 @@
     box-shadow: 0 10px 24px rgba(8, 36, 82, 0.08);
 }
 
-.profile-reset-box {
-    border-color: #f3d59f !important;
-    background: linear-gradient(180deg, #fffdf7 0%, #fff8e8 100%);
+.maintenance-filter-form .form-select {
+    border-radius: 12px;
+}
+
+.assignment-toolbar {
+    border: 1px solid #e5eef9;
+    border-radius: 18px;
+    padding: 0.95rem;
+    background: linear-gradient(180deg, #fbfdff 0%, #f6faff 100%);
+}
+
+.assignment-list {
+    display: grid;
+    gap: 0.85rem;
+    max-height: min(68vh, 860px);
+    overflow-y: auto;
+    padding-right: 0.15rem;
+}
+
+.assignment-card {
+    border: 1px solid #dce7f4;
+    border-radius: 18px;
+    padding: 0.95rem;
+    background: #fff;
+    transition: box-shadow 0.2s ease, transform 0.2s ease, border-color 0.2s ease;
+}
+
+.assignment-card-clickable {
+    cursor: pointer;
+}
+
+.assignment-card-active {
+    border-color: #7aa9ff;
+    background: linear-gradient(180deg, #f8fbff 0%, #eef5ff 100%);
+}
+
+.assignment-thumb {
+    width: 58px;
+    height: 58px;
+    border-radius: 16px;
+    border: 1px solid #dbe7f7;
+    padding: 0.15rem;
+    flex-shrink: 0;
+}
+
+.assignment-title-row {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    flex-wrap: wrap;
+    margin-bottom: 0.2rem;
+}
+
+.assignment-selected-badge {
+    background: #dce9ff;
+    color: #0f3d9f;
+}
+
+.assignment-meta-row {
+    display: flex;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+    margin-top: 0.45rem;
+    font-size: 0.78rem;
+    color: #5d7188;
+}
+
+.assignment-card-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+    min-width: 135px;
+}
+
+.maintenance-header {
+    background: linear-gradient(180deg, #ffffff 0%, #f8fbff 100%);
+}
+
+.maintenance-filter-form .form-select {
+    min-width: 180px;
+}
+
+.empty-state-card {
+    border: 1px dashed #cedaed;
+    border-radius: 18px;
+    padding: 1.5rem 1rem;
+    background: linear-gradient(180deg, #fbfdff 0%, #f5f9ff 100%);
 }
 
 .maintenance-item {
+    background: linear-gradient(180deg, #ffffff 0%, #f9fbff 100%);
     transition: box-shadow 0.2s ease, transform 0.2s ease;
 }
 
+.assignment-card:hover,
 .maintenance-item:hover {
     box-shadow: 0 8px 20px rgba(0, 0, 0, 0.08);
     transform: translateY(-1px);
+}
+
+.is-loading {
+    opacity: 0.6;
+    pointer-events: none;
+    transition: opacity 0.2s ease;
 }
 
 .maintenance-good {
@@ -664,9 +946,27 @@
     border-left: 4px solid #6c757d !important;
 }
 
+@media (min-width: 1200px) {
+    .assignments-card-sticky {
+        position: sticky;
+        top: 1rem;
+    }
+}
+
 @media (max-width: 991.98px) {
     .overview-metrics {
         grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .client-summary-separator {
+        display: none;
+    }
+
+    .assignment-card-actions {
+        width: 100%;
+        min-width: 0;
+        flex-direction: row;
+        flex-wrap: wrap;
     }
 }
 
@@ -678,55 +978,363 @@
     .overview-metrics {
         grid-template-columns: 1fr;
     }
+
+    .client-summary-line {
+        font-size: 0.88rem;
+    }
+
+    .maintenance-filter-form {
+        width: 100%;
+        flex-direction: column;
+        align-items: stretch !important;
+    }
+
+    .maintenance-filter-form .form-select {
+        min-width: 0;
+    }
+}
+
+.mh-timeline {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    padding: 0.25rem 0;
+}
+
+.mh-entry {
+    display: flex;
+    gap: 0.85rem;
+    align-items: flex-start;
+    position: relative;
+    padding-bottom: 1.1rem;
+}
+
+.mh-entry:not(:last-child)::before {
+    content: '';
+    position: absolute;
+    left: 15px;
+    top: 32px;
+    bottom: 0;
+    width: 2px;
+    background: #e5eaf0;
+}
+
+.mh-dot {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    font-size: 0.72rem;
+    flex-shrink: 0;
+    position: relative;
+    z-index: 1;
+}
+
+.mh-accepted .mh-dot { background: #d1fae5; color: #065f46; }
+.mh-denied .mh-dot { background: #fee2e2; color: #991b1b; }
+.mh-updated .mh-dot { background: #dbeafe; color: #1e40af; }
+.mh-pending .mh-dot { background: #f3f4f6; color: #6b7280; }
+
+.mh-body {
+    flex: 1;
+    min-width: 0;
+    border: 1px solid #e5eaf0;
+    border-radius: 12px;
+    padding: 0.6rem 0.8rem;
+    background: #fafbfc;
+}
+
+.mh-accepted .mh-body { border-color: #a7f3d0; background: #f0fdf4; }
+.mh-denied .mh-body { border-color: #fecaca; background: #fff5f5; }
+.mh-updated .mh-body { border-color: #bfdbfe; background: #eff6ff; }
+
+.mh-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+    margin-bottom: 0.3rem;
+}
+
+.mh-action {
+    font-weight: 700;
+    font-size: 0.88rem;
+    color: #1a2a3a;
+}
+
+.mh-date {
+    font-size: 0.75rem;
+    color: #7a8fa0;
+}
+
+.mh-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.65rem;
+    font-size: 0.78rem;
+    color: #5a7080;
+}
+
+.mh-note {
+    color: #374151;
+    font-style: italic;
+}
+
+@media (max-width: 575.98px) {
+    .mh-top { flex-direction: column; align-items: flex-start; }
 }
 </style>
 
 <script>
+const editClientModalEl = document.getElementById('editClientModal');
+let editClientModal = null;
+const editClientUsernameInput = document.getElementById('editClientUsernameInput');
 const resetPasswordModalEl = document.getElementById('resetPasswordModal');
 let resetPasswordModal = null;
-const openResetPasswordModalBtn = document.getElementById('openResetPasswordModalBtn');
 const confirmResetPasswordBtn = document.getElementById('confirmResetPasswordBtn');
 const resetPasswordModalInput = document.getElementById('resetPasswordModalInput');
 const resetPasswordModalConfirmInput = document.getElementById('resetPasswordModalConfirmInput');
 const resetPasswordModalError = document.getElementById('resetPasswordModalError');
-const resetClientPasswordForm = document.getElementById('resetClientPasswordForm');
-const resetPasswordHiddenInput = document.getElementById('resetPasswordHiddenInput');
-const resetPasswordConfirmHiddenInput = document.getElementById('resetPasswordConfirmHiddenInput');
 
 let pendingAdminReplacementForm = null;
 const adminReplacementModalEl = document.getElementById('adminReplacementConfirmModal');
 let adminReplacementModal = null;
 const adminReplacementActorInput = document.getElementById('adminReplacementActorInput');
+const adminReplacementDateInput = document.getElementById('adminReplacementDateInput');
 const adminReplacementActorError = document.getElementById('adminReplacementActorError');
+const adminReplacementDateError = document.getElementById('adminReplacementDateError');
 const adminReplacementModalTitle = document.getElementById('adminReplacementModalTitle');
 const adminReplacementConfirmBtn = document.getElementById('adminReplacementConfirmBtn');
 
+let pendingAdminDenyForm = null;
+const adminDenyModalEl = document.getElementById('adminDenyConfirmModal');
+let adminDenyModal = null;
+const adminDenyNoteInput = document.getElementById('adminDenyNoteInput');
+const adminDenyModalTitle = document.getElementById('adminDenyModalTitle');
+const adminDenyConfirmBtn = document.getElementById('adminDenyConfirmBtn');
+
+function getResetPasswordFormElements() {
+    return {
+        form: document.getElementById('resetClientPasswordForm'),
+        newPasswordField: document.getElementById('resetPasswordHiddenInput'),
+        confirmPasswordField: document.getElementById('resetPasswordConfirmHiddenInput'),
+    };
+}
+
+function currentLocalDateValue() {
+    const now = new Date();
+    const offsetMs = now.getTimezoneOffset() * 60000;
+    return new Date(now.getTime() - offsetMs).toISOString().slice(0, 10);
+}
+
 document.addEventListener('DOMContentLoaded', function () {
+    const parser = new DOMParser();
+    let latestClientPanelRequest = 0;
+
     if (window.bootstrap && window.bootstrap.Modal) {
+        if (editClientModalEl) {
+            editClientModal = new window.bootstrap.Modal(editClientModalEl);
+        }
         if (resetPasswordModalEl) {
             resetPasswordModal = new window.bootstrap.Modal(resetPasswordModalEl);
         }
         if (adminReplacementModalEl) {
             adminReplacementModal = new window.bootstrap.Modal(adminReplacementModalEl);
         }
+        if (adminDenyModalEl) {
+            adminDenyModal = new window.bootstrap.Modal(adminDenyModalEl);
+        }
     }
 
-    if (openResetPasswordModalBtn) {
-        openResetPasswordModalBtn.addEventListener('click', function () {
+    if ({{ is_edit_mode|yesno:"true,false" }} && editClientModal) {
+        editClientModal.show();
+        setTimeout(() => editClientUsernameInput && editClientUsernameInput.focus(), 150);
+    }
+
+    function toggleClientPanelLoading(isLoading) {
+        ['clientWorkspaceActionArea', 'clientOverviewMetrics', 'assignmentListContainer', 'clientMaintenancePanel'].forEach(function (id) {
+            const element = document.getElementById(id);
+            if (element) {
+                element.classList.toggle('is-loading', isLoading);
+            }
+        });
+    }
+
+    function replaceSectionFromResponse(id, nextDocument) {
+        const currentElement = document.getElementById(id);
+        const nextElement = nextDocument.getElementById(id);
+        if (currentElement && nextElement) {
+            currentElement.replaceWith(nextElement);
+        }
+    }
+
+    function buildUrlFromForm(form) {
+        const targetUrl = new URL(window.location.origin + window.location.pathname);
+        const formData = new FormData(form);
+        formData.forEach(function (value, key) {
+            if (value) {
+                targetUrl.searchParams.set(key, value.toString());
+            }
+        });
+        return targetUrl;
+    }
+
+    function loadClientSelection(target) {
+        const targetUrl = new URL(target, window.location.origin);
+        const currentUrl = new URL(window.location.href);
+        if (targetUrl.pathname === currentUrl.pathname && targetUrl.search === currentUrl.search) {
+            return;
+        }
+
+        const requestId = ++latestClientPanelRequest;
+        toggleClientPanelLoading(true);
+
+        fetch(targetUrl.toString(), {
+            headers: { 'X-Requested-With': 'XMLHttpRequest' },
+        })
+            .then(function (response) { return response.text(); })
+            .then(function (html) {
+                if (requestId !== latestClientPanelRequest) {
+                    return;
+                }
+                const nextDocument = parser.parseFromString(html, 'text/html');
+                replaceSectionFromResponse('clientWorkspaceActionArea', nextDocument);
+                replaceSectionFromResponse('clientOverviewMetrics', nextDocument);
+                replaceSectionFromResponse('assignmentListContainer', nextDocument);
+                replaceSectionFromResponse('clientMaintenancePanel', nextDocument);
+                replaceSectionFromResponse('clientMaintenanceHistoryModals', nextDocument);
+                window.history.replaceState({}, '', targetUrl.toString());
+            })
+            .catch(function () { })
+            .finally(function () {
+                if (requestId === latestClientPanelRequest) {
+                    toggleClientPanelLoading(false);
+                }
+            });
+    }
+
+    document.addEventListener('click', function (event) {
+        const editClientButton = event.target.closest('#openEditClientModalBtn');
+        if (editClientButton) {
+            if (!editClientModal) {
+                return;
+            }
+            event.preventDefault();
+            editClientModal.show();
+            setTimeout(() => editClientUsernameInput && editClientUsernameInput.focus(), 150);
+            return;
+        }
+
+        const resetButton = event.target.closest('#openResetPasswordModalBtn');
+        if (resetButton) {
             if (!resetPasswordModal) {
                 return;
             }
+            event.preventDefault();
             resetPasswordModalInput.value = '';
             resetPasswordModalConfirmInput.value = '';
             resetPasswordModalError.classList.add('d-none');
             resetPasswordModal.show();
             setTimeout(() => resetPasswordModalInput.focus(), 150);
-        });
-    }
+            return;
+        }
+
+        const denyButton = event.target.closest('.deny-replacement-btn');
+        if (denyButton) {
+            const form = denyButton.closest('.deny-replacement-form');
+            if (!form || !adminDenyModal) return;
+            pendingAdminDenyForm = form;
+            const spareName = form.dataset.spareName || 'this spare';
+            adminDenyModalTitle.innerHTML = '<i class="fas fa-ban text-danger me-2"></i>Deny Replacement - ' + spareName;
+            adminDenyNoteInput.value = '';
+            adminDenyModal.show();
+            setTimeout(() => adminDenyNoteInput.focus(), 150);
+            return;
+        }
+
+        const markReplacedButton = event.target.closest('.mark-replaced-btn');
+        if (markReplacedButton) {
+            const form = markReplacedButton.closest('.mark-replaced-form');
+            if (!form || !adminReplacementModal) {
+                return;
+            }
+            pendingAdminReplacementForm = form;
+            const spareName = form.dataset.spareName || 'this spare';
+            const clientNote = (form.dataset.clientNote || '').trim();
+            adminReplacementModalTitle.textContent = 'Confirm Replacement - ' + spareName;
+            adminReplacementActorInput.value = clientNote;
+            adminReplacementActorError.classList.add('d-none');
+            if (adminReplacementDateInput) {
+                adminReplacementDateInput.value = currentLocalDateValue();
+            }
+            if (adminReplacementDateError) {
+                adminReplacementDateError.classList.add('d-none');
+            }
+            const labelEl = adminReplacementActorInput.previousElementSibling;
+            if (clientNote) {
+                if (labelEl) labelEl.innerHTML = 'Technician / Company Name <span class="badge bg-success-subtle text-success ms-1" style="font-size:0.7rem;">Pre-filled from client</span>';
+            } else {
+                if (labelEl) labelEl.innerHTML = 'Technician / Company Name';
+            }
+            adminReplacementModal.show();
+            setTimeout(() => adminReplacementActorInput.focus(), 150);
+            return;
+        }
+
+        const assignmentCard = event.target.closest('.assignment-card-clickable');
+        const assignmentLink = event.target.closest('.assignment-open-link');
+        if (!assignmentCard && !assignmentLink) {
+            return;
+        }
+        if (event.target.closest('form')) {
+            return;
+        }
+
+        const clickableCard = assignmentCard || assignmentLink.closest('.assignment-card-clickable');
+        if (!clickableCard) {
+            return;
+        }
+
+        const targetLink = assignmentLink || clickableCard.querySelector('.assignment-open-link');
+        if (!targetLink) {
+            return;
+        }
+
+        event.preventDefault();
+        loadClientSelection(targetLink.href);
+    });
+
+    document.addEventListener('change', function (event) {
+        if (!event.target || event.target.id !== 'maintenance_filter') {
+            return;
+        }
+
+        event.preventDefault();
+        event.stopPropagation();
+        if (typeof event.stopImmediatePropagation === 'function') {
+            event.stopImmediatePropagation();
+        }
+
+        if (event.target.form) {
+            loadClientSelection(buildUrlFromForm(event.target.form));
+        }
+    }, true);
+
+    document.addEventListener('submit', function (event) {
+        const filterForm = event.target.closest('.maintenance-filter-form');
+        if (!filterForm) {
+            return;
+        }
+        event.preventDefault();
+        loadClientSelection(buildUrlFromForm(filterForm));
+    });
 
     if (confirmResetPasswordBtn) {
         confirmResetPasswordBtn.addEventListener('click', function () {
-            if (!resetClientPasswordForm) {
+            const resetFormElements = getResetPasswordFormElements();
+            if (!resetFormElements.form || !resetFormElements.newPasswordField || !resetFormElements.confirmPasswordField) {
                 return;
             }
             const newPassword = (resetPasswordModalInput.value || '').trim();
@@ -736,28 +1344,29 @@ document.addEventListener('DOMContentLoaded', function () {
                 resetPasswordModalConfirmInput.focus();
                 return;
             }
-            resetPasswordHiddenInput.value = newPassword;
-            resetPasswordConfirmHiddenInput.value = confirmPassword;
+            resetFormElements.newPasswordField.value = newPassword;
+            resetFormElements.confirmPasswordField.value = confirmPassword;
             resetPasswordModal.hide();
-            resetClientPasswordForm.submit();
+            resetFormElements.form.submit();
         });
     }
 
-    document.querySelectorAll('.mark-replaced-btn').forEach((button) => {
-        button.addEventListener('click', function () {
-            const form = button.closest('.mark-replaced-form');
-            if (!form || !adminReplacementModal) {
-                return;
-            }
-            pendingAdminReplacementForm = form;
-            const spareName = form.dataset.spareName || 'this spare';
-            adminReplacementModalTitle.textContent = 'Confirm Replacement - ' + spareName;
-            adminReplacementActorInput.value = '';
-            adminReplacementActorError.classList.add('d-none');
-            adminReplacementModal.show();
-            setTimeout(() => adminReplacementActorInput.focus(), 150);
+    if (adminDenyConfirmBtn) {
+        adminDenyConfirmBtn.addEventListener('click', function () {
+            if (!pendingAdminDenyForm) return;
+            const note = adminDenyNoteInput.value.trim();
+            const noteField = pendingAdminDenyForm.querySelector('input[name="note"]');
+            if (noteField) noteField.value = note;
+            adminDenyModal.hide();
+            pendingAdminDenyForm.submit();
         });
-    });
+    }
+
+    if (adminDenyModalEl) {
+        adminDenyModalEl.addEventListener('hidden.bs.modal', function () {
+            pendingAdminDenyForm = null;
+        });
+    }
 
     if (adminReplacementConfirmBtn) {
         adminReplacementConfirmBtn.addEventListener('click', function () {
@@ -770,9 +1379,24 @@ document.addEventListener('DOMContentLoaded', function () {
                 adminReplacementActorInput.focus();
                 return;
             }
+            const replacementDate = adminReplacementDateInput ? adminReplacementDateInput.value : '';
+            if (!replacementDate) {
+                if (adminReplacementDateError) {
+                    adminReplacementDateError.classList.remove('d-none');
+                }
+                if (adminReplacementDateInput) {
+                    adminReplacementDateInput.focus();
+                }
+                return;
+            }
             const noteField = pendingAdminReplacementForm.querySelector('input[name="note"]');
             if (noteField) {
-                noteField.value = 'Technician/Company: ' + cleaned;
+                const clientNote = (pendingAdminReplacementForm.dataset.clientNote || '').trim();
+                noteField.value = clientNote && cleaned === clientNote ? cleaned : 'Technician/Company: ' + cleaned;
+            }
+            const replacementDateField = pendingAdminReplacementForm.querySelector('input[name="replacement_date"]');
+            if (replacementDateField) {
+                replacementDateField.value = replacementDate;
             }
             adminReplacementModal.hide();
             pendingAdminReplacementForm.submit();

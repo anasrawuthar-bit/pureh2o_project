@@ -1,6 +1,45 @@
-from django.contrib.auth.models import AbstractUser
+from django.contrib.auth.models import AbstractUser, UserManager as DjangoUserManager
 from django.db import models
 from django.db.models import Q
+from django.core.exceptions import ValidationError
+from urllib.parse import quote_plus
+
+
+ALLOWED_IMAGE_EXTENSIONS = {'.jpg', '.jpeg', '.png', '.webp', '.gif'}
+MAX_IMAGE_SIZE_BYTES = 5 * 1024 * 1024  # 5 MB
+
+
+def validate_image_file(value):
+    import os
+    ext = os.path.splitext(value.name)[1].lower()
+    if ext not in ALLOWED_IMAGE_EXTENSIONS:
+        raise ValidationError('Unsupported image format. Use JPG, PNG, WEBP, or GIF.')
+    if hasattr(value, 'size') and value.size > MAX_IMAGE_SIZE_BYTES:
+        raise ValidationError('Image file too large. Maximum size is 5 MB.')
+
+
+class UserManager(DjangoUserManager):
+    def _normalize_admin_flags(self, extra_fields):
+        role = extra_fields.get('role')
+        is_superuser = bool(extra_fields.get('is_superuser'))
+
+        if role == 'admin' or is_superuser:
+            extra_fields.setdefault('role', 'admin')
+            extra_fields.setdefault('is_staff', True)
+            extra_fields.setdefault('is_superuser', True)
+
+        return extra_fields
+
+    def create_user(self, username, email=None, password=None, **extra_fields):
+        extra_fields = self._normalize_admin_flags(extra_fields)
+        return super().create_user(username, email=email, password=password, **extra_fields)
+
+    def create_superuser(self, username, email=None, password=None, **extra_fields):
+        extra_fields.setdefault('role', 'admin')
+        extra_fields.setdefault('is_staff', True)
+        extra_fields.setdefault('is_superuser', True)
+        return super().create_superuser(username, email=email, password=password, **extra_fields)
+
 
 class User(AbstractUser):
     ROLE_CHOICES = [
@@ -10,10 +49,17 @@ class User(AbstractUser):
     role = models.CharField(max_length=10, choices=ROLE_CHOICES, default='client')
     phone = models.CharField(max_length=15, blank=True)
     address = models.TextField(blank=True)
-    logo = models.ImageField(upload_to='user_logos/', blank=True, null=True)
+    location = models.CharField(
+        max_length=500,
+        blank=True,
+        help_text='Google Maps link, coordinates, plus code, or place name.',
+    )
+    logo = models.ImageField(upload_to='user_logos/', blank=True, null=True, validators=[validate_image_file])
     is_approved = models.BooleanField(default=False)
     spare_alert_lead_days = models.PositiveIntegerField(default=30)
     created_at = models.DateTimeField(auto_now_add=True)
+
+    objects = UserManager()
 
     class Meta(AbstractUser.Meta):
         constraints = [
@@ -23,6 +69,27 @@ class User(AbstractUser):
                 name='uniq_user_phone_nonblank',
             ),
         ]
+
+    def save(self, *args, **kwargs):
+        if self.role == 'admin' or self.is_superuser:
+            self.role = 'admin'
+            self.is_staff = True
+            self.is_superuser = True
+        super().save(*args, **kwargs)
+
+    @property
+    def maps_destination(self):
+        return (self.location or self.address or '').strip()
+
+    @property
+    def google_maps_directions_url(self):
+        destination = self.maps_destination
+        if not destination:
+            return ''
+        return (
+            'https://www.google.com/maps/dir/?api=1&destination='
+            + quote_plus(destination)
+        )
 
 
 class ProfileChangeHistory(models.Model):
@@ -58,10 +125,42 @@ class SupportSettings(models.Model):
     support_email = models.EmailField(blank=True)
     support_address = models.TextField(blank=True)
     company_logo_url = models.URLField(blank=True)
+    whatsapp_business_account_id = models.CharField(max_length=64, blank=True)
+    whatsapp_phone_number_id = models.CharField(max_length=64, blank=True)
+    whatsapp_access_token = models.TextField(blank=True)
+    spare_whatsapp_notifications_enabled = models.BooleanField(default=False)
+    spare_whatsapp_assignment_enabled = models.BooleanField(default=True)
+    spare_whatsapp_assignment_template_name = models.CharField(max_length=120, blank=True)
+    spare_whatsapp_assignment_template_language = models.CharField(
+        max_length=20,
+        blank=True,
+        default='en_US',
+    )
+    spare_whatsapp_replacement_enabled = models.BooleanField(default=True)
+    spare_whatsapp_replacement_template_name = models.CharField(max_length=120, blank=True)
+    spare_whatsapp_replacement_template_language = models.CharField(
+        max_length=20,
+        blank=True,
+        default='en_US',
+    )
+    spare_whatsapp_reminder_lead_days = models.PositiveIntegerField(default=30)
+    spare_whatsapp_template_name = models.CharField(max_length=120, blank=True)
+    spare_whatsapp_template_language = models.CharField(
+        max_length=20,
+        blank=True,
+        default='en_US',
+    )
+    spare_whatsapp_combined_template_name = models.CharField(max_length=120, blank=True)
+    spare_whatsapp_combined_template_language = models.CharField(
+        max_length=20,
+        blank=True,
+        default='en_US',
+    )
     company_logo_file = models.ImageField(
         upload_to='company_logos/',
         blank=True,
         null=True,
+        validators=[validate_image_file],
     )
     updated_at = models.DateTimeField(auto_now=True)
 

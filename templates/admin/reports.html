@@ -8,235 +8,518 @@
 {% endblock %}
 
 {% block content %}
-<div class="row mb-4">
-    <div class="col-md-3 col-6 mb-3">
-        <div class="stats-card">
-            <div class="d-flex justify-content-between align-items-center">
-                <div>
-                    <h3 class="text-primary mb-1">{{ total_clients }}</h3>
-                    <p class="text-muted mb-0 small">Total Clients</p>
-                </div>
-                <i class="fas fa-users fa-2x text-primary opacity-50"></i>
-            </div>
-        </div>
-    </div>
-    <div class="col-md-3 col-6 mb-3">
-        <div class="stats-card">
-            <div class="d-flex justify-content-between align-items-center">
-                <div>
-                    <h3 class="text-success mb-1">{{ assigned_clients }}</h3>
-                    <p class="text-muted mb-0 small">Assigned</p>
-                </div>
-                <i class="fas fa-user-check fa-2x text-success opacity-50"></i>
-            </div>
-        </div>
-    </div>
-    <div class="col-md-3 col-6 mb-3">
-        <div class="stats-card">
-            <div class="d-flex justify-content-between align-items-center">
-                <div>
-                    <h3 class="text-warning mb-1">{{ pending_clients }}</h3>
-                    <p class="text-muted mb-0 small">Pending</p>
-                </div>
-                <i class="fas fa-clock fa-2x text-warning opacity-50"></i>
-            </div>
-        </div>
-    </div>
-    <div class="col-md-3 col-6 mb-3">
-        <div class="stats-card">
-            <div class="d-flex justify-content-between align-items-center">
-                <div>
-                    <h3 class="text-info mb-1">{{ total_assignments }}</h3>
-                    <p class="text-muted mb-0 small">Assignments</p>
-                </div>
-                <i class="fas fa-link fa-2x text-info opacity-50"></i>
-            </div>
-        </div>
-    </div>
-</div>
+<style>
+.reports-shell {
+    display: grid;
+    gap: 1.1rem;
+}
 
-<div class="row">
-    <div class="col-12 mb-4">
-        <div class="card">
-            <div class="card-header">
-                <h5 class="mb-0"><i class="fas fa-screwdriver-wrench me-2"></i>Parts Sales Statistics</h5>
-            </div>
-            <div class="card-body pt-3">
-                <form method="get" class="border rounded-3 bg-light p-3 mb-4">
-                    <div class="row g-2 align-items-end">
-                        <div class="col-md-4">
-                            <label for="sales_start" class="form-label small text-muted mb-1">From Date</label>
-                            <input
-                                type="date"
-                                id="sales_start"
-                                name="sales_start"
-                                value="{{ sales_start }}"
-                                class="form-control"
-                            >
-                        </div>
-                        <div class="col-md-4">
-                            <label for="sales_end" class="form-label small text-muted mb-1">To Date</label>
-                            <input
-                                type="date"
-                                id="sales_end"
-                                name="sales_end"
-                                value="{{ sales_end }}"
-                                class="form-control"
-                            >
-                        </div>
-                        <div class="col-md-4 d-flex gap-2">
-                            <button type="submit" class="btn btn-primary flex-grow-1">
-                                <i class="fas fa-filter me-1"></i>Apply
-                            </button>
-                            <a href="{% url 'reports' %}" class="btn btn-outline-secondary">
-                                <i class="fas fa-rotate-left me-1"></i>Reset
-                            </a>
-                        </div>
-                    </div>
-                    <div class="mt-2 small text-muted">
-                        Showing results for <strong>{{ sales_range_label }}</strong>
-                    </div>
-                </form>
+.reports-hero {
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    flex-wrap: wrap;
+    padding: clamp(1.25rem, 3vw, 1.85rem);
+    border: 1px solid rgba(24, 88, 112, 0.12);
+    border-radius: 30px;
+    color: #ffffff;
+    background:
+        radial-gradient(circle at 8% 10%, rgba(255, 255, 255, 0.18), transparent 30%),
+        radial-gradient(circle at 92% 0%, rgba(45, 212, 191, 0.28), transparent 34%),
+        linear-gradient(135deg, #082b3c 0%, #0f7180 58%, #12314f 100%);
+    box-shadow: 0 24px 56px rgba(7, 39, 60, 0.16);
+}
 
-                <div class="row text-center">
-                    <div class="col-md-4 col-6 mb-3">
-                        <div class="p-3">
-                            <i class="fas fa-cart-plus fa-2x text-primary mb-2"></i>
-                            <h4 class="text-primary">{{ parts_sales_total }}</h4>
-                            <small class="text-muted">Total Parts Sold</small>
-                        </div>
-                    </div>
-                    <div class="col-md-4 col-6 mb-3">
-                        <div class="p-3">
-                            <i class="fas fa-calendar-week fa-2x text-success mb-2"></i>
-                            <h4 class="text-success">{{ parts_sales_selected_range }}</h4>
-                            <small class="text-muted">Sold (Selected Range)</small>
-                        </div>
-                    </div>
-                    <div class="col-md-4 col-6 mb-3">
-                        <div class="p-3">
-                            <i class="fas fa-ban fa-2x text-danger mb-2"></i>
-                            <h4 class="text-danger">{{ parts_denied_selected_range }}</h4>
-                            <small class="text-muted">Denied (Selected Range)</small>
-                        </div>
-                    </div>
-                </div>
-                <div class="text-center">
-                    <small class="text-muted">
-                        All-Time Acceptance Rate:
-                        <strong class="text-success">{{ parts_acceptance_rate }}%</strong> |
-                        In-Range:
-                        <strong class="text-primary">{{ parts_acceptance_rate_range }}%</strong>
-                    </small>
-                </div>
+.reports-hero::after {
+    content: "";
+    position: absolute;
+    right: -80px;
+    bottom: -120px;
+    width: 260px;
+    height: 260px;
+    border: 34px solid rgba(255, 255, 255, 0.08);
+    border-radius: 999px;
+}
+
+.reports-kicker,
+.report-card-kicker {
+    display: inline-flex;
+    margin-bottom: 0.45rem;
+    font-size: 0.76rem;
+    font-weight: 800;
+    letter-spacing: 0.13em;
+    text-transform: uppercase;
+}
+
+.reports-kicker {
+    color: rgba(255, 255, 255, 0.72);
+}
+
+.reports-hero h2 {
+    position: relative;
+    z-index: 1;
+    margin-bottom: 0.45rem;
+    font-size: clamp(1.75rem, 3.5vw, 3rem);
+    font-weight: 800;
+    letter-spacing: -0.05em;
+}
+
+.reports-hero p {
+    position: relative;
+    z-index: 1;
+    max-width: 710px;
+    margin-bottom: 0;
+    color: rgba(255, 255, 255, 0.78);
+    line-height: 1.65;
+}
+
+.reports-hero-pills {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    align-items: flex-start;
+    justify-content: flex-end;
+    gap: 0.65rem;
+    flex-wrap: wrap;
+}
+
+.reports-hero-pill {
+    min-width: 150px;
+    padding: 0.78rem 0.9rem;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 18px;
+    background: rgba(255, 255, 255, 0.12);
+    backdrop-filter: blur(12px);
+}
+
+.reports-hero-pill span,
+.report-info-item span,
+.report-metric span {
+    display: block;
+    color: #6b8093;
+    font-size: 0.78rem;
+    font-weight: 800;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+}
+
+.reports-hero-pill span {
+    color: rgba(255, 255, 255, 0.62);
+}
+
+.reports-hero-pill strong {
+    display: block;
+    color: #ffffff;
+    font-size: 1.1rem;
+}
+
+.report-kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.9rem;
+}
+
+.report-kpi {
+    position: relative;
+    overflow: hidden;
+    padding: 1rem;
+    border: 1px solid rgba(24, 88, 112, 0.12);
+    border-radius: 24px;
+    background:
+        radial-gradient(circle at 100% 0%, rgba(45, 212, 191, 0.16), transparent 34%),
+        rgba(255, 255, 255, 0.86);
+    box-shadow: 0 12px 28px rgba(7, 39, 60, 0.08);
+}
+
+.report-kpi i {
+    width: 42px;
+    height: 42px;
+    display: inline-grid;
+    place-items: center;
+    margin-bottom: 0.8rem;
+    border-radius: 16px;
+    color: #0f7180;
+    background: #e7f7f9;
+}
+
+.report-kpi h3 {
+    margin: 0;
+    color: #092033;
+    font-size: 2rem;
+    font-weight: 800;
+    letter-spacing: -0.05em;
+}
+
+.report-kpi p {
+    margin: 0;
+    color: #60758a;
+    font-weight: 700;
+}
+
+.report-card {
+    border: 1px solid rgba(24, 88, 112, 0.12);
+    border-radius: 28px;
+    background: rgba(255, 255, 255, 0.84);
+    box-shadow: 0 14px 32px rgba(7, 39, 60, 0.08);
+    backdrop-filter: blur(14px);
+}
+
+.report-card-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 1rem;
+    flex-wrap: wrap;
+    padding: 1.25rem 1.25rem 0.2rem;
+}
+
+.report-card-kicker {
+    color: #0f7180;
+}
+
+.report-card-title {
+    margin-bottom: 0.25rem;
+    color: #092033;
+    font-weight: 800;
+    letter-spacing: -0.04em;
+}
+
+.report-card-copy {
+    margin-bottom: 0;
+    color: #61778b;
+}
+
+.report-card-body {
+    padding: 1.25rem;
+}
+
+.report-info-grid,
+.report-metric-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.85rem;
+}
+
+.report-info-item,
+.report-metric {
+    min-height: 120px;
+    padding: 1rem;
+    border: 1px solid rgba(24, 88, 112, 0.1);
+    border-radius: 22px;
+    background: linear-gradient(180deg, #ffffff 0%, #f6fbff 100%);
+}
+
+.report-info-item strong,
+.report-metric strong {
+    display: block;
+    margin-top: 0.35rem;
+    color: #092033;
+    font-size: 1.35rem;
+    font-weight: 800;
+    letter-spacing: -0.04em;
+}
+
+.report-info-item p {
+    margin: 0.45rem 0 0;
+    color: #667d91;
+    font-size: 0.9rem;
+}
+
+.report-filter {
+    padding: 1rem;
+    border: 1px solid rgba(24, 88, 112, 0.1);
+    border-radius: 22px;
+    background: linear-gradient(180deg, #f5fbff 0%, #ffffff 100%);
+}
+
+.report-filter-summary {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    margin-top: 0.8rem;
+    padding: 0.55rem 0.78rem;
+    border-radius: 999px;
+    color: #315369;
+    background: #eaf6f8;
+    font-size: 0.86rem;
+    font-weight: 700;
+}
+
+.top-parts-table th,
+.top-parts-table td {
+    padding: 0.95rem 1rem;
+}
+
+.rank-badge {
+    display: inline-flex;
+    min-width: 42px;
+    height: 32px;
+    align-items: center;
+    justify-content: center;
+    border-radius: 999px;
+    color: #0f7180;
+    background: #e7f7f9;
+    font-weight: 800;
+}
+
+.report-empty {
+    padding: 2.25rem 1rem;
+    text-align: center;
+    color: #667d91;
+}
+
+.report-empty i {
+    display: block;
+    margin-bottom: 0.75rem;
+    color: #9ab2c2;
+    font-size: 2.2rem;
+}
+
+@media (max-width: 1199.98px) {
+    .report-kpi-grid,
+    .report-info-grid,
+    .report-metric-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 767.98px) {
+    .reports-hero-pills {
+        justify-content: flex-start;
+    }
+
+    .report-kpi-grid,
+    .report-info-grid,
+    .report-metric-grid {
+        grid-template-columns: 1fr;
+    }
+}
+</style>
+
+<div class="reports-shell">
+    <section class="reports-hero">
+        <div>
+            <span class="reports-kicker">Reports Command Center</span>
+            <h2>Business performance at a glance</h2>
+            <p>
+                Review product assignments, pending clients, parts movement, and recent activity in one clear report view.
+            </p>
+        </div>
+        <div class="reports-hero-pills">
+            <div class="reports-hero-pill">
+                <span>Sales Window</span>
+                <strong>{{ sales_range_label }}</strong>
             </div>
         </div>
-    </div>
-</div>
+    </section>
 
-<div class="row">
-    <div class="col-lg-8 mb-4">
-        <div class="card">
-            <div class="card-header">
-                <h5 class="mb-0"><i class="fas fa-ranking-star me-2"></i>Top Selling Parts</h5>
+    <section class="report-kpi-grid">
+        <article class="report-kpi">
+            <i class="fas fa-user-check"></i>
+            <h3>{{ assigned_clients }}</h3>
+            <p>Assigned Clients</p>
+        </article>
+        <article class="report-kpi">
+            <i class="fas fa-clock"></i>
+            <h3>{{ pending_clients }}</h3>
+            <p>Pending Clients</p>
+        </article>
+        <article class="report-kpi">
+            <i class="fas fa-link"></i>
+            <h3>{{ total_assignments }}</h3>
+            <p>Active Assignments</p>
+        </article>
+        <article class="report-kpi">
+            <i class="fas fa-calendar-plus"></i>
+            <h3>{{ recent_registrations }}</h3>
+            <p>Recent Registrations</p>
+        </article>
+    </section>
+
+    <section class="report-card">
+        <div class="report-card-header">
+            <div>
+                <span class="report-card-kicker">Report Information</span>
+                <h4 class="report-card-title">What this report is telling you</h4>
+                <p class="report-card-copy">A quick operational summary before reviewing detailed sales and assignment metrics.</p>
             </div>
-            {% if top_parts_sales %}
-            <div class="px-3 pt-2 small text-muted">
-                Ranking for {{ sales_range_label }}
+        </div>
+        <div class="report-card-body">
+            <div class="report-info-grid">
+                <article class="report-info-item">
+                    <span>Selected Range</span>
+                    <strong>{{ sales_range_label }}</strong>
+                    <p>Parts sales metrics below use this date range.</p>
+                </article>
+                <article class="report-info-item">
+                    <span>Assigned Clients</span>
+                    <strong>{{ assigned_clients }}</strong>
+                    <p>Clients currently approved or assigned to service.</p>
+                </article>
+                <article class="report-info-item">
+                    <span>Pending Clients</span>
+                    <strong>{{ pending_clients }}</strong>
+                    <p>{{ pending_clients }} client(s) still need approval or follow-up.</p>
+                </article>
+                <article class="report-info-item">
+                    <span>Recent Growth</span>
+                    <strong>{{ recent_registrations }}</strong>
+                    <p>New client registration(s) in the last 30 days.</p>
+                </article>
             </div>
-            <div class="table-responsive">
-                <table class="table table-hover mb-0 align-middle">
-                    <thead class="table-light">
-                        <tr>
-                            <th style="width: 80px;">Rank</th>
-                            <th>Part</th>
-                            <th class="text-end">Units Sold</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for item in top_parts_sales %}
-                        <tr>
-                            <td><span class="badge bg-secondary">#{{ forloop.counter }}</span></td>
-                            <td>
-                                <div class="fw-semibold">{{ item.spare__name }}</div>
-                                <small class="text-muted">{{ item.client_product__product__name }}</small>
-                            </td>
-                            <td class="text-end fw-semibold text-success">{{ item.total_sold }}</td>
-                        </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
+        </div>
+    </section>
+
+    <section class="report-card">
+        <div class="report-card-header">
+            <div>
+                <span class="report-card-kicker">Parts Sales</span>
+                <h4 class="report-card-title">Parts Sales Overview</h4>
+                <p class="report-card-copy">Completed spare replacement entries are counted as parts sold for the selected reporting window.</p>
             </div>
-            {% else %}
-            <div class="card-body text-center text-muted py-4">
-                <i class="fas fa-box-open fa-2x mb-2"></i>
-                <p class="mb-0">No parts sales recorded yet.</p>
+        </div>
+        <div class="report-card-body">
+            <form method="get" class="report-filter mb-4">
+                <div class="row g-3 align-items-end">
+                    <div class="col-md-4">
+                        <label for="sales_start" class="form-label small text-muted mb-1">From Date</label>
+                        <input
+                            type="date"
+                            id="sales_start"
+                            name="sales_start"
+                            value="{{ sales_start }}"
+                            class="form-control"
+                        >
+                    </div>
+                    <div class="col-md-4">
+                        <label for="sales_end" class="form-label small text-muted mb-1">To Date</label>
+                        <input
+                            type="date"
+                            id="sales_end"
+                            name="sales_end"
+                            value="{{ sales_end }}"
+                            class="form-control"
+                        >
+                    </div>
+                    <div class="col-md-4 d-flex gap-2 flex-wrap">
+                        <button type="submit" class="btn btn-primary flex-grow-1">
+                            <i class="fas fa-filter me-1"></i>Apply Filter
+                        </button>
+                        <a href="{% url 'reports' %}" class="btn btn-outline-secondary">
+                            <i class="fas fa-rotate-left me-1"></i>Reset
+                        </a>
+                    </div>
+                </div>
+                <div class="report-filter-summary">
+                    <i class="fas fa-calendar-days"></i>
+                    Showing results for <strong>{{ sales_range_label }}</strong>
+                </div>
+            </form>
+
+            <div class="report-metric-grid">
+                <article class="report-metric">
+                    <span>All-Time Parts Sold</span>
+                    <strong>{{ parts_sales_total }}</strong>
+                    <p class="text-muted mb-0">Total completed replacement entries.</p>
+                </article>
+                <article class="report-metric">
+                    <span>Sold In Range</span>
+                    <strong>{{ parts_sales_selected_range }}</strong>
+                    <p class="text-muted mb-0">Completed entries in selected window.</p>
+                </article>
+                <article class="report-metric">
+                    <span>Denied In Range</span>
+                    <strong>{{ parts_denied_selected_range }}</strong>
+                    <p class="text-muted mb-0">Rejected replacement requests.</p>
+                </article>
+                <article class="report-metric">
+                    <span>Last 30 Days Sold</span>
+                    <strong>{{ parts_sales_last_30_days }}</strong>
+                    <p class="text-muted mb-0">Completed entries in the last 30 days.</p>
+                </article>
             </div>
-            {% endif %}
+        </div>
+    </section>
+
+    <div class="row g-3">
+        <div class="col-12">
+            <section class="report-card h-100">
+                <div class="report-card-header">
+                    <div>
+                        <span class="report-card-kicker">Ranking</span>
+                        <h4 class="report-card-title">Top Selling Parts</h4>
+                        <p class="report-card-copy">Ranking for {{ sales_range_label }}.</p>
+                    </div>
+                </div>
+                {% if top_parts_sales %}
+                <div class="table-responsive">
+                    <table class="table top-parts-table table-hover mb-0 align-middle">
+                        <thead>
+                            <tr>
+                                <th style="width: 90px;">Rank</th>
+                                <th>Part Information</th>
+                                <th class="text-end">Units Sold</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for item in top_parts_sales %}
+                            <tr>
+                                <td><span class="rank-badge">#{{ forloop.counter }}</span></td>
+                                <td>
+                                    <div class="fw-semibold">{{ item.spare__name }}</div>
+                                    <small class="text-muted">{{ item.client_product__product__name }}</small>
+                                </td>
+                                <td class="text-end fw-bold text-success">{{ item.total_sold }}</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <div class="report-empty">
+                    <i class="fas fa-box-open"></i>
+                    <p class="mb-0">No parts sales recorded for this range yet.</p>
+                </div>
+                {% endif %}
+            </section>
         </div>
     </div>
 
-    <div class="col-lg-4 mb-4">
-        <div class="card h-100">
-            <div class="card-header">
-                <h5 class="mb-0"><i class="fas fa-check-double me-2"></i>Sales Quality</h5>
-            </div>
-            <div class="card-body d-flex flex-column justify-content-center">
-                <div class="text-center mb-3">
-                    <h2 class="text-primary mb-1">{{ parts_acceptance_rate_range }}%</h2>
-                    <small class="text-muted">Accepted (Selected Range)</small>
-                </div>
-                <div class="progress" style="height: 12px;">
-                    <div class="progress-bar bg-primary" style="width: {{ parts_acceptance_rate_range }}%"></div>
-                </div>
-                <p class="text-muted small mt-3 mb-0 text-center">
-                    Based on accepted vs denied actions in {{ sales_range_label }}.
-                </p>
+    <section class="report-card">
+        <div class="report-card-header">
+            <div>
+                <span class="report-card-kicker">Assignments</span>
+                <h4 class="report-card-title">Product Assignment Report</h4>
+                <p class="report-card-copy">Product inventory and client assignment status.</p>
             </div>
         </div>
-    </div>
-</div>
-
-<div class="row">
-    <div class="col-12">
-        <div class="card">
-            <div class="card-header">
-                <h5 class="mb-0"><i class="fas fa-box me-2"></i>Product Assignment Report</h5>
-            </div>
-            <div class="card-body">
-                <div class="row text-center">
-                    <div class="col-md-3 col-6 mb-3">
-                        <div class="p-3">
-                            <i class="fas fa-box fa-2x text-info mb-2"></i>
-                            <h4 class="text-info">{{ total_products }}</h4>
-                            <small class="text-muted">Total Products</small>
-                        </div>
-                    </div>
-                    <div class="col-md-3 col-6 mb-3">
-                        <div class="p-3">
-                            <i class="fas fa-link fa-2x text-success mb-2"></i>
-                            <h4 class="text-success">{{ total_assignments }}</h4>
-                            <small class="text-muted">Active Assignments</small>
-                        </div>
-                    </div>
-                    <div class="col-md-3 col-6 mb-3">
-                        <div class="p-3">
-                            <i class="fas fa-percentage fa-2x text-primary mb-2"></i>
-                            <h4 class="text-primary">{{ assignment_rate }}%</h4>
-                            <small class="text-muted">Assignment Rate</small>
-                        </div>
-                    </div>
-                    <div class="col-md-3 col-6 mb-3">
-                        <div class="p-3">
-                            <i class="fas fa-calendar-plus fa-2x text-warning mb-2"></i>
-                            <h4 class="text-warning">{{ recent_registrations }}</h4>
-                            <small class="text-muted">Recent (30d)</small>
-                        </div>
-                    </div>
-                </div>
+        <div class="report-card-body">
+            <div class="report-metric-grid">
+                <article class="report-metric">
+                    <span>Total Products</span>
+                    <strong>{{ total_products }}</strong>
+                    <p class="text-muted mb-0">Purifier machines in catalog.</p>
+                </article>
+                <article class="report-metric">
+                    <span>Active Assignments</span>
+                    <strong>{{ total_assignments }}</strong>
+                    <p class="text-muted mb-0">Currently active client-product links.</p>
+                </article>
+                <article class="report-metric">
+                    <span>Assignment Rate</span>
+                    <strong>{{ assignment_rate }}%</strong>
+                    <p class="text-muted mb-0">Current client assignment coverage.</p>
+                </article>
+                <article class="report-metric">
+                    <span>Recent Registrations</span>
+                    <strong>{{ recent_registrations }}</strong>
+                    <p class="text-muted mb-0">New clients registered in the last 30 days.</p>
+                </article>
             </div>
         </div>
-    </div>
+    </section>
 </div>
 
 {% endblock %}

@@ -1,0 +1,38 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+.coverage
+
+# Local Django/runtime state
+*.sqlite3
+db.sqlite3
+dbold.sqlite3
+dboold.sqlite3
+media/
+staticfiles/
+
+# Environment files
+.env
+.env.*
+!.env.example
+
+# IDE/editor
+.idea/
+.vscode/
+*.iml
+
+# Android/Gradle local and generated files
+.gradle/
+build/
+kotlin/.gradle/
+kotlin/**/build/
+kotlin/local.properties
+kotlin/jksfile
+kotlin/.kotlin/
+kotlin/.idea/
+kotlin/app/google-services.json
+kotlin/app/release/
+*.apk
+*.aab

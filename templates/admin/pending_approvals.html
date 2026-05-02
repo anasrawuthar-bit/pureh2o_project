@@ -4,6 +4,7 @@
 
 {% block breadcrumb %}
 <li class="breadcrumb-item"><a href="{% url 'admin_dashboard' %}">Home</a></li>
+<li class="breadcrumb-item"><a href="{% url 'manage_users' %}">Clients</a></li>
 <li class="breadcrumb-item active">Pending Approvals</li>
 {% endblock %}
 
@@ -40,7 +41,6 @@
                                         </div>
                                         <div>
                                             <div class="fw-bold">{{ client.username }}</div>
-                                            <small class="text-muted">ID: #{{ client.id }}</small>
                                         </div>
                                     </div>
                                 </td>

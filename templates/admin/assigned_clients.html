@@ -2,6 +2,7 @@
 {% block page_title %}Assigned Clients{% endblock %}
 {% block breadcrumb %}
 <li class="breadcrumb-item"><a href="{% url 'admin_dashboard' %}">Home</a></li>
+<li class="breadcrumb-item"><a href="{% url 'manage_users' %}">Clients</a></li>
 <li class="breadcrumb-item active">Assigned Clients</li>
 {% endblock %}
 {% block content %}
@@ -47,13 +48,22 @@
                         data-href="{% url 'edit_client' item.client.id %}">
                         <td>
                             <div class="d-flex align-items-center">
+                                {% if item.client.logo %}
+                                <img src="{{ item.client.logo.url }}" alt="{{ item.client.username }}" class="rounded-circle me-3"
+                                    style="width:45px;height:45px;object-fit:cover;border:1px solid #dce7f4;"
+                                    onerror="this.onerror=null;this.src='{{ company_logo }}';this.style.objectFit='contain';this.style.background='#fff';">
+                                {% else %}
                                 <div class="avatar bg-success text-white rounded-circle me-3 d-flex align-items-center justify-content-center"
                                     style="width:45px;height:45px;">{{ item.client.username|first|upper }}</div>
+                                {% endif %}
                                 <div>
                                     <div class="fw-bold text-primary">{{ item.client.username }}</div>
                                     <small class="text-muted">{{ item.client.email }}</small>
                                     <div><small class="text-muted">{{ item.client.phone|default:"No phone" }}</small>
                                     </div>
+                                    {% if item.client.location %}
+                                    <div><small class="text-muted"><i class="fas fa-map-marker-alt me-1"></i>Location added</small></div>
+                                    {% endif %}
                                 </div>
                             </div>
                         </td>
@@ -78,7 +88,7 @@
                             <div class="fw-semibold">{{ item.product_assignment.product.name }}</div>
                             <div>{{ item.product_assignment.assigned_date|date:"M d, Y" }}</div>
                             <small class="text-muted">{{ item.product_assignment.assigned_date|date:"H:i" }}
-                                (latest)</small>
+                                (latest){% if item.product_assignment.has_warranty %} | Warranty until {{ item.product_assignment.warranty_end_date|date:"M d, Y" }}{% endif %}</small>
                             {% else %}
                             <span class="text-muted">-</span>
                             {% endif %}
@@ -95,6 +105,12 @@
                             <a href="tel:{{ item.client.phone }}" class="btn btn-outline-success btn-sm"
                                 title="Call Client">
                                 <i class="fas fa-phone"></i>
+                            </a>
+                            {% endif %}
+                            {% if item.client.google_maps_directions_url %}
+                            <a href="{{ item.client.google_maps_directions_url }}" target="_blank" rel="noopener"
+                                class="btn btn-outline-primary btn-sm" title="Open Directions">
+                                <i class="fas fa-route"></i>
                             </a>
                             {% endif %}
                             {% if item.client.is_active %}
@@ -120,7 +136,7 @@
             {% if search_query %}
             <h4>No matching clients</h4>
             <p class="text-muted">No assigned clients matched "{{ search_query }}".</p>
-            <a href="{% url 'assigned_clients' %}" class="btn btn-outline-secondary"><i
+            <a href="{% url 'manage_users' %}" class="btn btn-outline-secondary"><i
                     class="fas fa-rotate-left me-1"></i>Clear Search</a>
             {% else %}
             <h4>No Assigned Clients</h4>

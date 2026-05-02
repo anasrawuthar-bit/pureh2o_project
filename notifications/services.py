@@ -178,3 +178,22 @@ def sync_spare_notifications_for_user(user, due_soon_days=None):
 
     if new_notifications:
         Notification.objects.bulk_create(new_notifications)
+        if not is_admin:
+            from .push import deliver_pending_push_notifications, prepare_push_deliveries
+            from .whatsapp import (
+                deliver_pending_spare_whatsapp_notifications,
+                prepare_spare_whatsapp_deliveries,
+            )
+
+            created_notifications = list(
+                Notification.objects.select_related('user').filter(
+                    user=recipient,
+                    dedupe_key__in=[item.dedupe_key for item in new_notifications],
+                )
+            )
+            created_push_count = prepare_push_deliveries(created_notifications)
+            if created_push_count:
+                deliver_pending_push_notifications()
+            created_count = prepare_spare_whatsapp_deliveries(created_notifications)
+            if created_count:
+                deliver_pending_spare_whatsapp_notifications()

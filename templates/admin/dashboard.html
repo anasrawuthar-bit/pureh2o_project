@@ -47,34 +47,57 @@
                     <h6 class="mb-0"><i class="fas fa-tools me-2"></i>Upcoming Spare Changes</h6>
                     <small class="text-muted">Showing {{ spare_alerts|length }} of {{ spare_alert_total }} alerts</small>
                 </div>
-                <form method="get" class="d-flex align-items-center gap-2">
-                    <label for="days" class="small text-muted mb-0">Days</label>
-                    <select id="days" name="days" class="form-select form-select-sm">
-                        {% for option in days_filter_options %}
-                            <option value="{{ option }}" {% if option == days_filter %}selected{% endif %}>
-                                {{ option }} days
-                            </option>
-                        {% endfor %}
-                    </select>
-                    <button type="submit" class="btn btn-outline-primary btn-sm">Apply</button>
-                </form>
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    {% if spare_alerts %}
+                        <button type="submit" class="btn btn-success btn-sm" form="dashboardSpareReminderForm">
+                            <i class="fab fa-whatsapp me-1"></i>Send WhatsApp Reminder
+                        </button>
+                    {% endif %}
+                    <form method="get" class="d-flex align-items-center gap-2">
+                        <label for="days" class="small text-muted mb-0">Days</label>
+                        <select id="days" name="days" class="form-select form-select-sm">
+                            {% for option in days_filter_options %}
+                                <option value="{{ option }}" {% if option == days_filter %}selected{% endif %}>
+                                    {{ option }} days
+                                </option>
+                            {% endfor %}
+                        </select>
+                        <button type="submit" class="btn btn-outline-primary btn-sm">Apply</button>
+                    </form>
+                </div>
             </div>
             <div class="card-body p-0">
                 {% if spare_alerts %}
+                    <form id="dashboardSpareReminderForm" method="post" action="{% url 'send_dashboard_spare_reminders' %}">
+                        {% csrf_token %}
+                        <input type="hidden" name="days" value="{{ days_filter }}">
                     <div class="table-responsive">
                         <table class="table mb-0">
                             <thead class="table-light">
                                 <tr>
+                                    <th style="width:42px;">
+                                        <input type="checkbox" class="form-check-input" id="selectAllSpareReminders" aria-label="Select all visible spare reminders">
+                                    </th>
                                     <th>Client</th>
                                     <th>Product / Spare</th>
                                     <th>Due Date</th>
                                     <th>Status</th>
+                                    <th>Reminder Sent</th>
                                     <th>Actions</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 {% for alert in spare_alerts %}
                                     <tr>
+                                        <td>
+                                            <input
+                                                type="checkbox"
+                                                class="form-check-input spare-reminder-checkbox"
+                                                name="selected_alert_keys"
+                                                value="{{ alert.alert_key }}"
+                                                aria-label="Select {{ alert.client_username }} {{ alert.spare_name }} reminder"
+                                            >
+                                        </td>
                                         <td>
                                             <a
                                                 href="{% url 'edit_client' alert.client.id %}?assignment_id={{ alert.client_product_id }}"
@@ -86,10 +109,17 @@
                                         <td>
                                             <div class="fw-semibold">{{ alert.product_name }}</div>
                                             <small class="text-muted">{{ alert.spare_name }}</small>
+                                            {% if alert.client_response == 'accepted' and alert.response_note %}
+                                                <div class="small text-primary mt-1">
+                                                    <i class="fas fa-comment-dots me-1"></i>{{ alert.response_note }}
+                                                </div>
+                                            {% endif %}
                                         </td>
                                         <td>{{ alert.due_date|date:"M d, Y" }}</td>
                                         <td>
-                                            {% if alert.status == 'overdue' %}
+                                            {% if alert.client_response == 'accepted' %}
+                                                <span class="badge bg-primary">Awaiting Approval</span>
+                                            {% elif alert.status == 'overdue' %}
                                                 <span class="badge bg-danger">Overdue by {{ alert.days_overdue }} day(s)</span>
                                             {% elif alert.status == 'due_today' %}
                                                 <span class="badge bg-warning text-dark">Due Today</span>
@@ -100,7 +130,40 @@
                                             {% endif %}
                                         </td>
                                         <td>
+                                            <div class="fw-semibold">{{ alert.reminder_sent_count }}</div>
+                                            {% if alert.reminder_latest_status == 'sent' %}
+                                                <span class="badge bg-success">Sent</span>
+                                            {% elif alert.reminder_latest_status == 'failed' %}
+                                                <span class="badge bg-danger" title="{{ alert.reminder_latest_error }}">Failed</span>
+                                            {% elif alert.reminder_latest_status == 'skipped' %}
+                                                <span class="badge bg-secondary" title="{{ alert.reminder_latest_error }}">Skipped</span>
+                                            {% else %}
+                                                <span class="badge bg-light text-dark">Not sent</span>
+                                            {% endif %}
+                                        </td>
+                                        <td>
                                             <div class="d-flex align-items-center gap-1">
+                                                {% if alert.client_response == 'accepted' %}
+                                                    <button
+                                                        type="button"
+                                                        class="btn btn-success btn-sm dashboard-approve-replacement"
+                                                        data-action-url="{% url 'web_respond_spare' alert.client_product_id alert.spare_id %}"
+                                                        data-spare-name="{{ alert.spare_name }}"
+                                                        data-note="{{ alert.response_note|default:'Approved from dashboard'|escapejs }}"
+                                                        title="Approve replacement request"
+                                                    >
+                                                        <i class="fas fa-check-circle me-1"></i>Approve
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        class="btn btn-outline-danger btn-sm dashboard-deny-replacement"
+                                                        data-action-url="{% url 'web_respond_spare' alert.client_product_id alert.spare_id %}"
+                                                        data-spare-name="{{ alert.spare_name }}"
+                                                        title="Deny replacement request"
+                                                    >
+                                                        <i class="fas fa-ban me-1"></i>Deny
+                                                    </button>
+                                                {% endif %}
                                                 <a
                                                     href="{% url 'edit_client' alert.client.id %}?assignment_id={{ alert.client_product_id }}"
                                                     class="btn btn-outline-primary btn-sm"
@@ -135,6 +198,7 @@
                             </tbody>
                         </table>
                     </div>
+                    </form>
                 {% else %}
                     <div class="p-4 text-center text-muted">
                         <i class="fas fa-check-circle text-success me-1"></i>No spare alerts in selected days.
@@ -144,5 +208,225 @@
         </div>
     </div>
 </div>
+
+<div class="modal fade" id="dashboardApprovalModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header border-0 pb-1">
+                <div>
+                    <h5 class="modal-title mb-1" id="dashboardApprovalTitle">Confirm Replacement</h5>
+                    <small class="text-muted">Approve the client request and move the next due date forward.</small>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body pt-2">
+                <label for="dashboardApprovalNoteInput" class="form-label">Technician / Company Name</label>
+                <input type="text" class="form-control" id="dashboardApprovalNoteInput" placeholder="e.g. Pure H2O Service Team">
+                <div id="dashboardApprovalNoteError" class="text-danger small mt-2 d-none">
+                    Technician or company name is required.
+                </div>
+                <label for="dashboardApprovalDateInput" class="form-label mt-3">Replacement Date</label>
+                <input type="date" class="form-control" id="dashboardApprovalDateInput">
+                <div id="dashboardApprovalDateError" class="text-danger small mt-2 d-none">
+                    Choose a valid replacement date.
+                </div>
+            </div>
+            <div class="modal-footer border-0 pt-1">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-success" id="dashboardApprovalConfirmBtn">
+                    <i class="fas fa-check-circle me-1"></i>Confirm Replacement
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="dashboardDenyModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header border-0 pb-1">
+                <div>
+                    <h5 class="modal-title mb-1" id="dashboardDenyTitle">Deny Replacement</h5>
+                    <small class="text-muted">The client will be notified and the spare stays visible until resolved.</small>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body pt-2">
+                <label for="dashboardDenyNoteInput" class="form-label">Reason <span class="text-muted">(optional)</span></label>
+                <textarea class="form-control" id="dashboardDenyNoteInput" rows="3" placeholder="Add a short reason for the client"></textarea>
+            </div>
+            <div class="modal-footer border-0 pt-1">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-danger" id="dashboardDenyConfirmBtn">
+                    <i class="fas fa-ban me-1"></i>Deny Request
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    var selectAll = document.getElementById('selectAllSpareReminders');
+    var checkboxes = Array.from(document.querySelectorAll('.spare-reminder-checkbox'));
+    var csrfInput = document.querySelector('#dashboardSpareReminderForm input[name="csrfmiddlewaretoken"]');
+    var pendingDashboardAction = null;
+    var approvalModalEl = document.getElementById('dashboardApprovalModal');
+    var denyModalEl = document.getElementById('dashboardDenyModal');
+    var approvalModal = approvalModalEl && window.bootstrap ? new window.bootstrap.Modal(approvalModalEl) : null;
+    var denyModal = denyModalEl && window.bootstrap ? new window.bootstrap.Modal(denyModalEl) : null;
+    var approvalTitle = document.getElementById('dashboardApprovalTitle');
+    var approvalNoteInput = document.getElementById('dashboardApprovalNoteInput');
+    var approvalDateInput = document.getElementById('dashboardApprovalDateInput');
+    var approvalNoteError = document.getElementById('dashboardApprovalNoteError');
+    var approvalDateError = document.getElementById('dashboardApprovalDateError');
+    var approvalConfirmBtn = document.getElementById('dashboardApprovalConfirmBtn');
+    var denyTitle = document.getElementById('dashboardDenyTitle');
+    var denyNoteInput = document.getElementById('dashboardDenyNoteInput');
+    var denyConfirmBtn = document.getElementById('dashboardDenyConfirmBtn');
+
+    function currentLocalDateValue() {
+        var now = new Date();
+        var offsetMs = now.getTimezoneOffset() * 60000;
+        return new Date(now.getTime() - offsetMs).toISOString().slice(0, 10);
+    }
+
+    function postSpareAction(actionUrl, action, note, replacementDate) {
+        var form = document.createElement('form');
+        form.method = 'post';
+        form.action = actionUrl;
+        [
+            ['csrfmiddlewaretoken', csrfInput ? csrfInput.value : ''],
+            ['action', action],
+            ['note', note || ''],
+            ['replacement_date', replacementDate || ''],
+            ['next', window.location.pathname + window.location.search],
+        ].forEach(function (pair) {
+            var input = document.createElement('input');
+            input.type = 'hidden';
+            input.name = pair[0];
+            input.value = pair[1];
+            form.appendChild(input);
+        });
+        document.body.appendChild(form);
+        form.submit();
+    }
+
+    if (selectAll && checkboxes.length > 0) {
+        function syncSelectAllState() {
+            var checkedCount = checkboxes.filter(function (item) { return item.checked; }).length;
+            selectAll.checked = checkedCount === checkboxes.length;
+            selectAll.indeterminate = checkedCount > 0 && checkedCount < checkboxes.length;
+        }
+
+        selectAll.addEventListener('change', function () {
+            checkboxes.forEach(function (item) {
+                item.checked = selectAll.checked;
+            });
+            syncSelectAllState();
+        });
+
+        checkboxes.forEach(function (item) {
+            item.addEventListener('change', syncSelectAllState);
+        });
+    }
+
+    document.querySelectorAll('.dashboard-approve-replacement').forEach(function (button) {
+        button.addEventListener('click', function () {
+            var spareName = button.dataset.spareName || 'this spare';
+            pendingDashboardAction = {
+                actionUrl: button.dataset.actionUrl,
+                action: 'accept',
+                spareName: spareName,
+                note: button.dataset.note || '',
+            };
+            if (!approvalModal || !approvalNoteInput || !approvalDateInput) {
+                if (window.confirm('Approve replacement for ' + spareName + '?')) {
+                    postSpareAction(
+                        pendingDashboardAction.actionUrl,
+                        'accept',
+                        pendingDashboardAction.note || 'Approved from dashboard',
+                        currentLocalDateValue(),
+                    );
+                }
+                return;
+            }
+            approvalTitle.textContent = 'Confirm Replacement - ' + spareName;
+            approvalNoteInput.value = pendingDashboardAction.note;
+            approvalDateInput.value = currentLocalDateValue();
+            approvalNoteError.classList.add('d-none');
+            approvalDateError.classList.add('d-none');
+            approvalModal.show();
+            setTimeout(function () { approvalNoteInput.focus(); }, 150);
+        });
+    });
+
+    document.querySelectorAll('.dashboard-deny-replacement').forEach(function (button) {
+        button.addEventListener('click', function () {
+            var spareName = button.dataset.spareName || 'this spare';
+            pendingDashboardAction = {
+                actionUrl: button.dataset.actionUrl,
+                action: 'deny',
+                spareName: spareName,
+            };
+            if (!denyModal || !denyNoteInput) {
+                if (window.confirm('Deny replacement request for ' + spareName + '?')) {
+                    postSpareAction(pendingDashboardAction.actionUrl, 'deny', 'Denied from dashboard', '');
+                }
+                return;
+            }
+            denyTitle.textContent = 'Deny Replacement - ' + spareName;
+            denyNoteInput.value = '';
+            denyModal.show();
+            setTimeout(function () { denyNoteInput.focus(); }, 150);
+        });
+    });
+
+    if (approvalConfirmBtn) {
+        approvalConfirmBtn.addEventListener('click', function () {
+            if (!pendingDashboardAction || pendingDashboardAction.action !== 'accept') return;
+            var note = approvalNoteInput.value.trim();
+            var replacementDate = approvalDateInput.value;
+            if (!note) {
+                approvalNoteError.classList.remove('d-none');
+                approvalNoteInput.focus();
+                return;
+            }
+            if (!replacementDate) {
+                approvalDateError.classList.remove('d-none');
+                approvalDateInput.focus();
+                return;
+            }
+            approvalModal.hide();
+            postSpareAction(pendingDashboardAction.actionUrl, 'accept', note, replacementDate);
+        });
+    }
+
+    if (denyConfirmBtn) {
+        denyConfirmBtn.addEventListener('click', function () {
+            if (!pendingDashboardAction || pendingDashboardAction.action !== 'deny') return;
+            var note = denyNoteInput.value.trim() || 'Denied from dashboard';
+            denyModal.hide();
+            postSpareAction(pendingDashboardAction.actionUrl, 'deny', note, '');
+        });
+    }
+
+    if (approvalModalEl) {
+        approvalModalEl.addEventListener('hidden.bs.modal', function () {
+            if (pendingDashboardAction && pendingDashboardAction.action === 'accept') {
+                pendingDashboardAction = null;
+            }
+        });
+    }
+
+    if (denyModalEl) {
+        denyModalEl.addEventListener('hidden.bs.modal', function () {
+            if (pendingDashboardAction && pendingDashboardAction.action === 'deny') {
+                pendingDashboardAction = null;
+            }
+        });
+    }
+});
+</script>
 
 {% endblock %}

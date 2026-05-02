@@ -23,13 +23,13 @@
                         </div>
                     {% endif %}
                     <div class="mb-3">
-                        <label for="username" class="form-label">Username / Email / Mobile Number</label>
+                        <label for="username" class="form-label">Username</label>
                         <input
                             type="text"
                             class="form-control{% if form.username.errors %} is-invalid{% endif %}"
                             id="username"
                             name="username"
-                            placeholder="Enter username, email, or mobile"
+                            placeholder="Enter Username"
                             autocomplete="username"
                             value="{{ form.username.value|default_if_none:'' }}"
                             required
@@ -44,7 +44,7 @@
                     </div>
                     <div class="mb-3">
                         <label for="password" class="form-label">Password</label>
-                        <input type="password" class="form-control{% if form.password.errors %} is-invalid{% endif %}" id="password" name="password" autocomplete="current-password" required>
+                        <input type="password" class="form-control{% if form.password.errors %} is-invalid{% endif %}" id="password" name="password" placeholder="Enter Password" autocomplete="current-password" required>
                         {% if form.password.errors %}
                             <div class="invalid-feedback d-block">
                                 {% for error in form.password.errors %}

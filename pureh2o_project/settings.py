@@ -71,6 +71,10 @@ else:
     )
 
 CSRF_TRUSTED_ORIGINS = env_list('DJANGO_CSRF_TRUSTED_ORIGINS', default=[])
+PUBLIC_BASE_URL = os.environ.get(
+    'DJANGO_PUBLIC_BASE_URL',
+    'http://127.0.0.1:8000' if DEBUG else '',
+).rstrip('/')
 
 
 # Application definition
@@ -89,7 +93,7 @@ INSTALLED_APPS = [
     'crispy_bootstrap5',
     'accounts',
     'products',
-    'notifications',
+    'notifications.apps.NotificationsConfig',
 ]
 
 MIDDLEWARE = [
@@ -100,6 +104,7 @@ MIDDLEWARE = [
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
+    'accounts.middleware.NoCacheForAuthenticatedPagesMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
@@ -201,6 +206,8 @@ SESSION_COOKIE_SECURE = env_bool('DJANGO_SESSION_COOKIE_SECURE', default=not DEB
 CSRF_COOKIE_SECURE = env_bool('DJANGO_CSRF_COOKIE_SECURE', default=not DEBUG)
 SESSION_COOKIE_SAMESITE = os.environ.get('DJANGO_SESSION_COOKIE_SAMESITE', 'Lax')
 CSRF_COOKIE_SAMESITE = os.environ.get('DJANGO_CSRF_COOKIE_SAMESITE', 'Lax')
+SESSION_COOKIE_AGE = env_int('DJANGO_SESSION_COOKIE_AGE', default=43200)  # 12 hours
+SESSION_EXPIRE_AT_BROWSER_CLOSE = env_bool('DJANGO_SESSION_EXPIRE_AT_BROWSER_CLOSE', default=False)
 
 SECURE_SSL_REDIRECT = env_bool('DJANGO_SECURE_SSL_REDIRECT', default=not DEBUG)
 SECURE_HSTS_SECONDS = env_int(
@@ -248,6 +255,24 @@ EMAIL_HOST_USER = os.environ.get('DJANGO_EMAIL_HOST_USER', '')
 EMAIL_HOST_PASSWORD = os.environ.get('DJANGO_EMAIL_HOST_PASSWORD', '')
 DEFAULT_FROM_EMAIL = os.environ.get('DJANGO_DEFAULT_FROM_EMAIL', 'noreply@pureh2o.local')
 EMAIL_TIMEOUT = int(os.environ.get('DJANGO_EMAIL_TIMEOUT', '20'))
+
+WHATSAPP_CLOUD_API_BASE_URL = os.environ.get(
+    'WHATSAPP_CLOUD_API_BASE_URL',
+    'https://graph.facebook.com',
+)
+WHATSAPP_CLOUD_API_VERSION = os.environ.get('WHATSAPP_CLOUD_API_VERSION', 'v25.0')
+WHATSAPP_BUSINESS_ACCOUNT_ID = os.environ.get('WHATSAPP_BUSINESS_ACCOUNT_ID', '')
+WHATSAPP_PHONE_NUMBER_ID = os.environ.get('WHATSAPP_PHONE_NUMBER_ID', '')
+WHATSAPP_ACCESS_TOKEN = os.environ.get('WHATSAPP_ACCESS_TOKEN', '')
+WHATSAPP_REQUEST_TIMEOUT = env_int('WHATSAPP_REQUEST_TIMEOUT', default=20)
+WHATSAPP_DELIVERY_LOOKBACK_DAYS = env_int(
+    'WHATSAPP_DELIVERY_LOOKBACK_DAYS',
+    default=2,
+)
+
+FCM_ENABLED = env_bool('FCM_ENABLED', default=False)
+FIREBASE_SERVICE_ACCOUNT_FILE = os.environ.get('FIREBASE_SERVICE_ACCOUNT_FILE', '')
+FIREBASE_SERVICE_ACCOUNT_JSON = os.environ.get('FIREBASE_SERVICE_ACCOUNT_JSON', '')
 
 REST_FRAMEWORK = {
     'DEFAULT_PERMISSION_CLASSES': [

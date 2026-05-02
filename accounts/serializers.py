@@ -2,7 +2,7 @@ from rest_framework import serializers
 from django.contrib.auth import authenticate
 from django.db.models import Q, Value
 from django.db.models.functions import Replace
-from .models import ProfileChangeHistory, User
+from .models import User
 
 
 def _digits_only(value):
@@ -69,30 +69,16 @@ def _find_user_by_phone_digits(digits):
     return None
 
 
-def _find_user_for_login(identifier):
-    cleaned_identifier = (identifier or '').strip()
-    if not cleaned_identifier:
+def _find_user_for_login(username):
+    cleaned_username = (username or '').strip()
+    if not cleaned_username:
         return None
 
-    candidate = (
-        User.objects.filter(
-            Q(username__iexact=cleaned_identifier)
-            | Q(email__iexact=cleaned_identifier)
-            | Q(phone=cleaned_identifier)
-        )
-        .order_by('id')
-        .first()
-    )
-    if candidate is not None:
-        return candidate
-
-    digits = _digits_only(cleaned_identifier)
-    if not digits:
-        return None
-
-    return _find_user_by_phone_digits(digits)
+    return User.objects.filter(username__iexact=cleaned_username).order_by('id').first()
 
 class UserSerializer(serializers.ModelSerializer):
+    google_maps_directions_url = serializers.CharField(read_only=True)
+
     class Meta:
         model = User
         fields = [
@@ -101,6 +87,8 @@ class UserSerializer(serializers.ModelSerializer):
             'email',
             'phone',
             'address',
+            'location',
+            'google_maps_directions_url',
             'role',
             'is_approved',
             'spare_alert_lead_days',
@@ -131,26 +119,24 @@ class UserSerializer(serializers.ModelSerializer):
 
 class LoginSerializer(serializers.Serializer):
     username = serializers.CharField(required=False, allow_blank=True)
-    email = serializers.EmailField(required=False, allow_blank=True)
     login = serializers.CharField(required=False, allow_blank=True)
     password = serializers.CharField()
 
     def validate(self, data):
         username = (data.get('username') or '').strip()
-        email = (data.get('email') or '').strip()
         login = (data.get('login') or '').strip()
         password = data.get('password')
-        identifier = username or email or login
+        identifier = username or login
 
         if not identifier or not password:
             raise serializers.ValidationError(
-                'Must include username/email/mobile and password.'
+                'Must include username and password.'
             )
 
         matched_user = _find_user_for_login(identifier)
         if matched_user is None:
             raise serializers.ValidationError(
-                {'login': ['Username, email, or mobile number was not found.']}
+                {'username': ['Username was not found.']}
             )
 
         if not matched_user.check_password(password):
@@ -166,10 +152,11 @@ class LoginSerializer(serializers.Serializer):
 
 class RegisterSerializer(serializers.ModelSerializer):
     password = serializers.CharField(write_only=True)
+    email = serializers.EmailField(required=False, allow_blank=True)
 
     class Meta:
         model = User
-        fields = ['username', 'email', 'password', 'phone', 'address']
+        fields = ['username', 'email', 'password', 'phone', 'address', 'location']
 
     def validate_phone(self, value):
         phone = (value or '').strip()
@@ -182,10 +169,11 @@ class RegisterSerializer(serializers.ModelSerializer):
     def create(self, validated_data):
         user = User.objects.create_user(
             username=validated_data['username'],
-            email=validated_data['email'],
+            email=(validated_data.get('email') or '').strip(),
             password=validated_data['password'],
             phone=(validated_data.get('phone') or '').strip(),
             address=(validated_data.get('address') or '').strip(),
+            location=(validated_data.get('location') or '').strip(),
         )
         return user
 
@@ -201,6 +189,9 @@ class AdminClientSerializer(serializers.ModelSerializer):
             'email',
             'phone',
             'address',
+            'location',
+            'google_maps_directions_url',
+            'logo',
             'is_approved',
             'is_active',
             'created_at',
@@ -221,20 +212,9 @@ class AdminClientSerializer(serializers.ModelSerializer):
             'product_id': assignment.product_id,
             'product_name': assignment.product.name,
             'assigned_date': assignment.assigned_date,
+            'has_warranty': assignment.has_warranty,
+            'warranty_start_date': assignment.warranty_start_date,
+            'warranty_period_value': assignment.warranty_period_value,
+            'warranty_period_unit': assignment.warranty_period_unit,
+            'warranty_end_date': assignment.warranty_end_date,
         }
-
-
-class ProfileChangeHistorySerializer(serializers.ModelSerializer):
-    changed_by_username = serializers.CharField(source='changed_by.username', read_only=True)
-
-    class Meta:
-        model = ProfileChangeHistory
-        fields = [
-            'id',
-            'field_name',
-            'old_value',
-            'new_value',
-            'changed_by_username',
-            'created_at',
-        ]
-        read_only_fields = fields

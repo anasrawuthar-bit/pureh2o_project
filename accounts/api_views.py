@@ -1,7 +1,8 @@
 from datetime import timedelta
 from rest_framework import status, permissions
-from rest_framework.decorators import api_view, permission_classes
+from rest_framework.decorators import api_view, parser_classes, permission_classes
 from rest_framework.response import Response
+from rest_framework.parsers import MultiPartParser, FormParser
 from rest_framework.authtoken.models import Token
 from django.db.models import Count
 from django.shortcuts import get_object_or_404
@@ -12,7 +13,6 @@ from .serializers import (
     LoginSerializer,
     RegisterSerializer,
     AdminClientSerializer,
-    ProfileChangeHistorySerializer,
 )
 from .profile_history import TRACKED_PROFILE_FIELDS, record_profile_history
 from .support_utils import get_support_contact_data
@@ -23,6 +23,8 @@ from notifications.redirects import (
     build_pending_approvals_url,
 )
 from notifications.services import collect_spare_alerts_for_user, sync_spare_notifications_for_user
+from notifications.whatsapp import create_assignment_whatsapp_notification
+from products.assignment_utils import parse_assignment_datetime, parse_warranty_payload
 from products.models import ClientProduct, Product, SpareHistory
 
 @api_view(['POST'])
@@ -97,6 +99,7 @@ def dashboard_api(request):
             'spare_alerts': [
                 {
                     'client_product_id': alert['client_product_id'],
+                    'spare_id': alert['spare_id'],
                     'product_name': alert['product_name'],
                     'spare_name': alert['spare_name'],
                     'duration': alert['duration'],
@@ -123,6 +126,7 @@ def update_profile_api(request):
         'email',
         'phone',
         'address',
+        'location',
         'spare_alert_lead_days',
     }
     payload = {
@@ -156,10 +160,29 @@ def update_profile_api(request):
     return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
 
-@api_view(['GET'])
-def profile_history_api(request):
-    entries = request.user.profile_change_history.all()[:50]
-    return Response(ProfileChangeHistorySerializer(entries, many=True).data)
+@api_view(['POST'])
+@parser_classes([MultiPartParser, FormParser])
+def update_profile_photo_api(request):
+    uploaded_logo = request.FILES.get('logo') or request.FILES.get('profile_photo')
+    if not uploaded_logo:
+        return Response(
+            {'logo': ['Choose a profile photo to upload.']},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    old_values = {field: getattr(request.user, field, None) for field in TRACKED_PROFILE_FIELDS}
+    serializer = UserSerializer(request.user, data={'logo': uploaded_logo}, partial=True)
+    if serializer.is_valid():
+        serializer.save()
+        new_values = {field: getattr(request.user, field, None) for field in TRACKED_PROFILE_FIELDS}
+        record_profile_history(
+            user=request.user,
+            changed_by=request.user,
+            old_values=old_values,
+            new_values=new_values,
+        )
+        return Response(serializer.data)
+    return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
 
 @api_view(['GET'])
@@ -238,6 +261,15 @@ def assign_product_api(request, client_id):
             {'product_id': ['This field is required.']},
             status=status.HTTP_400_BAD_REQUEST,
         )
+    assignment_datetime = parse_assignment_datetime(request.data.get('assigned_date'))
+    if assignment_datetime is None:
+        return Response(
+            {'assigned_date': ['Choose a valid assigned date.']},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    warranty_payload, warranty_errors = parse_warranty_payload(request.data)
+    if warranty_errors:
+        return Response(warranty_errors, status=status.HTTP_400_BAD_REQUEST)
 
     client = get_object_or_404(User, id=client_id, role='client')
     product = get_object_or_404(Product, id=product_id)
@@ -249,7 +281,12 @@ def assign_product_api(request, client_id):
     ).first()
     created_new_assignment = False
     if assignment is None:
-        assignment = ClientProduct.objects.create(client=client, product=product)
+        assignment = ClientProduct.objects.create(
+            client=client,
+            product=product,
+            assigned_date=assignment_datetime,
+            **warranty_payload,
+        )
         created_new_assignment = True
 
     if not client.is_approved:
@@ -257,11 +294,8 @@ def assign_product_api(request, client_id):
         client.save(update_fields=['is_approved'])
 
     if created_new_assignment:
-        Notification.objects.create(
-            user=client,
-            title='Product Assigned',
-            message=f'{product.name} has been assigned to your account.',
-            notification_type='maintenance',
+        create_assignment_whatsapp_notification(
+            assignment,
             redirect_url=build_client_product_detail_url(assignment.id),
         )
 
@@ -277,6 +311,11 @@ def assign_product_api(request, client_id):
                 'product_id': product.id,
                 'product_name': product.name,
                 'assigned_date': assignment.assigned_date,
+                'has_warranty': assignment.has_warranty,
+                'warranty_start_date': assignment.warranty_start_date,
+                'warranty_period_value': assignment.warranty_period_value,
+                'warranty_period_unit': assignment.warranty_period_unit,
+                'warranty_end_date': assignment.warranty_end_date,
             },
             'created': created_new_assignment,
         },

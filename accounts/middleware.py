@@ -5,6 +5,26 @@ from django.core.cache import cache
 from django.http import HttpResponse, JsonResponse
 
 
+class NoCacheForAuthenticatedPagesMiddleware:
+    """
+    Adds Cache-Control: no-store headers to all responses for authenticated
+    users.  This prevents the browser from caching protected pages, so that
+    pressing the back button after logout shows the login page instead of a
+    stale cached version of an authenticated page.
+    """
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        response = self.get_response(request)
+        if request.user.is_authenticated:
+            response['Cache-Control'] = 'no-store, no-cache, must-revalidate, max-age=0'
+            response['Pragma'] = 'no-cache'
+            response['Expires'] = '0'
+        return response
+
+
 class LoginRateLimitMiddleware:
     """
     Basic brute-force protection for login endpoints.
@@ -55,11 +75,13 @@ class LoginRateLimitMiddleware:
         }
 
     def _get_client_ip(self, request):
-        forwarded_for = request.META.get('HTTP_X_FORWARDED_FOR', '')
-        if forwarded_for:
-            first = forwarded_for.split(',')[0].strip()
-            if first:
-                return first
+        if getattr(settings, 'USE_X_FORWARDED_HOST', False) or hasattr(settings, 'SECURE_PROXY_SSL_HEADER'):
+            forwarded_for = request.META.get('HTTP_X_FORWARDED_FOR', '')
+            if forwarded_for:
+                # Use the last IP added by a trusted proxy, not the first (spoofable)
+                parts = [p.strip() for p in forwarded_for.split(',') if p.strip()]
+                if parts:
+                    return parts[-1]
         return request.META.get('REMOTE_ADDR', 'unknown')
 
     def _cache_key(self, prefix, client_ip, path):
