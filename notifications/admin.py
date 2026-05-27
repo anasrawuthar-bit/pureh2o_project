@@ -4,8 +4,7 @@ from .models import (
     DeviceToken,
     Notification,
     PushDelivery,
-    WhatsAppDelivery,
-    WhatsAppTemplate,
+    WhatsAppMessageDelivery,
 )
 
 
@@ -55,34 +54,25 @@ class PushDeliveryAdmin(admin.ModelAdmin):
     list_filter = ('status', 'provider', 'created_at', 'sent_at')
 
 
-@admin.register(WhatsAppDelivery)
-class WhatsAppDeliveryAdmin(admin.ModelAdmin):
+@admin.register(WhatsAppMessageDelivery)
+class WhatsAppMessageDeliveryAdmin(admin.ModelAdmin):
     list_display = (
-        'notification',
+        'message_type',
+        'client',
+        'client_product',
+        'spare',
+        'due_date',
         'status',
-        'recipient_phone',
-        'template_name',
-        'sent_at',
         'attempted_at',
+        'sent_at',
     )
     search_fields = (
-        'notification__title',
-        'notification__user__username',
+        'client__username',
+        'client__phone',
         'recipient_phone',
-        'external_message_id',
+        'client_product__product__name',
+        'spare__name',
+        'bridge_message_id',
+        'error',
     )
-    list_filter = ('status', 'provider', 'created_at', 'sent_at')
-
-
-@admin.register(WhatsAppTemplate)
-class WhatsAppTemplateAdmin(admin.ModelAdmin):
-    list_display = (
-        'name',
-        'language',
-        'category',
-        'status',
-        'external_template_id',
-        'synced_at',
-    )
-    search_fields = ('name', 'language', 'external_template_id')
-    list_filter = ('category', 'status', 'synced_at')
+    list_filter = ('message_type', 'status', 'created_at', 'sent_at')

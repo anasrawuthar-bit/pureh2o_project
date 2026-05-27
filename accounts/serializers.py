@@ -3,70 +3,26 @@ from django.contrib.auth import authenticate
 from django.db.models import Q, Value
 from django.db.models.functions import Replace
 from .models import User
+from .phone_utils import (
+    PhoneNumberFormatError,
+    find_user_by_phone_digits,
+    find_user_by_phone_number,
+    normalize_phone_number,
+    phone_digits_only,
+    normalized_phone_annotation,
+)
 
 
 def _digits_only(value):
-    return ''.join(char for char in (value or '') if char.isdigit())
+    return phone_digits_only(value)
 
 
 def _normalized_phone_annotation():
-    return Replace(
-        Replace(
-            Replace(
-                Replace(
-                    Replace(
-                        Replace(
-                            Replace('phone', Value(' '), Value('')),
-                            Value('.'),
-                            Value(''),
-                        ),
-                        Value('/'),
-                        Value(''),
-                    ),
-                    Value('-'),
-                    Value(''),
-                ),
-                Value('('),
-                Value(''),
-            ),
-            Value(')'),
-            Value(''),
-        ),
-        Value('+'),
-        Value(''),
-    )
+    return normalized_phone_annotation()
 
 
 def _find_user_by_phone_digits(digits):
-    if not digits:
-        return None
-
-    annotated_qs = User.objects.annotate(
-        normalized_phone=_normalized_phone_annotation()
-    )
-    exact_candidate = annotated_qs.filter(normalized_phone=digits).order_by('id').first()
-    if exact_candidate is not None:
-        return exact_candidate
-
-    if len(digits) < 7:
-        return None
-
-    matches = []
-    for candidate in annotated_qs.exclude(phone__isnull=True).exclude(phone='').order_by('id'):
-        normalized = _digits_only(getattr(candidate, 'phone', ''))
-        if not normalized:
-            continue
-        if normalized.endswith(digits) or digits.endswith(normalized):
-            matches.append((len(normalized), candidate))
-
-    if not matches:
-        return None
-
-    max_length = max(item[0] for item in matches)
-    best_matches = [item[1] for item in matches if item[0] == max_length]
-    if len(best_matches) == 1:
-        return best_matches[0]
-    return None
+    return find_user_by_phone_digits(User, digits)
 
 
 def _find_user_for_login(username):
@@ -110,12 +66,14 @@ class UserSerializer(serializers.ModelSerializer):
             return phone
 
         user_id = getattr(self.instance, 'id', None)
-        queryset = User.objects.filter(phone=phone)
-        if user_id is not None:
-            queryset = queryset.exclude(id=user_id)
-        if queryset.exists():
+        try:
+            normalized_phone = normalize_phone_number(phone)
+        except PhoneNumberFormatError as exc:
+            raise serializers.ValidationError(str(exc)) from exc
+
+        if find_user_by_phone_number(User, normalized_phone, exclude_id=user_id):
             raise serializers.ValidationError('Phone number is already in use.')
-        return phone
+        return normalized_phone
 
 class LoginSerializer(serializers.Serializer):
     username = serializers.CharField(required=False, allow_blank=True)
@@ -162,9 +120,14 @@ class RegisterSerializer(serializers.ModelSerializer):
         phone = (value or '').strip()
         if not phone:
             return phone
-        if User.objects.filter(phone=phone).exists():
+        try:
+            normalized_phone = normalize_phone_number(phone)
+        except PhoneNumberFormatError as exc:
+            raise serializers.ValidationError(str(exc)) from exc
+
+        if find_user_by_phone_number(User, normalized_phone):
             raise serializers.ValidationError('Phone number is already in use.')
-        return phone
+        return normalized_phone
 
     def create(self, validated_data):
         user = User.objects.create_user(
@@ -180,6 +143,7 @@ class RegisterSerializer(serializers.ModelSerializer):
 
 class AdminClientSerializer(serializers.ModelSerializer):
     active_assignment = serializers.SerializerMethodField()
+    active_assignments = serializers.SerializerMethodField()
 
     class Meta:
         model = User
@@ -196,25 +160,79 @@ class AdminClientSerializer(serializers.ModelSerializer):
             'is_active',
             'created_at',
             'active_assignment',
+            'active_assignments',
         ]
 
-    def get_active_assignment(self, obj):
-        assignment = (
-            obj.clientproduct_set.filter(is_active=True)
-            .select_related('product')
-            .first()
-        )
-        if not assignment:
-            return None
-
+    def _assignment_payload(self, assignment):
+        product = assignment.product
         return {
             'client_product_id': assignment.id,
             'product_id': assignment.product_id,
-            'product_name': assignment.product.name,
+            'product_name': product.name,
+            'variant_id': assignment.variant_id,
+            'variant_name': assignment.variant.name if assignment.variant_id else '',
+            'variant_color_code': assignment.variant.color_code if assignment.variant_id else '',
+            'product_display_name': assignment.product_display_name,
+            'product_description': product.description,
+            'product_image': (
+                assignment.variant.image.url
+                if assignment.variant_id and assignment.variant.image
+                else (product.primary_image.url if product.primary_image else '')
+            ),
             'assigned_date': assignment.assigned_date,
             'has_warranty': assignment.has_warranty,
+            'is_warranty_active': assignment.is_warranty_active,
             'warranty_start_date': assignment.warranty_start_date,
             'warranty_period_value': assignment.warranty_period_value,
             'warranty_period_unit': assignment.warranty_period_unit,
             'warranty_end_date': assignment.warranty_end_date,
+            'warranty_period_label': assignment.warranty_period_label,
+            'warranty_status_label': assignment.warranty_status_label,
+            'warranty_component_summary': assignment.warranty_component_summary,
+            'warranty_items': [
+                {
+                    'id': item.id,
+                    'name': item.name,
+                    'warranty_start_date': item.warranty_start_date,
+                    'warranty_end_date': item.warranty_end_date,
+                    'warranty_period_label': item.warranty_period_label,
+                    'is_warranty_active': item.is_warranty_active,
+                    'warranty_status_label': item.warranty_status_label,
+                    'coverage_source': item.coverage_source,
+                }
+                for item in assignment.warranty_items.all()
+                if item.is_current
+            ],
+            'spares': [
+                {
+                    'id': spare.id,
+                    'name': spare.name,
+                    'duration': spare.duration,
+                    'duration_days': spare.duration_days,
+                }
+                for spare in product.spares.all()
+            ],
         }
+
+    def _active_assignments(self, obj):
+        prefetched = getattr(obj, 'admin_active_assignments', None)
+        if prefetched is not None:
+            return list(prefetched)
+        return list(
+            obj.clientproduct_set.filter(is_active=True)
+            .select_related('product', 'variant')
+            .prefetch_related('product__spares')
+            .order_by('-assigned_date')
+        )
+
+    def get_active_assignment(self, obj):
+        assignments = self._active_assignments(obj)
+        if not assignments:
+            return None
+        return self._assignment_payload(assignments[0])
+
+    def get_active_assignments(self, obj):
+        return [
+            self._assignment_payload(assignment)
+            for assignment in self._active_assignments(obj)
+        ]

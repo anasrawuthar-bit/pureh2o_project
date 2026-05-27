@@ -9,6 +9,6 @@ from .push import send_push_for_notification
 def send_client_push_notification(sender, instance, created, **kwargs):
     if not created:
         return
-    if getattr(instance.user, 'role', None) != 'client':
+    if getattr(instance.user, 'role', None) not in {'client', 'admin'}:
         return
     send_push_for_notification(instance)

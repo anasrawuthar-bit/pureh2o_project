@@ -2,16 +2,22 @@ from rest_framework import serializers
 
 from .models import (
     ClientProduct,
+    ClientProductWarrantyItem,
     ClientSpareSchedule,
     Product,
+    ProductVariant,
+    ProductWarrantyComponent,
     Spare,
     SpareHistory,
+    SpareTemplate,
 )
 
 class SpareSerializer(serializers.ModelSerializer):
+    template_id = serializers.IntegerField(read_only=True)
+
     class Meta:
         model = Spare
-        fields = ['id', 'name', 'duration', 'duration_days']
+        fields = ['id', 'template_id', 'name', 'duration', 'duration_days']
         read_only_fields = ['id']
 
     def validate_duration(self, value):
@@ -25,12 +31,102 @@ class SpareSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError('Duration days must be greater than 0.')
         return value
 
+
+class SpareTemplateSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = SpareTemplate
+        fields = ['id', 'name', 'duration', 'duration_days', 'created_at']
+        read_only_fields = ['id', 'created_at']
+
+    def validate_name(self, value):
+        cleaned = value.strip()
+        if not cleaned:
+            raise serializers.ValidationError('Spare name is required.')
+        return cleaned
+
+    def validate_duration(self, value):
+        cleaned = value.strip()
+        if not cleaned:
+            raise serializers.ValidationError('Duration label is required.')
+        return cleaned
+
+    def validate_duration_days(self, value):
+        if value <= 0:
+            raise serializers.ValidationError('Duration days must be greater than 0.')
+        return value
+
+    def validate(self, attrs):
+        name = attrs.get('name', getattr(self.instance, 'name', ''))
+        duration = attrs.get('duration', getattr(self.instance, 'duration', ''))
+        duration_days = attrs.get(
+            'duration_days',
+            getattr(self.instance, 'duration_days', None),
+        )
+        if name and duration and duration_days:
+            queryset = SpareTemplate.objects.filter(
+                name__iexact=name.strip(),
+                duration__iexact=duration.strip(),
+                duration_days=duration_days,
+            )
+            if self.instance is not None:
+                queryset = queryset.exclude(id=self.instance.id)
+            if queryset.exists():
+                raise serializers.ValidationError(
+                    'This spare already exists in the library.'
+                )
+        return attrs
+
+
+class ProductWarrantyComponentSerializer(serializers.ModelSerializer):
+    warranty_period_label = serializers.CharField(read_only=True)
+
+    class Meta:
+        model = ProductWarrantyComponent
+        fields = [
+            'id',
+            'name',
+            'warranty_period_value',
+            'warranty_period_unit',
+            'warranty_period_label',
+            'include_by_default',
+        ]
+        read_only_fields = ['id', 'warranty_period_label']
+
+
+class ProductVariantSerializer(serializers.ModelSerializer):
+    display_name = serializers.CharField(read_only=True)
+
+    class Meta:
+        model = ProductVariant
+        fields = [
+            'id',
+            'name',
+            'display_name',
+            'color_code',
+            'sku',
+            'image',
+            'is_active',
+        ]
+        read_only_fields = ['id', 'display_name']
+
+
 class ProductSerializer(serializers.ModelSerializer):
     spares = SpareSerializer(many=True, required=False)
+    variants = ProductVariantSerializer(many=True, read_only=True)
+    warranty_components = ProductWarrantyComponentSerializer(many=True, read_only=True)
     
     class Meta:
         model = Product
-        fields = ['id', 'name', 'description', 'image', 'created_at', 'spares']
+        fields = [
+            'id',
+            'name',
+            'description',
+            'image',
+            'created_at',
+            'spares',
+            'variants',
+            'warranty_components',
+        ]
         read_only_fields = ['id', 'created_at']
 
     def create(self, validated_data):
@@ -56,27 +152,70 @@ class ProductSerializer(serializers.ModelSerializer):
 
         return instance
 
-class ClientProductSerializer(serializers.ModelSerializer):
-    product = ProductSerializer(read_only=True)
-    client_name = serializers.CharField(source='client.username', read_only=True)
-    has_warranty = serializers.BooleanField(read_only=True)
+
+class ClientProductWarrantyItemSerializer(serializers.ModelSerializer):
     warranty_end_date = serializers.DateField(read_only=True)
     warranty_period_label = serializers.CharField(read_only=True)
+    is_warranty_active = serializers.BooleanField(read_only=True)
+    warranty_status_label = serializers.CharField(read_only=True)
+
+    class Meta:
+        model = ClientProductWarrantyItem
+        fields = [
+            'id',
+            'name',
+            'warranty_start_date',
+            'warranty_period_value',
+            'warranty_period_unit',
+            'warranty_end_date',
+            'warranty_period_label',
+            'coverage_source',
+            'is_current',
+            'is_warranty_active',
+            'warranty_status_label',
+            'replaced_on',
+        ]
+        read_only_fields = fields
+
+
+class ClientProductSerializer(serializers.ModelSerializer):
+    product = ProductSerializer(read_only=True)
+    variant = ProductVariantSerializer(read_only=True)
+    client_name = serializers.CharField(source='client.username', read_only=True)
+    product_display_name = serializers.CharField(read_only=True)
+    assignment_display_name = serializers.CharField(read_only=True)
+    has_warranty = serializers.BooleanField(read_only=True)
+    is_warranty_active = serializers.BooleanField(read_only=True)
+    warranty_end_date = serializers.DateField(read_only=True)
+    warranty_period_label = serializers.CharField(read_only=True)
+    warranty_status_label = serializers.CharField(read_only=True)
+    warranty_component_summary = serializers.CharField(read_only=True)
+    warranty_items = ClientProductWarrantyItemSerializer(many=True, read_only=True)
     
     class Meta:
         model = ClientProduct
         fields = [
             'id',
             'product',
+            'variant',
+            'product_display_name',
+            'assignment_display_name',
             'client_name',
+            'installation_label',
+            'installation_address',
+            'serial_number',
             'assigned_date',
             'is_active',
             'has_warranty',
+            'is_warranty_active',
             'warranty_start_date',
             'warranty_period_value',
             'warranty_period_unit',
             'warranty_end_date',
             'warranty_period_label',
+            'warranty_status_label',
+            'warranty_component_summary',
+            'warranty_items',
         ]
 
 

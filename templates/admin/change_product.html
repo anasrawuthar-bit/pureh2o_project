@@ -31,11 +31,11 @@
                                     <div class="card product-card {% if current_assignment and product.id == current_assignment.product.id %}border-warning{% endif %}">
                                         <div class="card-body">
                                             <div class="form-check">
-                                                <input class="form-check-input" type="radio" name="product_id" value="{{ product.id }}" id="product{{ product.id }}" {% if selected_product_id|stringformat:"s" == product.id|stringformat:"s" %}checked{% endif %} {% if current_assignment and product.id == current_assignment.product.id %}disabled{% endif %}>
+                                                <input class="form-check-input" type="radio" name="product_id" value="{{ product.id }}" id="product{{ product.id }}" {% if selected_product_id|stringformat:"s" == product.id|stringformat:"s" %}checked{% endif %}>
                                                 <label class="form-check-label w-100" for="product{{ product.id }}">
                                                     <div class="d-flex align-items-center">
-                                                        {% if product.image %}
-                                                            <img src="{{ product.image.url }}" class="rounded me-3" style="width: 60px; height: 60px; object-fit: cover;" onerror="this.onerror=null;this.src='{{ company_logo }}';this.style.objectFit='contain';this.style.background='#fff';">
+                                                        {% if product.primary_image %}
+                                                            <img src="{{ product.primary_image.url }}" class="rounded me-3" style="width: 60px; height: 60px; object-fit: cover;" onerror="this.onerror=null;this.src='{{ company_logo }}';this.style.objectFit='contain';this.style.background='#fff';">
                                                         {% else %}
                                                             <img src="{{ company_logo }}" class="rounded me-3" style="width: 60px; height: 60px; object-fit: contain; background: #fff;">
                                                         {% endif %}
@@ -45,6 +45,30 @@
                                                             <small class="text-muted">{{ product.spares.count }} spare parts</small>
                                                             {% if current_assignment and product.id == current_assignment.product.id %}
                                                                 <span class="badge bg-warning ms-2">Currently Assigned</span>
+                                                            {% endif %}
+                                                            {% if product.variants.all %}
+                                                                <div class="variant-choice-list mt-2">
+                                                                    {% for variant in product.variants.all %}
+                                                                        <label class="variant-choice {% if not variant.is_active %}variant-choice-disabled{% endif %}">
+                                                                            <input
+                                                                                type="radio"
+                                                                                name="variant_id"
+                                                                                value="{{ variant.id }}"
+                                                                                data-change-variant-input
+                                                                                data-variant-product-id="{{ product.id }}"
+                                                                                {% if selected_variant_id|stringformat:"s" == variant.id|stringformat:"s" %}checked{% endif %}
+                                                                                {% if not variant.is_active or current_assignment.variant_id == variant.id %}disabled{% endif %}
+                                                                            >
+                                                                            {% if variant.image %}
+                                                                                <img src="{{ variant.image.url }}" class="variant-choice-photo" alt="{{ variant.name }}">
+                                                                            {% endif %}
+                                                                            <span>{{ variant.name }}</span>
+                                                                            {% if current_assignment.variant_id == variant.id %}
+                                                                                <small class="text-muted">Current</small>
+                                                                            {% endif %}
+                                                                        </label>
+                                                                    {% endfor %}
+                                                                </div>
                                                             {% endif %}
                                                         </div>
                                                     </div>
@@ -142,13 +166,20 @@
             </div>
             <div class="card-body">
                 <div class="text-center mb-3">
-                    {% if current_assignment.product.image %}
-                        <img src="{{ current_assignment.product.image.url }}" class="img-fluid rounded" style="max-height: 100px;" onerror="this.onerror=null;this.src='{{ company_logo }}';this.style.objectFit='contain';this.style.background='#fff';">
+                    {% if current_assignment.variant_id and current_assignment.variant.image %}
+                        <img src="{{ current_assignment.variant.image.url }}" class="img-fluid rounded" style="max-height: 100px;" onerror="this.onerror=null;this.src='{{ company_logo }}';this.style.objectFit='contain';this.style.background='#fff';">
+                    {% elif current_assignment.product.primary_image %}
+                        <img src="{{ current_assignment.product.primary_image.url }}" class="img-fluid rounded" style="max-height: 100px;" onerror="this.onerror=null;this.src='{{ company_logo }}';this.style.objectFit='contain';this.style.background='#fff';">
                     {% else %}
                         <img src="{{ company_logo }}" class="img-fluid rounded" style="max-height: 100px; object-fit: contain; background: #fff;">
                     {% endif %}
                 </div>
-                <h6 class="text-center">{{ current_assignment.product.name }}</h6>
+                <h6 class="text-center">{{ current_assignment.assignment_display_name }}</h6>
+                {% if current_assignment.variant_id %}
+                    <div class="text-center text-muted small mb-2">
+                        {{ current_assignment.variant.name }}
+                    </div>
+                {% endif %}
                 <p class="text-center text-muted small">{{ current_assignment.product.description|truncatewords:10 }}</p>
                 
                 <div class="mb-2">
@@ -195,5 +226,91 @@
     border-color: #0d6efd !important;
     background-color: rgba(13, 110, 253, 0.05);
 }
+
+.variant-choice-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+}
+
+.variant-choice {
+    border: 1px solid #d7e5f4;
+    border-radius: 999px;
+    padding: 0.25rem 0.5rem;
+    background: #fff;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 0.78rem;
+    font-weight: 700;
+}
+
+.variant-choice input {
+    margin: 0;
+}
+
+.variant-choice-disabled {
+    opacity: 0.48;
+}
+
+.variant-swatch {
+    width: 14px;
+    height: 14px;
+    border-radius: 999px;
+    border: 1px solid rgba(15, 35, 55, 0.22);
+}
+
+.variant-choice-photo {
+    width: 30px;
+    height: 30px;
+    border-radius: 6px;
+    object-fit: cover;
+}
 </style>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const productInputs = Array.from(document.querySelectorAll('input[name="product_id"]'));
+    const variantInputs = Array.from(document.querySelectorAll('[data-change-variant-input]'));
+
+    function syncVariantAvailability(productId) {
+        variantInputs.forEach(function (input) {
+            const label = input.closest('.variant-choice');
+            const isVisible = input.dataset.variantProductId === String(productId);
+            if (label) {
+                label.classList.toggle('border-primary', isVisible && input.checked);
+            }
+        });
+    }
+
+    variantInputs.forEach(function (input) {
+        input.addEventListener('change', function () {
+            const productInput = productInputs.find(function (item) {
+                return item.value === input.dataset.variantProductId;
+            });
+            if (productInput) {
+                productInput.checked = true;
+                syncVariantAvailability(productInput.value);
+            }
+        });
+    });
+
+    productInputs.forEach(function (input) {
+        input.addEventListener('change', function () {
+            const availableVariants = variantInputs.filter(function (variantInput) {
+                return variantInput.dataset.variantProductId === input.value && !variantInput.disabled;
+            });
+            if (availableVariants.length === 1) {
+                availableVariants[0].checked = true;
+            }
+            syncVariantAvailability(input.value);
+        });
+    });
+
+    const selectedProduct = productInputs.find(function (input) { return input.checked; });
+    if (selectedProduct) {
+        syncVariantAvailability(selectedProduct.value);
+    }
+});
+</script>
 {% endblock %}

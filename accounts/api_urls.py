@@ -11,6 +11,7 @@ urlpatterns = [
     path('support/contact/', api_views.support_contact_api, name='api_support_contact'),
     path('support/call/', api_views.support_call_api, name='api_support_call'),
     path('admin/clients/', api_views.admin_clients_api, name='api_admin_clients'),
+    path('admin/clients/create/', api_views.create_admin_client_api, name='api_create_admin_client'),
     path('admin/reports/', api_views.admin_reports_api, name='api_admin_reports'),
     path(
         'admin/clients/<int:client_id>/assign-product/',
@@ -21,6 +22,11 @@ urlpatterns = [
         'admin/clients/<int:client_id>/remove-assignment/',
         api_views.remove_assignment_api,
         name='api_remove_assignment',
+    ),
+    path(
+        'admin/clients/<int:client_id>/update/',
+        api_views.update_admin_client_api,
+        name='api_update_admin_client',
     ),
     path(
         'admin/clients/<int:client_id>/toggle-status/',

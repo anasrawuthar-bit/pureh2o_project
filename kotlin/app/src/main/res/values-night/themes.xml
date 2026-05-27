@@ -1,19 +1,16 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <!-- Base application theme. -->
-    <style name="Theme.Pureh20" parent="Theme.MaterialComponents.DayNight.NoActionBar">
-        <!-- Primary brand color. -->
+    <!-- Night theme — same Light theme, no dark mode for now -->
+    <style name="Theme.Pureh20" parent="Theme.MaterialComponents.Light.NoActionBar">
         <item name="colorPrimary">@color/h2o_primary</item>
         <item name="colorPrimaryVariant">@color/h2o_primary_dark</item>
         <item name="colorOnPrimary">@color/white</item>
-        <!-- Secondary brand color. -->
-        <item name="colorSecondary">@color/teal_200</item>
-        <item name="colorSecondaryVariant">@color/teal_200</item>
-        <item name="colorOnSecondary">@color/black</item>
-        <!-- Status bar color. -->
-        <item name="android:fontFamily">sans</item>
-        <item name="android:windowLightStatusBar">false</item>
-        <item name="android:statusBarColor">@color/h2o_primary_dark</item>
-        <item name="android:navigationBarColor">@color/h2o_surface</item>
-        <!-- Customize your theme here. -->
+        <item name="colorSecondary">@color/h2o_accent</item>
+        <item name="colorSecondaryVariant">@color/h2o_primary_dark</item>
+        <item name="colorOnSecondary">@color/white</item>
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:statusBarColor">@color/h2o_background</item>
+        <item name="android:navigationBarColor">@color/h2o_nav_background</item>
+        <item name="android:windowBackground">@color/h2o_background</item>
     </style>
 </resources>

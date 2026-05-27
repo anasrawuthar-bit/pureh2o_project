@@ -72,7 +72,7 @@
                             <div class="fw-semibold">{{ item.active_assignment_count }} active product(s)</div>
                             <div class="mt-1 d-flex flex-wrap gap-1">
                                 {% for assignment in item.product_assignments|slice:":3" %}
-                                <span class="badge bg-light text-dark">{{ assignment.product.name }}</span>
+                                <span class="badge bg-light text-dark">{{ assignment.assignment_display_name }}</span>
                                 {% endfor %}
                                 {% if item.active_assignment_count > 3 %}
                                 <span class="badge bg-secondary">+{{ item.active_assignment_count|add:"-3" }}
@@ -85,7 +85,7 @@
                         </td>
                         <td>
                             {% if item.product_assignment %}
-                            <div class="fw-semibold">{{ item.product_assignment.product.name }}</div>
+                            <div class="fw-semibold">{{ item.product_assignment.assignment_display_name }}</div>
                             <div>{{ item.product_assignment.assigned_date|date:"M d, Y" }}</div>
                             <small class="text-muted">{{ item.product_assignment.assigned_date|date:"H:i" }}
                                 (latest){% if item.product_assignment.has_warranty %} | Warranty until {{ item.product_assignment.warranty_end_date|date:"M d, Y" }}{% endif %}</small>

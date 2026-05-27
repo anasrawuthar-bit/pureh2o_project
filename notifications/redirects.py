@@ -3,6 +3,10 @@ from urllib.parse import quote, urlencode, urlparse
 
 from django.contrib.auth import get_user_model
 from django.urls import reverse
+from accounts.whatsapp_messages import (
+    is_whatsapp_message_enabled,
+    render_whatsapp_reminder_message,
+)
 
 User = get_user_model()
 
@@ -144,17 +148,20 @@ def resolve_notification_client(notification):
 
 
 def build_notification_whatsapp_message(notification, client, company_name):
-    company = (company_name or 'Pure H2O').strip()
-    greeting_name = (client.username or 'Customer').strip()
-    return (
-        f'Hello {greeting_name}, this is {company}. '
-        f'{notification.message} '
-        'Please check your dashboard and confirm replacement if needed.'
+    return render_whatsapp_reminder_message(
+        client_name=getattr(client, 'username', '') or 'Customer',
+        company_name=company_name or 'Pure H2O',
+        spare_name=(notification.title or 'Service reminder').strip(),
+        product_name='your Pure H2O system',
+        reminder_status=(notification.message or '').strip(),
+        support_phone='',
     )
 
 
 def resolve_notification_whatsapp_url(notification, company_name):
     if getattr(notification.user, 'role', None) != 'admin':
+        return ''
+    if not is_whatsapp_message_enabled('reminder'):
         return ''
 
     client = resolve_notification_client(notification)

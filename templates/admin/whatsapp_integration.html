@@ -1,12 +1,12 @@
 {% extends 'admin_base.html' %}
 
-{% block title %}WhatsApp Integration - {{ company_name }}{% endblock %}
-{% block page_title %}WhatsApp Integration{% endblock %}
-{% block mobile_title %}WhatsApp{% endblock %}
+{% block title %}WhatsApp QR - {{ company_name }}{% endblock %}
+{% block page_title %}WhatsApp QR{% endblock %}
+{% block mobile_title %}WhatsApp QR{% endblock %}
 
 {% block breadcrumb %}
 <li class="breadcrumb-item"><a href="{% url 'admin_dashboard' %}">Home</a></li>
-<li class="breadcrumb-item active">WhatsApp Integration</li>
+<li class="breadcrumb-item active">WhatsApp QR</li>
 {% endblock %}
 
 {% block content %}
@@ -15,12 +15,25 @@
         color: #1f2937;
     }
 
-    .wa-header {
+    .wa-header,
+    .wa-panel {
         background: #ffffff;
         border: 1px solid #e5e7eb;
         border-radius: 8px;
-        padding: 1.25rem;
         box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
+    }
+
+    .wa-header {
+        padding: 1.25rem;
+    }
+
+    .wa-panel-header {
+        padding: 1rem 1.25rem;
+        border-bottom: 1px solid #eef2f7;
+    }
+
+    .wa-panel-body {
+        padding: 1.25rem;
     }
 
     .wa-status-badge {
@@ -29,8 +42,8 @@
         gap: .45rem;
         border-radius: 999px;
         padding: .45rem .75rem;
-        font-weight: 700;
         font-size: .86rem;
+        font-weight: 700;
         white-space: nowrap;
     }
 
@@ -39,63 +52,19 @@
         color: #166534;
     }
 
-    .wa-status-warning {
+    .wa-status-waiting {
         background: #fef3c7;
         color: #92400e;
+    }
+
+    .wa-status-offline {
+        background: #fee2e2;
+        color: #991b1b;
     }
 
     .wa-status-muted {
         background: #f1f5f9;
         color: #475569;
-    }
-
-    .wa-metric {
-        background: #ffffff;
-        border: 1px solid #e5e7eb;
-        border-radius: 8px;
-        padding: .95rem 1rem;
-        min-height: 86px;
-    }
-
-    .wa-metric small {
-        color: #64748b;
-        display: block;
-        margin-bottom: .25rem;
-    }
-
-    .wa-metric strong {
-        display: block;
-        color: #111827;
-        overflow-wrap: anywhere;
-    }
-
-    .wa-panel {
-        background: #ffffff;
-        border: 1px solid #e5e7eb;
-        border-radius: 8px;
-        box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
-    }
-
-    .wa-panel-header {
-        padding: 1.1rem 1.25rem;
-        border-bottom: 1px solid #eef2f7;
-        display: flex;
-        align-items: flex-start;
-        justify-content: space-between;
-        gap: 1rem;
-    }
-
-    .wa-panel-body {
-        padding: 1.25rem;
-    }
-
-    .wa-section-title {
-        display: flex;
-        align-items: center;
-        gap: .55rem;
-        margin-bottom: 0;
-        font-weight: 800;
-        color: #111827;
     }
 
     .wa-icon {
@@ -110,102 +79,178 @@
         flex: 0 0 auto;
     }
 
-    .wa-template-row {
-        border: 1px solid #e5e7eb;
-        border-radius: 8px;
-        padding: 1rem;
-        margin-bottom: .85rem;
-        background: #fbfdff;
-    }
-
-    .wa-template-row:last-child {
-        margin-bottom: 0;
-    }
-
-    .wa-switch-label {
+    .wa-section-title {
         display: flex;
         align-items: center;
-        justify-content: space-between;
-        gap: 1rem;
-        margin-bottom: .85rem;
+        gap: .55rem;
+        margin-bottom: 0;
+        color: #111827;
+        font-weight: 800;
     }
 
-    .wa-actions {
+    .wa-qr-frame {
+        width: min(100%, 360px);
+        min-height: 360px;
         display: grid;
-        gap: .75rem;
+        place-items: center;
+        margin: 0 auto;
+        border: 1px dashed #cbd5e1;
+        border-radius: 8px;
+        background: #f8fafc;
+        padding: 1rem;
     }
 
-    .wa-actions .btn {
-        justify-content: center;
+    .wa-qr-frame img {
+        width: min(100%, 320px);
+        height: auto;
+        border-radius: 8px;
+        background: #ffffff;
+        padding: .5rem;
+        box-shadow: 0 10px 30px rgba(15, 23, 42, 0.1);
     }
 
-    .wa-template-table th {
+    .wa-empty {
+        max-width: 285px;
+        text-align: center;
         color: #64748b;
-        font-size: .78rem;
-        text-transform: uppercase;
-        letter-spacing: 0;
-        white-space: nowrap;
     }
 
-    .wa-template-table td {
-        vertical-align: middle;
+    .wa-status-card {
+        border-radius: 8px;
+        border: 1px solid #e2e8f0;
+        background: #f8fafc;
+        padding: 1rem;
     }
 
-    .wa-chip {
+    .wa-status-main {
+        display: flex;
+        gap: .85rem;
+        align-items: flex-start;
+    }
+
+    .wa-status-icon-large {
+        width: 42px;
+        height: 42px;
         display: inline-flex;
         align-items: center;
-        gap: .35rem;
-        border: 1px solid #d1fae5;
-        background: #ecfdf5;
-        color: #047857;
-        border-radius: 999px;
-        padding: .22rem .55rem;
-        font-size: .75rem;
-        font-weight: 700;
-        margin-top: .3rem;
-        margin-right: .25rem;
+        justify-content: center;
+        border-radius: 8px;
+        flex: 0 0 auto;
+        background: #f1f5f9;
+        color: #475569;
     }
 
-    .wa-table-actions {
+    .wa-status-icon-large.ready {
+        background: #dcfce7;
+        color: #166534;
+    }
+
+    .wa-status-icon-large.waiting {
+        background: #fef3c7;
+        color: #92400e;
+    }
+
+    .wa-status-icon-large.offline {
+        background: #fee2e2;
+        color: #991b1b;
+    }
+
+    .wa-status-title {
+        color: #0f172a;
+        font-weight: 800;
+        line-height: 1.25;
+    }
+
+    .wa-status-message {
+        color: #64748b;
+        margin-top: .2rem;
+        font-size: .92rem;
+    }
+
+    .wa-step-list {
+        display: grid;
+        gap: .55rem;
+        margin-top: 1rem;
+    }
+
+    .wa-step {
         display: flex;
-        justify-content: flex-end;
+        align-items: center;
+        gap: .55rem;
+        color: #64748b;
+        font-weight: 700;
+        font-size: .9rem;
+    }
+
+    .wa-step-dot {
+        width: 12px;
+        height: 12px;
+        border-radius: 999px;
+        border: 2px solid #cbd5e1;
+        background: #ffffff;
+        flex: 0 0 auto;
+    }
+
+    .wa-step.done {
+        color: #166534;
+    }
+
+    .wa-step.done .wa-step-dot {
+        border-color: #22c55e;
+        background: #22c55e;
+    }
+
+    .wa-step.active {
+        color: #92400e;
+    }
+
+    .wa-step.active .wa-step-dot {
+        border-color: #f59e0b;
+        background: #f59e0b;
+    }
+
+    .wa-step.error {
+        color: #991b1b;
+    }
+
+    .wa-step.error .wa-step-dot {
+        border-color: #ef4444;
+        background: #ef4444;
+    }
+
+    .wa-status-alert {
+        margin-top: 1rem;
+        border-radius: 8px;
+        background: #fff1f2;
+        border: 1px solid #fecdd3;
+        color: #9f1239;
+        padding: .75rem;
+        font-size: .88rem;
+        overflow-wrap: anywhere;
+    }
+
+    .wa-last-check {
+        margin-top: .85rem;
+        color: #94a3b8;
+        font-size: .8rem;
+    }
+
+    .wa-placeholder-list {
+        display: flex;
         flex-wrap: wrap;
         gap: .4rem;
     }
 
-    .wa-empty {
-        border: 1px dashed #cbd5e1;
-        border-radius: 8px;
-        padding: 1.25rem;
-        background: #f8fafc;
-    }
-
-    .wa-draft-grid {
-        display: grid;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: 1rem;
-        margin-bottom: 1.25rem;
-    }
-
-    .wa-draft {
-        border: 1px solid #e5e7eb;
-        border-radius: 8px;
-        background: #fbfdff;
-        padding: 1rem;
-        min-width: 0;
-    }
-
-    .wa-draft textarea {
-        background: #ffffff;
-        color: #111827;
-        border: 1px solid #d1d5db;
-        border-radius: 8px;
-        padding: .85rem;
-        font-size: .9rem;
-        width: 100%;
-        min-height: 190px;
-        resize: vertical;
-        margin-bottom: .85rem;
+    .wa-placeholder {
+        display: inline-flex;
+        align-items: center;
+        border: 1px solid #d1fae5;
+        border-radius: 999px;
+        background: #ecfdf5;
+        color: #047857;
+        padding: .2rem .5rem;
+        font-size: .76rem;
+        font-weight: 700;
     }
 
     @media (max-width: 767.98px) {
@@ -215,264 +260,248 @@
             padding: 1rem;
         }
 
-        .wa-panel-header,
-        .wa-switch-label {
-            align-items: stretch;
-            flex-direction: column;
-        }
-
-        .wa-table-actions {
-            justify-content: flex-start;
-        }
-
-        .wa-draft-grid {
-            grid-template-columns: 1fr;
+        .wa-qr-frame {
+            min-height: 300px;
         }
     }
 </style>
 
-<div class="wa-page">
+<div
+    class="wa-page"
+    id="waBridgePage"
+    data-status-url="{% url 'whatsapp_bridge_status' %}"
+>
     <div class="wa-header mb-4">
         <div class="d-flex justify-content-between align-items-start flex-wrap gap-3">
             <div>
-                <h2 class="fw-bold text-dark mb-1">WhatsApp Integration</h2>
-                <p class="text-muted mb-0">Meta Cloud API credentials, delivery templates, and live test tools.</p>
+                <h2 class="fw-bold text-dark mb-1">WhatsApp QR Login</h2>
+                <p class="text-muted mb-0">Scan this code with the WhatsApp account that should send client messages.</p>
             </div>
-            <span class="wa-status-badge {% if whatsapp_config_status.is_ready %}wa-status-ready{% elif whatsapp_config_status.any_message_enabled %}wa-status-warning{% else %}wa-status-muted{% endif %}">
-                {% if whatsapp_config_status.is_ready %}
-                    <i class="fas fa-circle-check"></i>Ready to send
-                {% elif whatsapp_config_status.any_message_enabled %}
-                    <i class="fas fa-triangle-exclamation"></i>Setup pending
-                {% else %}
-                    <i class="fas fa-circle-minus"></i>Disabled
-                {% endif %}
+            <span class="wa-status-badge wa-status-muted" id="waStatusBadge">
+                <i class="fas fa-circle-notch fa-spin"></i>
+                <span id="waStatusLabel">Checking bridge</span>
             </span>
         </div>
     </div>
 
-    <div class="row g-3 mb-4">
-        <div class="col-md-3 col-sm-6">
-            <div class="wa-metric">
-                <small>Phone Number ID</small>
-                <strong>{{ support_settings.whatsapp_phone_number_id|default:'Not set' }}</strong>
-            </div>
-        </div>
-        <div class="col-md-3 col-sm-6">
-            <div class="wa-metric">
-                <small>Business Account ID</small>
-                <strong>{{ support_settings.whatsapp_business_account_id|default:'Not set' }}</strong>
-            </div>
-        </div>
-        <div class="col-md-3 col-sm-6">
-            <div class="wa-metric">
-                <small>Saved Templates</small>
-                <strong>{{ whatsapp_templates|length }} imported</strong>
-            </div>
-        </div>
-        <div class="col-md-3 col-sm-6">
-            <div class="wa-metric">
-                <small>Reminder Lead</small>
-                <strong>{{ support_settings.spare_whatsapp_reminder_lead_days|default:30 }} day(s)</strong>
-            </div>
-        </div>
-    </div>
-
     <div class="row g-4 align-items-start">
-        <div class="col-xl-8">
-            <form method="post" class="wa-panel">
-                {% csrf_token %}
+        <div class="col-xl-7">
+            <div class="wa-panel">
                 <div class="wa-panel-header">
-                    <div>
-                        <h5 class="wa-section-title"><span class="wa-icon"><i class="fab fa-whatsapp"></i></span>Cloud API Settings</h5>
-                        <p class="text-muted small mb-0 mt-2">Credentials are used for template import, connection checks, and automated delivery.</p>
-                    </div>
-                    <button type="submit" class="btn btn-primary">
-                        <i class="fas fa-save me-1"></i>Save Settings
-                    </button>
+                    <h5 class="wa-section-title">
+                        <span class="wa-icon"><i class="fab fa-whatsapp"></i></span>
+                        Pair Device
+                    </h5>
                 </div>
-
                 <div class="wa-panel-body">
-                    <div class="row g-3">
-                        <div class="col-lg-6">
-                            <label class="form-label" for="whatsapp_business_account_id">WhatsApp Business Account ID</label>
-                            <input
-                                type="text"
-                                class="form-control"
-                                id="whatsapp_business_account_id"
-                                name="whatsapp_business_account_id"
-                                value="{{ form_data.whatsapp_business_account_id|default:support_settings.whatsapp_business_account_id|default:whatsapp_config_status.business_account_id|default:'' }}"
-                                placeholder="Enter WABA ID"
-                            >
-                        </div>
-                        <div class="col-lg-6">
-                            <label class="form-label" for="whatsapp_phone_number_id">Phone Number ID</label>
-                            <input
-                                type="text"
-                                class="form-control"
-                                id="whatsapp_phone_number_id"
-                                name="whatsapp_phone_number_id"
-                                value="{{ form_data.whatsapp_phone_number_id|default:support_settings.whatsapp_phone_number_id|default:whatsapp_config_status.phone_number_id|default:'' }}"
-                                placeholder="Enter Phone Number ID"
-                            >
-                        </div>
-                        <div class="col-12">
-                            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
-                                <label class="form-label mb-0" for="whatsapp_access_token">Access Token</label>
-                                {% if whatsapp_config_status.access_token_configured %}
-                                    <span class="badge bg-success-subtle text-success border border-success-subtle">
-                                        <i class="fas fa-lock me-1"></i>Token saved
-                                    </span>
-                                {% endif %}
-                            </div>
-                            <input
-                                type="password"
-                                class="form-control"
-                                id="whatsapp_access_token"
-                                name="whatsapp_access_token"
-                                value=""
-                                placeholder="{% if whatsapp_config_status.access_token_saved_in_profile %}Saved token will stay unless you replace it{% elif whatsapp_config_status.access_token_configured %}Token is coming from environment{% else %}Paste Meta access token{% endif %}"
-                                autocomplete="new-password"
-                            >
-                            <small class="text-muted">
-                                {% if whatsapp_config_status.access_token_configured %}
-                                    The saved token is hidden for security. Leave this blank to keep it, or paste a new token to replace it.
-                                {% else %}
-                                    Paste a Meta access token, then save settings.
-                                {% endif %}
-                            </small>
+                    <div class="wa-qr-frame">
+                        <img
+                            id="waQrImage"
+                            src="{{ bridge_status.qrDataUrl|default:'' }}"
+                            alt="WhatsApp login QR code"
+                            {% if not bridge_status.qrDataUrl %}hidden{% endif %}
+                        >
+                        <div class="wa-empty" id="waQrEmpty" {% if bridge_status.qrDataUrl %}hidden{% endif %}>
+                            <i class="fab fa-whatsapp fa-2x mb-3 text-success"></i>
+                            <div class="fw-semibold text-dark mb-1" id="waQrEmptyTitle">Waiting for QR</div>
+                            <div id="waQrEmptyText">Keep the bridge running while WhatsApp Web prepares the session.</div>
                         </div>
                     </div>
 
-                    <hr class="my-4">
-
-                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
-                        <div>
-                            <h5 class="mb-1">Delivery Templates</h5>
-                            <p class="text-muted small mb-0">Each message type can use a separate approved Meta template.</p>
-                        </div>
-                        <span class="badge bg-light text-dark border">
-                            WABA {% if whatsapp_config_status.business_account_id_configured %}configured{% else %}missing{% endif %}
-                            | Phone ID {% if whatsapp_config_status.phone_number_id_configured %}configured{% else %}missing{% endif %}
-                            | Token {% if whatsapp_config_status.access_token_configured %}configured{% else %}missing{% endif %}
-                        </span>
+                    <div class="d-flex flex-wrap gap-2 justify-content-center mt-3">
+                        <form method="post" action="{% url 'whatsapp_bridge_restart' %}">
+                            {% csrf_token %}
+                            <button type="submit" class="btn btn-outline-primary">
+                                <i class="fas fa-rotate me-1"></i>Regenerate QR
+                            </button>
+                        </form>
+                        <form method="post" action="{% url 'whatsapp_bridge_logout' %}">
+                            {% csrf_token %}
+                            <button type="submit" class="btn btn-outline-danger">
+                                <i class="fas fa-right-from-bracket me-1"></i>Disconnect WhatsApp
+                            </button>
+                        </form>
                     </div>
-
-                    <div class="wa-template-row">
-                        <div class="wa-switch-label">
-                            <div>
-                                <h6 class="mb-1">Product Assignment</h6>
-                                <small class="text-muted">Sent after assigning a product.</small>
-                            </div>
-                            <div class="form-check form-switch m-0">
-                                <input class="form-check-input" type="checkbox" role="switch" id="spare_whatsapp_assignment_enabled" name="spare_whatsapp_assignment_enabled" {% if form_data %}{% if form_data.spare_whatsapp_assignment_enabled == 'on' %}checked{% endif %}{% elif support_settings.spare_whatsapp_assignment_enabled %}checked{% endif %}>
-                            </div>
-                        </div>
-                        <div class="row g-3">
-                            <div class="col-md-8">
-                                <label class="form-label" for="spare_whatsapp_assignment_template_name">Template Name</label>
-                                <input type="text" class="form-control" id="spare_whatsapp_assignment_template_name" name="spare_whatsapp_assignment_template_name" value="{{ form_data.spare_whatsapp_assignment_template_name|default:support_settings.spare_whatsapp_assignment_template_name|default:'' }}" placeholder="hello_world">
-                            </div>
-                            <div class="col-md-4">
-                                <label class="form-label" for="spare_whatsapp_assignment_template_language">Language</label>
-                                <input type="text" class="form-control" id="spare_whatsapp_assignment_template_language" name="spare_whatsapp_assignment_template_language" value="{{ form_data.spare_whatsapp_assignment_template_language|default:support_settings.spare_whatsapp_assignment_template_language|default:'en_US' }}" placeholder="en_US">
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="wa-template-row">
-                        <div class="wa-switch-label">
-                            <div>
-                                <h6 class="mb-1">Replacement Completed</h6>
-                                <small class="text-muted">Sent after a spare replacement is marked complete.</small>
-                            </div>
-                            <div class="form-check form-switch m-0">
-                                <input class="form-check-input" type="checkbox" role="switch" id="spare_whatsapp_replacement_enabled" name="spare_whatsapp_replacement_enabled" {% if form_data %}{% if form_data.spare_whatsapp_replacement_enabled == 'on' %}checked{% endif %}{% elif support_settings.spare_whatsapp_replacement_enabled %}checked{% endif %}>
-                            </div>
-                        </div>
-                        <div class="row g-3">
-                            <div class="col-md-8">
-                                <label class="form-label" for="spare_whatsapp_replacement_template_name">Template Name</label>
-                                <input type="text" class="form-control" id="spare_whatsapp_replacement_template_name" name="spare_whatsapp_replacement_template_name" value="{{ form_data.spare_whatsapp_replacement_template_name|default:support_settings.spare_whatsapp_replacement_template_name|default:'' }}" placeholder="job_created_update">
-                            </div>
-                            <div class="col-md-4">
-                                <label class="form-label" for="spare_whatsapp_replacement_template_language">Language</label>
-                                <input type="text" class="form-control" id="spare_whatsapp_replacement_template_language" name="spare_whatsapp_replacement_template_language" value="{{ form_data.spare_whatsapp_replacement_template_language|default:support_settings.spare_whatsapp_replacement_template_language|default:'en_US' }}" placeholder="en">
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="wa-template-row">
-                        <div class="wa-switch-label">
-                            <div>
-                                <h6 class="mb-1">Spare Expiry Reminder</h6>
-                                <small class="text-muted">Sent before the next spare due date.</small>
-                            </div>
-                            <div class="form-check form-switch m-0">
-                                <input class="form-check-input" type="checkbox" role="switch" id="spare_whatsapp_notifications_enabled" name="spare_whatsapp_notifications_enabled" {% if form_data %}{% if form_data.spare_whatsapp_notifications_enabled == 'on' %}checked{% endif %}{% elif support_settings.spare_whatsapp_notifications_enabled %}checked{% endif %}>
-                            </div>
-                        </div>
-                        <div class="row g-3">
-                            <div class="col-md-3">
-                                <label class="form-label" for="spare_whatsapp_reminder_lead_days">Reminder Lead Days</label>
-                                <input type="number" class="form-control" id="spare_whatsapp_reminder_lead_days" name="spare_whatsapp_reminder_lead_days" min="1" max="3650" value="{{ form_data.spare_whatsapp_reminder_lead_days|default:support_settings.spare_whatsapp_reminder_lead_days|default:30 }}">
-                            </div>
-                            <div class="col-md-6">
-                                <label class="form-label" for="spare_whatsapp_template_name">Template Name</label>
-                                <input type="text" class="form-control" id="spare_whatsapp_template_name" name="spare_whatsapp_template_name" value="{{ form_data.spare_whatsapp_template_name|default:support_settings.spare_whatsapp_template_name|default:'' }}" placeholder="job_created_update">
-                            </div>
-                            <div class="col-md-3">
-                                <label class="form-label" for="spare_whatsapp_template_language">Language</label>
-                                <input type="text" class="form-control" id="spare_whatsapp_template_language" name="spare_whatsapp_template_language" value="{{ form_data.spare_whatsapp_template_language|default:support_settings.spare_whatsapp_template_language|default:'en_US' }}" placeholder="en">
-                            </div>
-                        </div>
-                    </div>
-
                 </div>
-            </form>
+            </div>
         </div>
 
-        <div class="col-xl-4">
+        <div class="col-xl-5">
             <div class="wa-panel mb-4">
                 <div class="wa-panel-header">
-                    <div>
-                        <h5 class="wa-section-title"><span class="wa-icon"><i class="fas fa-paper-plane"></i></span>Test Delivery</h5>
-                        <p class="text-muted small mb-0 mt-2">Send a Meta template message to a WhatsApp recipient.</p>
-                    </div>
+                    <h5 class="wa-section-title">
+                        <span class="wa-icon"><i class="fas fa-signal"></i></span>
+                        Connection Status
+                    </h5>
                 </div>
                 <div class="wa-panel-body">
-                    <form method="post" action="{% url 'whatsapp_send_test_message' %}">
+                    <div class="wa-status-card">
+                        <div class="wa-status-main">
+                            <span class="wa-status-icon-large" id="waStatusIcon">
+                                <i class="fas fa-circle-notch fa-spin"></i>
+                            </span>
+                            <div>
+                                <div class="wa-status-title" id="waStatusTitle">Checking connection</div>
+                                <div class="wa-status-message" id="waStatusMessage">
+                                    Please wait while WhatsApp prepares the QR code.
+                                </div>
+                            </div>
+                        </div>
+                        <div class="wa-step-list">
+                            <div class="wa-step" id="waStepBridge">
+                                <span class="wa-step-dot"></span>
+                                <span>Bridge running</span>
+                            </div>
+                            <div class="wa-step" id="waStepQr">
+                                <span class="wa-step-dot"></span>
+                                <span>QR ready</span>
+                            </div>
+                            <div class="wa-step" id="waStepConnected">
+                                <span class="wa-step-dot"></span>
+                                <span>Device connected</span>
+                            </div>
+                        </div>
+                        <div class="wa-status-alert d-none" id="waStatusError"></div>
+                        <div class="wa-last-check" id="waLastCheck">Checking now...</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="wa-panel mb-4">
+                <div class="wa-panel-header">
+                    <h5 class="wa-section-title">
+                        <span class="wa-icon"><i class="fas fa-message"></i></span>
+                        Message Settings
+                    </h5>
+                </div>
+                <div class="wa-panel-body">
+                    <form method="post" action="{% url 'whatsapp_message_settings' %}">
                         {% csrf_token %}
-                        <div class="mb-3">
-                            <label class="form-label" for="test_recipient_phone">Recipient WhatsApp Number</label>
+                        <div class="form-check form-switch mb-3">
                             <input
-                                type="text"
-                                class="form-control"
-                                id="test_recipient_phone"
-                                name="recipient_phone"
-                                value="{{ default_test_recipient_phone|default:'' }}"
-                                placeholder="+91XXXXXXXXXX"
-                                required
+                                class="form-check-input"
+                                type="checkbox"
+                                role="switch"
+                                id="whatsapp_messages_enabled"
+                                name="whatsapp_messages_enabled"
+                                {% if support_settings.whatsapp_messages_enabled %}checked{% endif %}
                             >
+                            <label class="form-check-label fw-semibold" for="whatsapp_messages_enabled">
+                                Enable / Disable WhatsApp message notifications to clients
+                            </label>
+                        </div>
+
+                        <hr>
+
+                        <div class="form-check form-switch mb-2">
+                            <input
+                                class="form-check-input"
+                                type="checkbox"
+                                role="switch"
+                                id="whatsapp_assignment_messages_enabled"
+                                name="whatsapp_assignment_messages_enabled"
+                                {% if support_settings.whatsapp_assignment_messages_enabled %}checked{% endif %}
+                            >
+                            <label class="form-check-label fw-semibold" for="whatsapp_assignment_messages_enabled">
+                                Product assignment message
+                            </label>
                         </div>
                         <div class="mb-3">
-                            <label class="form-label" for="test_message_target">Template Type</label>
-                            <select class="form-select" id="test_message_target" name="message_target">
-                                <option value="assignment">Product Assignment</option>
-                                <option value="replacement">Replacement Completed</option>
-                                <option value="reminder">Spare Expiry Reminder</option>
-                            </select>
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label" for="test_message_text">Test Message Text</label>
                             <textarea
                                 class="form-control"
-                                id="test_message_text"
-                                name="message_text"
-                                rows="4"
-                            >Pure H2O WhatsApp test message. Your Meta Cloud API setup is working.</textarea>
+                                id="whatsapp_assignment_message_template"
+                                name="whatsapp_assignment_message_template"
+                                rows="5"
+                                maxlength="1500"
+                            >{{ support_settings.whatsapp_assignment_message_template }}</textarea>
                         </div>
-                        <button type="submit" class="btn btn-success w-100">
-                            <i class="fab fa-whatsapp me-1"></i>Send Test Message
+                        <div class="wa-placeholder-list mb-2">
+                            {% for placeholder in whatsapp_message_placeholders.assignment %}
+                            <span class="wa-placeholder">{{ placeholder }}</span>
+                            {% endfor %}
+                        </div>
+                        <div class="small text-muted mb-4">
+                            Preview: {{ sample_assignment_message }}
+                        </div>
+
+                        <div class="form-check form-switch mb-2">
+                            <input
+                                class="form-check-input"
+                                type="checkbox"
+                                role="switch"
+                                id="whatsapp_spare_reminder_messages_enabled"
+                                name="whatsapp_spare_reminder_messages_enabled"
+                                {% if support_settings.whatsapp_spare_reminder_messages_enabled %}checked{% endif %}
+                            >
+                            <label class="form-check-label fw-semibold" for="whatsapp_spare_reminder_messages_enabled">
+                                Spare reminder message
+                            </label>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label" for="whatsapp_reminder_lead_days">Send Before Due Date</label>
+                            <div class="input-group">
+                                <input
+                                    class="form-control"
+                                    id="whatsapp_reminder_lead_days"
+                                    name="whatsapp_reminder_lead_days"
+                                    type="number"
+                                    min="0"
+                                    max="365"
+                                    value="{{ support_settings.whatsapp_reminder_lead_days }}"
+                                >
+                                <span class="input-group-text">days</span>
+                            </div>
+                        </div>
+                        <div class="mb-3">
+                            <textarea
+                                class="form-control"
+                                id="whatsapp_reminder_message_template"
+                                name="whatsapp_reminder_message_template"
+                                rows="5"
+                                maxlength="1500"
+                            >{{ support_settings.whatsapp_reminder_message_template }}</textarea>
+                        </div>
+                        <div class="wa-placeholder-list mb-2">
+                            {% for placeholder in whatsapp_message_placeholders.reminder %}
+                            <span class="wa-placeholder">{{ placeholder }}</span>
+                            {% endfor %}
+                        </div>
+                        <div class="small text-muted mb-4">
+                            Preview: {{ sample_reminder_message }}
+                        </div>
+
+                        <div class="form-check form-switch mb-2">
+                            <input
+                                class="form-check-input"
+                                type="checkbox"
+                                role="switch"
+                                id="whatsapp_replacement_messages_enabled"
+                                name="whatsapp_replacement_messages_enabled"
+                                {% if support_settings.whatsapp_replacement_messages_enabled %}checked{% endif %}
+                            >
+                            <label class="form-check-label fw-semibold" for="whatsapp_replacement_messages_enabled">
+                                Spare replacement completed message
+                            </label>
+                        </div>
+                        <div class="mb-3">
+                            <textarea
+                                class="form-control"
+                                id="whatsapp_replacement_message_template"
+                                name="whatsapp_replacement_message_template"
+                                rows="5"
+                                maxlength="1500"
+                            >{{ support_settings.whatsapp_replacement_message_template }}</textarea>
+                        </div>
+                        <div class="wa-placeholder-list mb-2">
+                            {% for placeholder in whatsapp_message_placeholders.replacement %}
+                            <span class="wa-placeholder">{{ placeholder }}</span>
+                            {% endfor %}
+                        </div>
+                        <div class="small text-muted mb-3">
+                            Preview: {{ sample_replacement_message }}
+                        </div>
+                        <button class="btn btn-primary w-100" type="submit">
+                            <i class="fas fa-save me-1"></i>Save Settings
                         </button>
                     </form>
                 </div>
@@ -480,116 +509,269 @@
 
             <div class="wa-panel">
                 <div class="wa-panel-header">
-                    <div>
-                        <h5 class="wa-section-title"><span class="wa-icon"><i class="fas fa-plug"></i></span>Meta Tools</h5>
-                        <p class="text-muted small mb-0 mt-2">Check the account link and refresh approved templates.</p>
-                    </div>
+                    <h5 class="wa-section-title">
+                        <span class="wa-icon"><i class="fas fa-paper-plane"></i></span>
+                        Test Message
+                    </h5>
                 </div>
                 <div class="wa-panel-body">
-                    <div class="wa-actions">
-                        <form method="post" action="{% url 'whatsapp_test_connection' %}">
-                            {% csrf_token %}
-                            <button type="submit" class="btn btn-outline-primary w-100">
-                                <i class="fas fa-plug me-1"></i>Test Connection
-                            </button>
-                        </form>
-                        <form method="post" action="{% url 'whatsapp_import_templates' %}">
-                            {% csrf_token %}
-                            <button type="submit" class="btn btn-outline-secondary w-100">
-                                <i class="fas fa-rotate me-1"></i>Import Templates
-                            </button>
-                        </form>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <div class="wa-panel mt-4">
-        <div class="wa-panel-header">
-            <div>
-                <h5 class="wa-section-title"><span class="wa-icon"><i class="fas fa-layer-group"></i></span>Template Manager</h5>
-                <p class="text-muted small mb-0 mt-2">Edit the template body drafts here and assign imported templates below.</p>
-            </div>
-            <span class="badge bg-light text-dark border">{{ whatsapp_templates|length }} template(s)</span>
-        </div>
-        <div class="wa-panel-body">
-            <div class="wa-draft-grid">
-                {% for draft in whatsapp_template_drafts %}
-                <div class="wa-draft">
-                    <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
-                        <div>
-                            <h6 class="mb-1">{{ draft.label }}</h6>
+                    <form method="post" action="{% url 'whatsapp_bridge_send_test' %}">
+                        {% csrf_token %}
+                        <div class="mb-3">
+                            <label class="form-label" for="recipient_phone">Recipient WhatsApp Number</label>
+                            <input
+                                class="form-control"
+                                id="recipient_phone"
+                                name="recipient_phone"
+                                placeholder="+919876543210"
+                                required
+                            >
                         </div>
-                    </div>
-                    <label class="form-label small fw-semibold" for="template_draft_{{ draft.target }}">Template Body</label>
-                    <textarea class="form-control" id="template_draft_{{ draft.target }}" spellcheck="false">{{ draft.body }}</textarea>
-                    <small class="text-muted d-block">Available variables: {{ draft.variables }}</small>
+                        <div class="mb-3">
+                            <label class="form-label" for="message_text">Message</label>
+                            <textarea class="form-control" id="message_text" name="message_text" rows="4">{{ sample_reminder_message }}</textarea>
+                        </div>
+                        <button class="btn btn-success w-100" id="waSendButton" type="submit">
+                            <i class="fab fa-whatsapp me-1"></i>Send Test Message
+                        </button>
+                    </form>
                 </div>
-                {% endfor %}
             </div>
-
-            {% if whatsapp_templates %}
-            <div class="table-responsive">
-                <table class="table wa-template-table align-middle mb-0">
-                    <thead>
-                        <tr>
-                            <th>Name</th>
-                            <th>Language</th>
-                            <th>Category</th>
-                            <th>Status</th>
-                            <th class="text-end">Set Template For</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for template in whatsapp_templates %}
-                        <tr>
-                            <td>
-                                <div class="fw-semibold">{{ template.name }}</div>
-                                {% if support_settings.spare_whatsapp_assignment_template_name == template.name and support_settings.spare_whatsapp_assignment_template_language == template.language %}
-                                <span class="wa-chip"><i class="fas fa-check"></i>Assignment</span>
-                                {% endif %}
-                                {% if support_settings.spare_whatsapp_replacement_template_name == template.name and support_settings.spare_whatsapp_replacement_template_language == template.language %}
-                                <span class="wa-chip"><i class="fas fa-check"></i>Replacement</span>
-                                {% endif %}
-                                {% if support_settings.spare_whatsapp_template_name == template.name and support_settings.spare_whatsapp_template_language == template.language %}
-                                <span class="wa-chip"><i class="fas fa-check"></i>Reminder</span>
-                                {% endif %}
-                            </td>
-                            <td>{{ template.language }}</td>
-                            <td>{{ template.category|default:'-' }}</td>
-                            <td>{{ template.status|default:'-' }}</td>
-                            <td>
-                                <div class="wa-table-actions">
-                                    <form method="post" action="{% url 'whatsapp_use_template' template.id %}">
-                                        {% csrf_token %}
-                                        <input type="hidden" name="template_target" value="assignment">
-                                        <button type="submit" class="btn btn-sm btn-outline-primary">Assignment</button>
-                                    </form>
-                                    <form method="post" action="{% url 'whatsapp_use_template' template.id %}">
-                                        {% csrf_token %}
-                                        <input type="hidden" name="template_target" value="replacement">
-                                        <button type="submit" class="btn btn-sm btn-outline-primary">Replacement</button>
-                                    </form>
-                                    <form method="post" action="{% url 'whatsapp_use_template' template.id %}">
-                                        {% csrf_token %}
-                                        <input type="hidden" name="template_target" value="reminder">
-                                        <button type="submit" class="btn btn-sm btn-outline-primary">Reminder</button>
-                                    </form>
-                                </div>
-                            </td>
-                        </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-            </div>
-            {% else %}
-            <div class="wa-empty">
-                <h6 class="mb-1">No imported templates yet</h6>
-                <p class="text-muted mb-0">Save credentials, then run Import Templates to load approved templates.</p>
-            </div>
-            {% endif %}
         </div>
     </div>
 </div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    (function () {
+        const page = document.getElementById('waBridgePage');
+        if (!page) {
+            return;
+        }
+
+        const statusUrl = page.dataset.statusUrl;
+        const badge = document.getElementById('waStatusBadge');
+        const qrImage = document.getElementById('waQrImage');
+        const qrEmpty = document.getElementById('waQrEmpty');
+        const qrEmptyTitle = document.getElementById('waQrEmptyTitle');
+        const qrEmptyText = document.getElementById('waQrEmptyText');
+        const statusIcon = document.getElementById('waStatusIcon');
+        const statusTitle = document.getElementById('waStatusTitle');
+        const statusMessage = document.getElementById('waStatusMessage');
+        const statusError = document.getElementById('waStatusError');
+        const lastCheck = document.getElementById('waLastCheck');
+        const stepBridge = document.getElementById('waStepBridge');
+        const stepQr = document.getElementById('waStepQr');
+        const stepConnected = document.getElementById('waStepConnected');
+        const sendButton = document.getElementById('waSendButton');
+
+        function cleanError(message) {
+            const text = String(message || '').trim();
+            if (!text || text.startsWith('Loading WhatsApp Web:')) {
+                return '';
+            }
+            if (text.includes('browser is already running') || text.includes('userDataDir')) {
+                return 'WhatsApp Web is already open in another Chrome window. Close that window or stop the older bridge process, then click Regenerate QR.';
+            }
+            return text;
+        }
+
+        function describeStatus(data) {
+            const loadingText = String(data.lastError || '').startsWith('Loading WhatsApp Web:')
+                ? String(data.lastError).replace('Loading WhatsApp Web:', '').trim()
+                : '';
+
+            if (data.connected) {
+                return {
+                    kind: 'ready',
+                    badgeClass: 'wa-status-ready',
+                    iconClass: 'fas fa-circle-check',
+                    badgeText: 'Connected',
+                    title: 'WhatsApp connected',
+                    message: 'Messages can be sent from this linked device.',
+                };
+            }
+            if (data.status === 'offline' || data.ok === false) {
+                return {
+                    kind: 'offline',
+                    badgeClass: 'wa-status-offline',
+                    iconClass: 'fas fa-circle-exclamation',
+                    badgeText: 'Bridge offline',
+                    title: 'Bridge not running',
+                    message: 'Start the WhatsApp bridge and this page will load the QR automatically.',
+                };
+            }
+            if (data.status === 'initialize_failed') {
+                return {
+                    kind: 'offline',
+                    badgeClass: 'wa-status-offline',
+                    iconClass: 'fas fa-triangle-exclamation',
+                    badgeText: 'Needs attention',
+                    title: 'QR not generated',
+                    message: cleanError(data.lastError) || 'WhatsApp Web could not start. Click Regenerate QR after closing any older bridge window.',
+                };
+            }
+            if (data.qrDataUrl || data.qrAvailable || data.status === 'qr') {
+                return {
+                    kind: 'waiting',
+                    badgeClass: 'wa-status-waiting',
+                    iconClass: 'fas fa-qrcode',
+                    badgeText: 'Scan QR',
+                    title: 'Scan the QR code',
+                    message: 'Open WhatsApp, go to Linked devices, then scan this code.',
+                };
+            }
+            if (data.initializing || data.status === 'restarted' || data.status === 'logged_out') {
+                return {
+                    kind: '',
+                    badgeClass: 'wa-status-muted',
+                    iconClass: 'fas fa-circle-notch fa-spin',
+                    badgeText: 'Generating QR',
+                    title: 'Generating QR',
+                    message: loadingText || 'WhatsApp Web is starting. The QR code should appear in a few seconds.',
+                };
+            }
+            if (data.status === 'authenticated') {
+                return {
+                    kind: 'waiting',
+                    badgeClass: 'wa-status-waiting',
+                    iconClass: 'fas fa-link',
+                    badgeText: 'Connecting',
+                    title: 'Device authenticated',
+                    message: 'WhatsApp accepted the scan and is finishing the connection.',
+                };
+            }
+            return {
+                kind: '',
+                badgeClass: 'wa-status-muted',
+                iconClass: 'fas fa-circle-notch fa-spin',
+                badgeText: 'Preparing',
+                title: 'Preparing QR',
+                message: loadingText || 'Keep this page open while WhatsApp prepares the login code.',
+            };
+        }
+
+        function setBadge(data) {
+            const status = describeStatus(data);
+            badge.className = 'wa-status-badge ';
+            badge.className += status.badgeClass;
+            badge.innerHTML = '<i class="' + status.iconClass + '"></i><span id="waStatusLabel">' + status.badgeText + '</span>';
+        }
+
+        function updateStep(element, state) {
+            element.className = 'wa-step';
+            if (state) {
+                element.classList.add(state);
+            }
+        }
+
+        function renderStatus(data) {
+            const status = describeStatus(data);
+            const error = cleanError(data.lastError);
+            const bridgeRunning = data.ok !== false && data.status !== 'offline';
+            const qrReady = Boolean(data.qrDataUrl || data.qrAvailable || data.status === 'qr');
+
+            setBadge(data);
+            sendButton.disabled = !data.connected;
+            statusIcon.className = 'wa-status-icon-large ' + status.kind;
+            statusIcon.innerHTML = '<i class="' + status.iconClass + '"></i>';
+            statusTitle.textContent = status.title;
+            statusMessage.textContent = status.message;
+            lastCheck.textContent = 'Last checked ' + new Date().toLocaleTimeString([], {
+                hour: '2-digit',
+                minute: '2-digit',
+                second: '2-digit',
+            });
+
+            updateStep(stepBridge, bridgeRunning ? 'done' : 'error');
+            if (data.connected) {
+                updateStep(stepQr, 'done');
+                updateStep(stepConnected, 'done');
+            } else if (qrReady) {
+                updateStep(stepQr, 'active');
+                updateStep(stepConnected, '');
+            } else if (data.status === 'initialize_failed' || data.status === 'offline' || data.ok === false) {
+                updateStep(stepQr, 'error');
+                updateStep(stepConnected, '');
+            } else {
+                updateStep(stepQr, 'active');
+                updateStep(stepConnected, '');
+            }
+
+            if (error && !data.connected) {
+                statusError.textContent = error;
+                statusError.classList.remove('d-none');
+            } else {
+                statusError.textContent = '';
+                statusError.classList.add('d-none');
+            }
+
+            if (data.qrDataUrl) {
+                qrImage.src = data.qrDataUrl;
+                qrImage.hidden = false;
+                qrEmpty.hidden = true;
+            } else {
+                qrImage.hidden = true;
+                qrEmpty.hidden = false;
+                if (data.connected) {
+                    qrEmptyTitle.textContent = 'Connected';
+                    qrEmptyText.textContent = 'The saved WhatsApp session is ready to send messages.';
+                } else if (data.status === 'offline' || data.ok === false) {
+                    qrEmptyTitle.textContent = 'Bridge offline';
+                    qrEmptyText.textContent = 'Start the local bridge, then this page will pick up the QR automatically.';
+                } else if (data.status === 'initialize_failed') {
+                    qrEmptyTitle.textContent = 'QR not generated';
+                    qrEmptyText.textContent = cleanError(data.lastError) || 'Close any older WhatsApp bridge window, then click Regenerate QR.';
+                } else if (data.status === 'authenticated') {
+                    qrEmptyTitle.textContent = 'Connecting';
+                    qrEmptyText.textContent = 'WhatsApp accepted the scan and is finishing the connection.';
+                } else {
+                    qrEmptyTitle.textContent = 'Generating QR';
+                    qrEmptyText.textContent = 'WhatsApp Web is preparing a login code.';
+                }
+            }
+        }
+
+        async function refreshStatus() {
+            try {
+                const response = await fetch(statusUrl, {
+                    credentials: 'same-origin',
+                    headers: {
+                        'Accept': 'application/json',
+                    },
+                });
+                const data = await response.json();
+                renderStatus(data);
+            } catch (error) {
+                renderStatus({
+                    ok: false,
+                    status: 'offline',
+                    connected: false,
+                    initialized: false,
+                    initializing: false,
+                    qrAvailable: false,
+                    lastError: error.message || String(error),
+                });
+            }
+        }
+
+        renderStatus({
+            ok: {% if bridge_status.ok %}true{% else %}false{% endif %},
+            connected: {% if bridge_status.connected %}true{% else %}false{% endif %},
+            initialized: {% if bridge_status.initialized %}true{% else %}false{% endif %},
+            initializing: {% if bridge_status.initializing %}true{% else %}false{% endif %},
+            status: '{{ bridge_status.status|default:"unknown"|escapejs }}',
+            qrAvailable: {% if bridge_status.qrAvailable %}true{% else %}false{% endif %},
+            qrDataUrl: '{{ bridge_status.qrDataUrl|default:""|escapejs }}',
+            lastError: '{{ bridge_status.lastError|default:""|escapejs }}',
+        });
+        window.setInterval(refreshStatus, 4000);
+        document.addEventListener('visibilitychange', function () {
+            if (!document.hidden) {
+                refreshStatus();
+            }
+        });
+    })();
+</script>
 {% endblock %}

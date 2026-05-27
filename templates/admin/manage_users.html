@@ -52,6 +52,39 @@
     font-size: 0.83rem;
     color: #555;
 }
+.client-product-stack {
+    display: grid;
+    gap: 0.55rem;
+    min-width: 260px;
+}
+.client-product-mini {
+    padding: 0.62rem 0.7rem;
+    border: 1px solid #e3edf3;
+    border-radius: 8px;
+    background: #f8fbfc;
+}
+.client-product-title {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    color: #243747;
+    font-size: 0.88rem;
+    font-weight: 800;
+}
+.client-product-meta {
+    margin-top: 0.3rem;
+    color: #738391;
+    font-size: 0.76rem;
+    font-weight: 700;
+}
+.client-product-empty {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    color: #738391;
+    font-size: 0.82rem;
+}
 </style>
 
 <!-- Page header -->
@@ -93,6 +126,7 @@
                         <th class="ps-3">Client</th>
                         <th>Contact</th>
                         <th>Status</th>
+                        <th>Assigned Products</th>
                         <th>Registered</th>
                         <th class="text-end pe-3">Actions</th>
                     </tr>
@@ -105,6 +139,8 @@
                         data-username="{{ client.username|lower }}"
                         data-email="{{ client.email|lower }}"
                         data-phone="{{ client.phone|default:'' }}"
+                        data-products="{% for assignment in client.active_product_assignments %}{{ assignment.assignment_display_name|lower }} {% endfor %}"
+                        data-assigned="{% if client.active_product_assignments %}true{% else %}false{% endif %}"
                         data-approved="{{ client.is_approved|yesno:'true,false' }}"
                         data-active="{{ client.is_active|yesno:'true,false' }}">
                         <td class="ps-3">
@@ -130,12 +166,34 @@
                             <small class="text-muted">{{ client.phone|default:"—" }}</small>
                         </td>
                         <td>
-                            {% if client.is_active and client.is_approved %}
+                            {% if client.is_active and client.is_approved and client.active_product_assignments %}
                                 <span class="badge bg-success"><i class="fas fa-check-circle me-1"></i>Assigned</span>
+                            {% elif client.is_active and client.is_approved %}
+                                <span class="badge bg-primary"><i class="fas fa-user-check me-1"></i>Approved</span>
                             {% elif not client.is_approved %}
                                 <span class="badge bg-warning text-dark"><i class="fas fa-clock me-1"></i>Pending</span>
                             {% else %}
                                 <span class="badge bg-danger"><i class="fas fa-ban me-1"></i>Inactive</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if client.active_product_assignments %}
+                                <div class="client-product-stack">
+                                    {% for assignment in client.active_product_assignments %}
+                                        <div class="client-product-mini">
+                                            <div class="client-product-title">
+                                                <span><i class="fas fa-box me-1 text-primary"></i>{{ assignment.assignment_display_name }}</span>
+                                            </div>
+                                            <div class="client-product-meta">
+                                                <i class="fas fa-calendar-check me-1"></i>Assigned {{ assignment.assigned_date|date:"M d, Y" }}
+                                            </div>
+                                        </div>
+                                    {% endfor %}
+                                </div>
+                            {% else %}
+                                <span class="client-product-empty">
+                                    <i class="fas fa-box-open"></i>No assigned product
+                                </span>
                             {% endif %}
                         </td>
                         <td>
@@ -241,7 +299,7 @@
                         <div class="col-md-6">
                             <label for="ac_phone" class="form-label fw-semibold">Phone</label>
                             <input type="tel" class="form-control" id="ac_phone" name="phone"
-                                value="{{ add_client_form.phone|default:'' }}" placeholder="e.g. +971501234567">
+                                value="{{ add_client_form.phone|default:'' }}" placeholder="">
                         </div>
                         <div class="col-12">
                             <label for="ac_address" class="form-label fw-semibold">Address</label>
@@ -319,7 +377,7 @@
             a++;
             var approved = r.dataset.approved === 'true';
             var active   = r.dataset.active   === 'true';
-            if (approved && active)  assigned++;
+            if (approved && active && r.dataset.assigned === 'true') assigned++;
             else if (!approved)      pending++;
             else                     inactive++;
         });
@@ -343,10 +401,11 @@
             var text     = (row.dataset.username + ' ' + row.dataset.email + ' ' + row.dataset.phone).toLowerCase();
 
             var filterMatch = true;
-            if (activeFilter === 'assigned') filterMatch = approved && active;
+            if (activeFilter === 'assigned') filterMatch = row.dataset.assigned === 'true';
             else if (activeFilter === 'pending')  filterMatch = !approved;
             else if (activeFilter === 'inactive') filterMatch = !active;
 
+            text += ' ' + (row.dataset.products || '').toLowerCase();
             var searchMatch = !searchTerm || text.indexOf(searchTerm) !== -1;
 
             var show = filterMatch && searchMatch;

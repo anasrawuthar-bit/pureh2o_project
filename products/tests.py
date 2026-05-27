@@ -1,9 +1,13 @@
 from datetime import date, timedelta
+import json
 
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.http import QueryDict
 from django.test import Client as DjangoClient
 from django.test import TestCase
+from django.urls import reverse
 from django.utils import timezone
+from rest_framework.exceptions import ValidationError
 from rest_framework.test import APIClient
 
 from accounts.models import User
@@ -15,15 +19,38 @@ from notifications.redirects import (
 from notifications.services import collect_spare_alerts_for_user
 from products.models import (
     ClientProduct,
+    ClientProductWarrantyItem,
+    ClientProductWarrantyReplacement,
     ClientSpareSchedule,
     Product,
+    ProductVariant,
+    ProductWarrantyComponent,
     Spare,
     SpareHistory,
     SpareTemplate,
 )
+from products.views import _create_warranty_items_for_assignment, _replace_warranty_item
 
 
 class ClientProductWarrantyTests(TestCase):
+    def _create_client_and_product(self, username='warranty_client'):
+        client_user = User.objects.create_user(
+            username=username,
+            email=f'{username}@example.com',
+            password='testpass123',
+            role='client',
+        )
+        product = Product.objects.create(
+            name=f'{username} RO',
+            description='Test purifier',
+            image=SimpleUploadedFile(
+                f'{username}.jpg',
+                b'fake-image-content',
+                content_type='image/jpeg',
+            ),
+        )
+        return client_user, product
+
     def test_warranty_end_date_supports_month_and_year_periods(self):
         client_user = User.objects.create_user(
             username='warranty_client',
@@ -60,6 +87,421 @@ class ClientProductWarrantyTests(TestCase):
         self.assertEqual(monthly.warranty_end_date, date(2026, 2, 28))
         self.assertEqual(yearly.warranty_end_date, date(2027, 4, 15))
         self.assertEqual(yearly.warranty_period_label, '1 year')
+
+    def test_warranty_active_status_uses_end_date(self):
+        client_user = User.objects.create_user(
+            username='warranty_status_client',
+            email='warranty-status@example.com',
+            password='testpass123',
+            role='client',
+        )
+        product = Product.objects.create(
+            name='Warranty Status RO',
+            description='Test purifier',
+            image=SimpleUploadedFile(
+                'warranty-status.jpg',
+                b'fake-image-content',
+                content_type='image/jpeg',
+            ),
+        )
+        expired = ClientProduct.objects.create(
+            client=client_user,
+            product=product,
+            warranty_start_date=date(2020, 1, 1),
+            warranty_period_value=1,
+            warranty_period_unit='months',
+        )
+        active = ClientProduct.objects.create(
+            client=client_user,
+            product=product,
+            warranty_start_date=timezone.localdate(),
+            warranty_period_value=1,
+            warranty_period_unit='months',
+        )
+
+        self.assertTrue(expired.has_warranty)
+        self.assertFalse(expired.is_warranty_active)
+        self.assertEqual(expired.warranty_status_label, 'Warranty Expired')
+        self.assertTrue(active.is_warranty_active)
+        self.assertEqual(active.warranty_status_label, 'Warranty Active')
+
+    def test_assignment_can_customize_component_warranty_items(self):
+        client_user, product = self._create_client_and_product('component_client')
+        pump = ProductWarrantyComponent.objects.create(
+            product=product,
+            name='Pump',
+            warranty_period_value=1,
+            warranty_period_unit='years',
+            include_by_default=True,
+        )
+        adapter = ProductWarrantyComponent.objects.create(
+            product=product,
+            name='Adapter',
+            warranty_period_value=6,
+            warranty_period_unit='months',
+            include_by_default=False,
+        )
+        assignment = ClientProduct.objects.create(client=client_user, product=product)
+        start_date = timezone.localdate()
+
+        data = QueryDict('', mutable=True)
+        data['warranty_enabled'] = 'on'
+        data['warranty_component_selection_present'] = '1'
+        data.setlist('warranty_component_ids', [str(adapter.id)])
+        data[f'warranty_component_period_value_{adapter.id}'] = '9'
+        data[f'warranty_component_period_unit_{adapter.id}'] = 'months'
+
+        _create_warranty_items_for_assignment(
+            assignment,
+            data,
+            {'warranty_start_date': start_date},
+        )
+
+        self.assertFalse(
+            ClientProductWarrantyItem.objects.filter(
+                client_product=assignment,
+                source_component=pump,
+            ).exists()
+        )
+        item = ClientProductWarrantyItem.objects.get(client_product=assignment)
+        self.assertEqual(item.name, 'Adapter')
+        self.assertEqual(item.warranty_period_value, 9)
+        self.assertEqual(item.warranty_period_unit, 'months')
+        self.assertEqual(item.warranty_start_date, start_date)
+
+    def test_component_warranty_selection_marker_allows_no_selected_parts(self):
+        client_user, product = self._create_client_and_product('no_component_client')
+        ProductWarrantyComponent.objects.create(
+            product=product,
+            name='Pump',
+            warranty_period_value=1,
+            warranty_period_unit='years',
+            include_by_default=True,
+        )
+        assignment = ClientProduct.objects.create(client=client_user, product=product)
+        data = QueryDict('', mutable=True)
+        data['warranty_enabled'] = 'on'
+        data['warranty_component_selection_present'] = '1'
+
+        created_items = _create_warranty_items_for_assignment(
+            assignment,
+            data,
+            {'warranty_start_date': timezone.localdate()},
+        )
+
+        self.assertEqual(created_items, [])
+        self.assertFalse(assignment.warranty_items.exists())
+
+    def test_component_warranty_defaults_are_used_without_explicit_selection(self):
+        client_user, product = self._create_client_and_product('default_component_client')
+        default_component = ProductWarrantyComponent.objects.create(
+            product=product,
+            name='Pump',
+            warranty_period_value=1,
+            warranty_period_unit='years',
+            include_by_default=True,
+        )
+        ProductWarrantyComponent.objects.create(
+            product=product,
+            name='Adapter',
+            warranty_period_value=6,
+            warranty_period_unit='months',
+            include_by_default=False,
+        )
+        assignment = ClientProduct.objects.create(client=client_user, product=product)
+        data = QueryDict('', mutable=True)
+        data['warranty_enabled'] = 'on'
+
+        _create_warranty_items_for_assignment(
+            assignment,
+            data,
+            {'warranty_start_date': timezone.localdate()},
+        )
+
+        item = ClientProductWarrantyItem.objects.get(client_product=assignment)
+        self.assertEqual(item.source_component, default_component)
+        self.assertEqual(item.name, 'Pump')
+
+    def test_under_warranty_replacement_keeps_remaining_warranty(self):
+        admin = User.objects.create_user(
+            username='warranty_admin',
+            email='warranty_admin@example.com',
+            password='testpass123',
+            role='admin',
+        )
+        client_user, product = self._create_client_and_product('replace_client')
+        assignment = ClientProduct.objects.create(client=client_user, product=product)
+        item = ClientProductWarrantyItem.objects.create(
+            client_product=assignment,
+            name='UV Light',
+            warranty_start_date=timezone.localdate() - timedelta(days=10),
+            warranty_period_value=1,
+            warranty_period_unit='years',
+            coverage_source='included',
+        )
+        original_end_date = item.warranty_end_date
+
+        replacement = _replace_warranty_item(
+            item=item,
+            actor=admin,
+            data={
+                'replacement_date': timezone.localdate().isoformat(),
+                'replacement_type': 'under_warranty',
+                'warranty_policy': 'remaining',
+                'note': 'Replaced during warranty.',
+            },
+        )
+
+        item.refresh_from_db()
+        self.assertIsNotNone(item.replaced_at)
+        self.assertEqual(item.replaced_on, timezone.localdate())
+        self.assertEqual(replacement.new_item.replacement_of, item)
+        self.assertEqual(replacement.new_item.warranty_end_date, original_end_date)
+        self.assertEqual(replacement.new_item.coverage_source, 'under_warranty_replacement')
+
+    def test_expired_warranty_must_be_replaced_as_paid_or_goodwill(self):
+        admin = User.objects.create_user(
+            username='expired_warranty_admin',
+            email='expired_warranty_admin@example.com',
+            password='testpass123',
+            role='admin',
+        )
+        client_user, product = self._create_client_and_product('expired_replace_client')
+        assignment = ClientProduct.objects.create(client=client_user, product=product)
+        item = ClientProductWarrantyItem.objects.create(
+            client_product=assignment,
+            name='Adapter',
+            warranty_start_date=date(2020, 1, 1),
+            warranty_period_value=1,
+            warranty_period_unit='months',
+            coverage_source='included',
+        )
+
+        with self.assertRaises(ValidationError):
+            _replace_warranty_item(
+                item=item,
+                actor=admin,
+                data={
+                    'replacement_date': timezone.localdate().isoformat(),
+                    'replacement_type': 'under_warranty',
+                    'warranty_policy': 'remaining',
+                },
+            )
+
+        replacement = _replace_warranty_item(
+            item=item,
+            actor=admin,
+            data={
+                'replacement_date': timezone.localdate().isoformat(),
+                'replacement_type': 'out_of_warranty',
+                'warranty_policy': 'full',
+                'amount': '250.00',
+            },
+        )
+
+        self.assertEqual(replacement.replacement_type, 'out_of_warranty')
+        self.assertEqual(replacement.amount, 250)
+        self.assertEqual(replacement.new_item.coverage_source, 'out_of_warranty_replacement')
+        self.assertEqual(replacement.new_item.warranty_period_value, 1)
+        self.assertEqual(replacement.new_item.warranty_period_unit, 'months')
+
+    def test_admin_can_record_warranty_replacement_from_web(self):
+        admin = User.objects.create_user(
+            username='web_warranty_admin',
+            email='web_warranty_admin@example.com',
+            password='testpass123',
+            role='admin',
+        )
+        client_user, product = self._create_client_and_product('web_replace_client')
+        assignment = ClientProduct.objects.create(client=client_user, product=product)
+        item = ClientProductWarrantyItem.objects.create(
+            client_product=assignment,
+            name='Pump',
+            warranty_start_date=timezone.localdate() - timedelta(days=1),
+            warranty_period_value=1,
+            warranty_period_unit='years',
+            coverage_source='included',
+        )
+        web_client = DjangoClient()
+        web_client.force_login(admin)
+
+        response = web_client.post(
+            reverse(
+                'web_replace_warranty_item',
+                args=[assignment.id, item.id],
+            ),
+            {
+                'replacement_date': timezone.localdate().isoformat(),
+                'replacement_type': 'under_warranty',
+                'warranty_policy': 'remaining',
+                'note': 'Technician changed pump.',
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        item.refresh_from_db()
+        self.assertIsNotNone(item.replaced_at)
+        self.assertEqual(ClientProductWarrantyReplacement.objects.count(), 1)
+
+
+class ProductApiTests(TestCase):
+    def setUp(self):
+        self.api_client = APIClient()
+        self.admin_user = User.objects.create_user(
+            username='product_api_admin',
+            email='product_api_admin@example.com',
+            password='testpass123',
+            role='admin',
+        )
+        self.client_user = User.objects.create_user(
+            username='product_api_client',
+            email='product_api_client@example.com',
+            password='testpass123',
+            role='client',
+        )
+
+    def test_admin_can_create_product_with_image_and_spares_json(self):
+        self.api_client.force_authenticate(user=self.admin_user)
+        response = self.api_client.post(
+            '/products/api/products/',
+            {
+                'name': 'Native API RO',
+                'description': 'Created from mobile admin.',
+                'image': SimpleUploadedFile(
+                    'native-api-ro.gif',
+                    (
+                        b'GIF89a\x01\x00\x01\x00\x80\x00\x00\x00\x00\x00'
+                        b'\xff\xff\xff!\xf9\x04\x01\x00\x00\x00\x00,\x00'
+                        b'\x00\x00\x00\x01\x00\x01\x00\x00\x02\x02L\x01\x00;'
+                    ),
+                    content_type='image/gif',
+                ),
+                'spares_json': json.dumps(
+                    [
+                        {
+                            'name': 'Sediment Filter',
+                            'duration': '180 day(s)',
+                            'duration_days': 180,
+                        },
+                        {
+                            'name': 'Membrane',
+                            'duration': '1 year',
+                            'duration_days': 365,
+                        },
+                    ]
+                ),
+            },
+            format='multipart',
+        )
+
+        self.assertEqual(response.status_code, 201, response.data)
+        product = Product.objects.get(name='Native API RO')
+        self.assertTrue(product.image)
+        self.assertEqual(product.spares.count(), 2)
+        self.assertEqual(SpareTemplate.objects.count(), 2)
+        self.assertTrue(
+            product.spares.filter(
+                template__name__iexact='Sediment Filter',
+                template__duration_days=180,
+            ).exists()
+        )
+        self.assertIn('template_id', response.data['spares'][0])
+
+    def test_spare_library_api_reuses_universal_spare_for_multiple_products(self):
+        self.api_client.force_authenticate(user=self.admin_user)
+        shared_template = SpareTemplate.objects.create(
+            name='Carbon Block',
+            duration='6 Months',
+            duration_days=180,
+        )
+        first_image = SimpleUploadedFile(
+            'first-library-product.gif',
+            (
+                b'GIF89a\x01\x00\x01\x00\x80\x00\x00\x00\x00\x00'
+                b'\xff\xff\xff!\xf9\x04\x01\x00\x00\x00\x00,\x00'
+                b'\x00\x00\x00\x01\x00\x01\x00\x00\x02\x02L\x01\x00;'
+            ),
+            content_type='image/gif',
+        )
+        second_image = SimpleUploadedFile(
+            'second-library-product.gif',
+            (
+                b'GIF89a\x01\x00\x01\x00\x80\x00\x00\x00\x00\x00'
+                b'\xff\xff\xff!\xf9\x04\x01\x00\x00\x00\x00,\x00'
+                b'\x00\x00\x00\x01\x00\x01\x00\x00\x02\x02L\x01\x00;'
+            ),
+            content_type='image/gif',
+        )
+
+        first_response = self.api_client.post(
+            '/products/api/products/',
+            {
+                'name': 'Library Product One',
+                'description': 'Uses template ids.',
+                'image': first_image,
+                'spare_template_ids_json': json.dumps([shared_template.id]),
+            },
+            format='multipart',
+        )
+        second_response = self.api_client.post(
+            '/products/api/products/',
+            {
+                'name': 'Library Product Two',
+                'description': 'Uses API spare data.',
+                'image': second_image,
+                'spares_json': json.dumps(
+                    [
+                        {
+                            'name': 'carbon block',
+                            'duration': '6 months',
+                            'duration_days': 180,
+                        }
+                    ]
+                ),
+            },
+            format='multipart',
+        )
+
+        self.assertEqual(first_response.status_code, 201, first_response.data)
+        self.assertEqual(second_response.status_code, 201, second_response.data)
+        self.assertEqual(
+            SpareTemplate.objects.filter(duration_days=180).count(),
+            1,
+        )
+        self.assertEqual(
+            Product.objects.get(name='Library Product One').spares.get().template_id,
+            shared_template.id,
+        )
+        self.assertEqual(
+            Product.objects.get(name='Library Product Two').spares.get().template_id,
+            shared_template.id,
+        )
+
+    def test_admin_can_fetch_spare_library(self):
+        self.api_client.force_authenticate(user=self.admin_user)
+        SpareTemplate.objects.create(
+            name='UV Lamp',
+            duration='Year',
+            duration_days=365,
+        )
+
+        response = self.api_client.get('/products/api/spare-templates/')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data[0]['name'], 'UV Lamp')
+
+    def test_client_cannot_create_product(self):
+        self.api_client.force_authenticate(user=self.client_user)
+        response = self.api_client.post(
+            '/products/api/products/',
+            {
+                'name': 'Client Product',
+                'description': 'Should not be allowed.',
+            },
+            format='multipart',
+        )
+
+        self.assertEqual(response.status_code, 403)
 
 
 class SpareScheduleApiTests(TestCase):
@@ -378,13 +820,14 @@ class SpareScheduleApiTests(TestCase):
             f'/products/client-product/{self.assignment.id}/spare/{self.spare.id}/respond/',
             {'action': 'accept', 'note': 'Technician/Company'},
         )
+        replacement_date = timezone.now().date()
 
         response = self.admin_web_client.post(
             f'/products/client-product/{self.assignment.id}/spare/{self.spare.id}/respond/',
             {
                 'action': 'accept',
                 'note': 'Technician: ashif',
-                'replacement_date': '2026-04-10',
+                'replacement_date': replacement_date.isoformat(),
             },
         )
         self.assertEqual(response.status_code, 302)
@@ -392,7 +835,7 @@ class SpareScheduleApiTests(TestCase):
             client_product=self.assignment,
             spare=self.spare,
         )
-        self.assertEqual(schedule.next_due_date.isoformat(), '2026-05-10')
+        self.assertEqual(schedule.next_due_date, replacement_date + timedelta(days=30))
         latest_history = SpareHistory.objects.filter(
             client_product=self.assignment,
             spare=self.spare,
@@ -420,6 +863,41 @@ class SpareScheduleApiTests(TestCase):
             build_client_product_detail_url(self.assignment.id),
         )
 
+    def test_admin_web_mark_replaced_rejects_future_replacement_date(self):
+        response = self.admin_web_client.post(
+            f'/products/client-product/{self.assignment.id}/spare/{self.spare.id}/respond/',
+            {
+                'action': 'accept',
+                'note': 'Technician: ashif',
+                'replacement_date': (timezone.now().date() + timedelta(days=1)).isoformat(),
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertFalse(
+            ClientSpareSchedule.objects.filter(
+                client_product=self.assignment,
+                spare=self.spare,
+            ).exists()
+        )
+
+    def test_admin_web_mark_replaced_rejects_date_before_replacement_window(self):
+        due_date = self.assignment.assigned_date.date() + timedelta(days=self.spare.duration_days)
+        response = self.admin_web_client.post(
+            f'/products/client-product/{self.assignment.id}/spare/{self.spare.id}/respond/',
+            {
+                'action': 'accept',
+                'note': 'Technician: ashif',
+                'replacement_date': (due_date - timedelta(days=31)).isoformat(),
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertFalse(
+            ClientSpareSchedule.objects.filter(
+                client_product=self.assignment,
+                spare=self.spare,
+            ).exists()
+        )
+
     def test_admin_web_mark_replaced_rejects_invalid_replacement_date(self):
         response = self.admin_web_client.post(
             f'/products/client-product/{self.assignment.id}/spare/{self.spare.id}/respond/',
@@ -436,6 +914,74 @@ class SpareScheduleApiTests(TestCase):
                 spare=self.spare,
             ).exists()
         )
+
+    def test_client_api_mark_replaced_within_replacement_window_is_allowed(self):
+        ClientSpareSchedule.objects.create(
+            client_product=self.assignment,
+            spare=self.spare,
+            next_due_date=timezone.now().date() + timedelta(days=3),
+        )
+        self.api_client.force_authenticate(user=self.client_user)
+
+        response = self.api_client.post(
+            self._respond_url(),
+            {'action': 'accept', 'note': 'Technician/Company'},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 200)
+        schedule = ClientSpareSchedule.objects.get(
+            client_product=self.assignment,
+            spare=self.spare,
+        )
+        self.assertEqual(schedule.client_response, 'accepted')
+
+    def test_client_api_mark_replaced_before_replacement_window_is_blocked(self):
+        ClientSpareSchedule.objects.create(
+            client_product=self.assignment,
+            spare=self.spare,
+            next_due_date=timezone.now().date() + timedelta(days=31),
+        )
+        self.api_client.force_authenticate(user=self.client_user)
+
+        response = self.api_client.post(
+            self._respond_url(),
+            {'action': 'accept', 'note': 'Technician/Company'},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('replacement_date', response.data)
+        schedule = ClientSpareSchedule.objects.get(
+            client_product=self.assignment,
+            spare=self.spare,
+        )
+        self.assertEqual(schedule.client_response, 'pending')
+
+    def test_client_product_detail_shows_mark_replaced_within_replacement_window(self):
+        ClientSpareSchedule.objects.create(
+            client_product=self.assignment,
+            spare=self.spare,
+            next_due_date=timezone.now().date() + timedelta(days=3),
+        )
+
+        response = self.web_client.get(f'/products/detail/{self.assignment.id}/')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Mark Replaced')
+
+    def test_client_product_detail_hides_mark_replaced_before_replacement_window(self):
+        ClientSpareSchedule.objects.create(
+            client_product=self.assignment,
+            spare=self.spare,
+            next_due_date=timezone.now().date() + timedelta(days=31),
+        )
+
+        response = self.web_client.get(f'/products/detail/{self.assignment.id}/')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, 'Mark Replaced')
+        self.assertNotContains(response, 'Redo Request')
 
     def test_web_schedule_update_endpoint_sets_due_date(self):
         response = self.admin_web_client.post(
@@ -529,6 +1075,26 @@ class ProductSpareLibraryTests(TestCase):
             'The spare library is empty. Create your first reusable spare item here.',
         )
         self.assertNotContains(response, 'Admin-il reusable spare items create')
+
+    def test_all_products_page_shows_product_spare_details(self):
+        product = Product.objects.create(
+            name='PureH2O Spare Ready',
+            description='Product with spare details',
+            image=self._image('spare-ready.jpg'),
+        )
+        Spare.objects.create(
+            product=product,
+            name='Carbon Filter',
+            duration='6 Months',
+            duration_days=180,
+        )
+
+        response = self.web_client.get('/products/all/')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Spare Details')
+        self.assertContains(response, 'Carbon Filter')
+        self.assertContains(response, '6 Months / 180 day(s)')
 
     def test_all_products_page_prefills_form_when_editing_spare(self):
         template = SpareTemplate.objects.create(
@@ -672,7 +1238,7 @@ class ProductSpareLibraryTests(TestCase):
         )
         self.assertContains(
             response,
-            'Save the machine name, image, and description here. The same details will be used in the admin product list and the client assignment flow.',
+            'Save the machine model name and a short description. Photos are added below in Color / Photo cards.',
         )
         self.assertContains(
             response,
@@ -683,6 +1249,15 @@ class ProductSpareLibraryTests(TestCase):
             'The spare library is empty. Add a spare name and duration above to create your first reusable spare.',
         )
         self.assertNotContains(response, 'Admin side-il machine details save')
+
+    def test_add_product_page_starts_with_one_blank_variant_and_add_card(self):
+        response = self.web_client.get('/products/add/')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'name="variant_key" value="new-1"', html=False)
+        self.assertContains(response, 'product-variant-add-card')
+        self.assertContains(response, 'Add another color')
+        self.assertNotContains(response, 'data-variant-image-input required', html=False)
 
     def test_add_product_attaches_selected_and_new_spares(self):
         existing_template = SpareTemplate.objects.create(
@@ -700,7 +1275,10 @@ class ProductSpareLibraryTests(TestCase):
                 'new_spare_name': ['UV Lamp'],
                 'new_spare_duration_value': ['12'],
                 'new_spare_duration_unit': ['months'],
-                'image': self._image(),
+                'variant_key': ['white-row'],
+                'variant_name': ['White'],
+                'variant_is_active': ['white-row'],
+                'variant_image_white-row': self._image('prime-white.jpg'),
             },
         )
 
@@ -716,6 +1294,93 @@ class ProductSpareLibraryTests(TestCase):
             ).exists()
         )
 
+    def test_add_product_saves_color_variants(self):
+        response = self.web_client.post(
+            '/products/add/',
+            {
+                'name': 'Color Ready Purifier',
+                'description': 'Product with selectable colors',
+                'variant_key': ['white-row', 'black-row'],
+                'variant_name': ['White', 'Black'],
+                'variant_is_active': ['white-row', 'black-row'],
+                'variant_image_white-row': self._image('color-white.jpg'),
+                'variant_image_black-row': self._image('color-black.jpg'),
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        product = Product.objects.get(name='Color Ready Purifier')
+        variants = {
+            variant.name: (bool(variant.image), variant.is_active)
+            for variant in product.variants.all()
+        }
+        self.assertEqual(
+            variants,
+            {
+                'Black': (True, True),
+                'White': (True, True),
+            },
+        )
+
+    def test_add_product_ignores_blank_variant_cards(self):
+        response = self.web_client.post(
+            '/products/add/',
+            {
+                'name': 'Single Filled Variant Purifier',
+                'description': 'Blank cards should not be saved',
+                'variant_key': ['white-row', 'blank-row'],
+                'variant_name': ['White', ''],
+                'variant_is_active': ['white-row', 'blank-row'],
+                'variant_image_white-row': self._image('single-white.jpg'),
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        product = Product.objects.get(name='Single Filled Variant Purifier')
+        self.assertEqual(list(product.variants.values_list('name', flat=True)), ['White'])
+
+    def test_edit_product_keeps_assigned_removed_variant_inactive(self):
+        product = Product.objects.create(
+            name='Assigned Variant Product',
+            description='Variant assigned product',
+            image=self._image('assigned-variant.jpg'),
+        )
+        assigned_variant = ProductVariant.objects.create(
+            product=product,
+            name='White',
+            color_code='#FFFFFF',
+        )
+        removable_variant = ProductVariant.objects.create(
+            product=product,
+            name='Black',
+            color_code='#111827',
+        )
+        ClientProduct.objects.create(
+            client=self.client_user,
+            product=product,
+            variant=assigned_variant,
+            is_active=True,
+        )
+
+        response = self.web_client.post(
+            f'/products/edit/{product.id}/',
+            {
+                'name': 'Assigned Variant Product',
+                'description': 'Variant assigned product',
+                'variant_key': [f'existing-{removable_variant.id}'],
+                'variant_id': [str(removable_variant.id)],
+                'variant_name': ['Black'],
+                'variant_is_active': [f'existing-{removable_variant.id}'],
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        assigned_variant.refresh_from_db()
+        removable_variant.refresh_from_db()
+        self.assertFalse(assigned_variant.is_active)
+        self.assertTrue(removable_variant.is_active)
+        self.assertTrue(ProductVariant.objects.filter(id=assigned_variant.id).exists())
+
     def test_add_product_blocks_duplicate_name_case_insensitively(self):
         Product.objects.create(
             name='PureH2O Prime',
@@ -728,7 +1393,10 @@ class ProductSpareLibraryTests(TestCase):
             {
                 'name': 'pureh2o prime',
                 'description': 'Duplicate purifier machine',
-                'image': self._image('duplicate.jpg'),
+                'variant_key': ['white-row'],
+                'variant_name': ['White'],
+                'variant_is_active': ['white-row'],
+                'variant_image_white-row': self._image('duplicate-white.jpg'),
             },
         )
 

@@ -71,14 +71,38 @@ def firebase_status():
 
 
 def _notification_data(notification):
+    unread_count = Notification.objects.filter(
+        user=notification.user,
+        is_read=False,
+    ).count()
     data = {
         'notification_id': str(notification.id),
+        'title': notification.title,
+        'body': notification.message[:240],
         'type': notification.notification_type,
+        'user_role': getattr(notification.user, 'role', ''),
         'redirect_url': notification.redirect_url or '',
+        'unread_count': str(unread_count),
     }
     if notification.dedupe_key:
         data['dedupe_key'] = notification.dedupe_key
     return data
+
+
+def _build_android_notification(messaging, notification):
+    kwargs = {
+        'channel_id': 'pureh2o_updates',
+        'sound': 'default',
+        'notification_count': Notification.objects.filter(
+            user=notification.user,
+            is_read=False,
+        ).count(),
+    }
+    try:
+        return messaging.AndroidNotification(**kwargs)
+    except TypeError:
+        kwargs.pop('notification_count', None)
+        return messaging.AndroidNotification(**kwargs)
 
 
 def _build_fcm_message(messaging, delivery):
@@ -92,10 +116,7 @@ def _build_fcm_message(messaging, delivery):
         data=_notification_data(notification),
         android=messaging.AndroidConfig(
             priority='high',
-            notification=messaging.AndroidNotification(
-                channel_id='pureh2o_updates',
-                sound='default',
-            ),
+            notification=_build_android_notification(messaging, notification),
         ),
     )
 
@@ -104,7 +125,7 @@ def prepare_push_deliveries(notifications):
     notification_list = [
         notification
         for notification in notifications
-        if notification.id and getattr(notification.user, 'role', None) == 'client'
+        if notification.id and getattr(notification.user, 'role', None) in {'client', 'admin'}
     ]
     if not notification_list:
         return 0
@@ -155,9 +176,9 @@ def deliver_pending_push_notifications(limit=None):
         return summary
 
     for delivery in queryset:
-        if getattr(delivery.notification.user, 'role', None) != 'client':
+        if getattr(delivery.notification.user, 'role', None) not in {'client', 'admin'}:
             delivery.status = PushDelivery.STATUS_SKIPPED
-            delivery.last_error = 'Push notifications are only sent to client users.'
+            delivery.last_error = 'Push notifications are only sent to client/admin users.'
             delivery.attempted_at = timezone.now()
             delivery.save(
                 update_fields=['status', 'last_error', 'attempted_at', 'updated_at']

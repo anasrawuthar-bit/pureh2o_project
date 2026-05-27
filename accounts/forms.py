@@ -1,72 +1,9 @@
 from django import forms
 from django.contrib.auth import authenticate, get_user_model
 from django.contrib.auth.forms import AuthenticationForm
-from django.db.models import Q, Value
-from django.db.models.functions import Replace
+from django.db.models import Q
 
-
-def _digits_only(value):
-    return ''.join(char for char in (value or '') if char.isdigit())
-
-
-def _normalized_phone_annotation():
-    return Replace(
-        Replace(
-            Replace(
-                Replace(
-                    Replace(
-                        Replace(
-                            Replace('phone', Value(' '), Value('')),
-                            Value('.'),
-                            Value(''),
-                        ),
-                        Value('/'),
-                        Value(''),
-                    ),
-                    Value('-'),
-                    Value(''),
-                ),
-                Value('('),
-                Value(''),
-            ),
-            Value(')'),
-            Value(''),
-        ),
-        Value('+'),
-        Value(''),
-    )
-
-
-def _find_user_by_phone_digits(user_model, digits):
-    if not digits:
-        return None
-
-    annotated_qs = user_model._default_manager.annotate(
-        normalized_phone=_normalized_phone_annotation()
-    )
-    exact_candidate = annotated_qs.filter(normalized_phone=digits).order_by('id').first()
-    if exact_candidate is not None:
-        return exact_candidate
-
-    if len(digits) < 7:
-        return None
-
-    matches = []
-    for candidate in annotated_qs.exclude(phone__isnull=True).exclude(phone='').order_by('id'):
-        normalized = _digits_only(getattr(candidate, 'phone', ''))
-        if not normalized:
-            continue
-        if normalized.endswith(digits) or digits.endswith(normalized):
-            matches.append((len(normalized), candidate))
-
-    if not matches:
-        return None
-
-    max_length = max(item[0] for item in matches)
-    best_matches = [item[1] for item in matches if item[0] == max_length]
-    if len(best_matches) == 1:
-        return best_matches[0]
-    return None
+from .phone_utils import find_user_by_phone_digits, phone_digits_only
 
 
 def _find_user_by_identifier(identifier):
@@ -87,11 +24,11 @@ def _find_user_by_identifier(identifier):
     if candidate is not None:
         return candidate
 
-    digits = _digits_only(cleaned_identifier)
+    digits = phone_digits_only(cleaned_identifier)
     if not digits:
         return None
 
-    return _find_user_by_phone_digits(user_model, digits)
+    return find_user_by_phone_digits(user_model, digits)
 
 
 class DetailedAuthenticationForm(AuthenticationForm):

@@ -172,17 +172,25 @@
                     <div class="col-md-6 col-xl-4">
                         <article class="product-card">
                             <div class="product-media">
-                                {% if client_product.product.image %}
-                                    <img src="{{ client_product.product.image.url }}" alt="{{ client_product.product.name }}" onerror="this.onerror=null;this.src='{{ company_logo }}';this.style.objectFit='contain';this.style.background='#fff';">
+                                {% if client_product.variant_id and client_product.variant.image %}
+                                    <img src="{{ client_product.variant.image.url }}" alt="{{ client_product.product_display_name }}" onerror="this.onerror=null;this.src='{{ company_logo }}';this.style.objectFit='contain';this.style.background='#fff';">
+                                {% elif client_product.product.primary_image %}
+                                    <img src="{{ client_product.product.primary_image.url }}" alt="{{ client_product.product_display_name }}" onerror="this.onerror=null;this.src='{{ company_logo }}';this.style.objectFit='contain';this.style.background='#fff';">
                                 {% else %}
-                                    <img src="{{ company_logo }}" alt="{{ client_product.product.name }}" style="object-fit: contain; background: #fff;">
+                                    <img src="{{ company_logo }}" alt="{{ client_product.product_display_name }}" style="object-fit: contain; background: #fff;">
                                 {% endif %}
                                 <span class="product-status">
                                     <i class="fas fa-circle"></i>Active
                                 </span>
                             </div>
                             <div class="product-body">
-                                <h3 class="product-title mb-1">{{ client_product.product.name }}</h3>
+                                <h3 class="product-title mb-1">{{ client_product.assignment_display_name }}</h3>
+                                {% if client_product.variant_id %}
+                                    <div class="small text-muted mb-2">{{ client_product.variant.name }}</div>
+                                {% endif %}
+                                {% if client_product.serial_number %}
+                                    <div class="small text-muted mb-2">Serial: {{ client_product.serial_number }}</div>
+                                {% endif %}
                                 <p class="product-description mb-0">
                                     {{ client_product.product.description|default:"No description available."|truncatechars:140 }}
                                 </p>
@@ -191,9 +199,12 @@
                                     <span><i class="fas fa-clock me-1"></i>{{ client_product.assigned_date|timesince }}</span>
                                 </div>
                                 {% if client_product.has_warranty %}
-                                    <div class="product-warranty">
+                                    <div class="product-warranty {% if not client_product.is_warranty_active %}product-warranty-expired{% endif %}">
                                         <div class="warranty-top">
-                                            <span><i class="fas fa-shield-alt me-1"></i>Warranty Active</span>
+                                            <span>
+                                                <i class="fas {% if client_product.is_warranty_active %}fa-shield-alt{% else %}fa-shield-halved{% endif %} me-1"></i>
+                                                {{ client_product.warranty_status_label }}
+                                            </span>
                                             <strong>{{ client_product.warranty_period_label }}</strong>
                                         </div>
                                         <div class="warranty-dates">
@@ -256,7 +267,7 @@
             </div>
         </div>
         <div class="row g-3 dash-fade-row">
-            <div class="col-md-4">
+            <div class="col-md-6 col-xl-3">
                 <div class="action-card">
                     <div class="action-icon action-icon-call"><i class="fas fa-phone"></i></div>
                     <h3>Call Support</h3>
@@ -266,7 +277,23 @@
                     </button>
                 </div>
             </div>
-            <div class="col-md-4">
+            <div class="col-md-6 col-xl-3">
+                <div class="action-card">
+                    <div class="action-icon action-icon-contact"><i class="fab fa-android"></i></div>
+                    <h3>Android App</h3>
+                    <p>Install the mobile app on your Android phone.</p>
+                    {% if android_apk_available %}
+                        <a href="{% url 'android_app_download' %}" class="btn btn-primary w-100">
+                            <i class="fas fa-download me-1"></i>Download APK
+                        </a>
+                    {% else %}
+                        <button type="button" class="btn btn-outline-secondary w-100" disabled>
+                            <i class="fas fa-download me-1"></i>App Not Uploaded
+                        </button>
+                    {% endif %}
+                </div>
+            </div>
+            <div class="col-md-6 col-xl-3">
                 <div class="action-card">
                     <div class="action-icon action-icon-contact"><i class="fas fa-envelope"></i></div>
                     <h3>Email Support</h3>
@@ -276,7 +303,7 @@
                     </a>
                 </div>
             </div>
-            <div class="col-md-4">
+            <div class="col-md-6 col-xl-3">
                 <div class="action-card">
                     <div class="action-icon action-icon-contact"><i class="fas fa-envelope-open-text"></i></div>
                     <h3>Open Contact Page</h3>
@@ -713,6 +740,11 @@ function callSupport(phoneNumber, sourceScreen) {
     background: linear-gradient(180deg, rgba(31, 157, 106, 0.1), rgba(14, 116, 144, 0.06));
 }
 
+.product-warranty-expired {
+    border-color: rgba(220, 53, 69, 0.28);
+    background: linear-gradient(180deg, rgba(220, 53, 69, 0.08), rgba(100, 116, 139, 0.06));
+}
+
 .warranty-top,
 .warranty-dates {
     display: flex;
@@ -726,6 +758,10 @@ function callSupport(phoneNumber, sourceScreen) {
     font-size: 0.82rem;
     font-weight: 800;
     margin-bottom: 0.25rem;
+}
+
+.product-warranty-expired .warranty-top {
+    color: var(--dash-danger);
 }
 
 .warranty-dates {

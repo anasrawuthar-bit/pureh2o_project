@@ -48,11 +48,6 @@
                     <small class="text-muted">Showing {{ spare_alerts|length }} of {{ spare_alert_total }} alerts</small>
                 </div>
                 <div class="d-flex align-items-center gap-2 flex-wrap">
-                    {% if spare_alerts %}
-                        <button type="submit" class="btn btn-success btn-sm" form="dashboardSpareReminderForm">
-                            <i class="fab fa-whatsapp me-1"></i>Send WhatsApp Reminder
-                        </button>
-                    {% endif %}
                     <form method="get" class="d-flex align-items-center gap-2">
                         <label for="days" class="small text-muted mb-0">Days</label>
                         <select id="days" name="days" class="form-select form-select-sm">
@@ -68,36 +63,20 @@
             </div>
             <div class="card-body p-0">
                 {% if spare_alerts %}
-                    <form id="dashboardSpareReminderForm" method="post" action="{% url 'send_dashboard_spare_reminders' %}">
-                        {% csrf_token %}
-                        <input type="hidden" name="days" value="{{ days_filter }}">
                     <div class="table-responsive">
                         <table class="table mb-0">
                             <thead class="table-light">
                                 <tr>
-                                    <th style="width:42px;">
-                                        <input type="checkbox" class="form-check-input" id="selectAllSpareReminders" aria-label="Select all visible spare reminders">
-                                    </th>
                                     <th>Client</th>
                                     <th>Product / Spare</th>
                                     <th>Due Date</th>
                                     <th>Status</th>
-                                    <th>Reminder Sent</th>
                                     <th>Actions</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 {% for alert in spare_alerts %}
                                     <tr>
-                                        <td>
-                                            <input
-                                                type="checkbox"
-                                                class="form-check-input spare-reminder-checkbox"
-                                                name="selected_alert_keys"
-                                                value="{{ alert.alert_key }}"
-                                                aria-label="Select {{ alert.client_username }} {{ alert.spare_name }} reminder"
-                                            >
-                                        </td>
                                         <td>
                                             <a
                                                 href="{% url 'edit_client' alert.client.id %}?assignment_id={{ alert.client_product_id }}"
@@ -130,30 +109,23 @@
                                             {% endif %}
                                         </td>
                                         <td>
-                                            <div class="fw-semibold">{{ alert.reminder_sent_count }}</div>
-                                            {% if alert.reminder_latest_status == 'sent' %}
-                                                <span class="badge bg-success">Sent</span>
-                                            {% elif alert.reminder_latest_status == 'failed' %}
-                                                <span class="badge bg-danger" title="{{ alert.reminder_latest_error }}">Failed</span>
-                                            {% elif alert.reminder_latest_status == 'skipped' %}
-                                                <span class="badge bg-secondary" title="{{ alert.reminder_latest_error }}">Skipped</span>
-                                            {% else %}
-                                                <span class="badge bg-light text-dark">Not sent</span>
-                                            {% endif %}
-                                        </td>
-                                        <td>
                                             <div class="d-flex align-items-center gap-1">
                                                 {% if alert.client_response == 'accepted' %}
-                                                    <button
-                                                        type="button"
-                                                        class="btn btn-success btn-sm dashboard-approve-replacement"
-                                                        data-action-url="{% url 'web_respond_spare' alert.client_product_id alert.spare_id %}"
-                                                        data-spare-name="{{ alert.spare_name }}"
-                                                        data-note="{{ alert.response_note|default:'Approved from dashboard'|escapejs }}"
-                                                        title="Approve replacement request"
-                                                    >
-                                                        <i class="fas fa-check-circle me-1"></i>Approve
-                                                    </button>
+                                                    {% if alert.days_left <= 30 %}
+                                                        <button
+                                                            type="button"
+                                                            class="btn btn-success btn-sm dashboard-approve-replacement"
+                                                            data-action-url="{% url 'web_respond_spare' alert.client_product_id alert.spare_id %}"
+                                                            data-spare-name="{{ alert.spare_name }}"
+                                                            data-note="{{ alert.response_note|default:'Approved from dashboard'|escapejs }}"
+                                                            data-due-date="{{ alert.due_date|date:'Y-m-d' }}"
+                                                            title="Approve replacement request"
+                                                        >
+                                                            <i class="fas fa-check-circle me-1"></i>Approve
+                                                        </button>
+                                                    {% else %}
+                                                        <span class="badge bg-light text-dark">Available within 30 days</span>
+                                                    {% endif %}
                                                     <button
                                                         type="button"
                                                         class="btn btn-outline-danger btn-sm dashboard-deny-replacement"
@@ -198,7 +170,6 @@
                             </tbody>
                         </table>
                     </div>
-                    </form>
                 {% else %}
                     <div class="p-4 text-center text-muted">
                         <i class="fas fa-check-circle text-success me-1"></i>No spare alerts in selected days.
@@ -208,6 +179,8 @@
         </div>
     </div>
 </div>
+
+<input type="hidden" id="dashboardCsrfToken" value="{{ csrf_token }}">
 
 <div class="modal fade" id="dashboardApprovalModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
@@ -228,7 +201,7 @@
                 <label for="dashboardApprovalDateInput" class="form-label mt-3">Replacement Date</label>
                 <input type="date" class="form-control" id="dashboardApprovalDateInput">
                 <div id="dashboardApprovalDateError" class="text-danger small mt-2 d-none">
-                    Choose a valid replacement date.
+                    Choose a replacement date within 30 days before due date through today.
                 </div>
             </div>
             <div class="modal-footer border-0 pt-1">
@@ -267,9 +240,7 @@
 
 <script>
 document.addEventListener('DOMContentLoaded', function () {
-    var selectAll = document.getElementById('selectAllSpareReminders');
-    var checkboxes = Array.from(document.querySelectorAll('.spare-reminder-checkbox'));
-    var csrfInput = document.querySelector('#dashboardSpareReminderForm input[name="csrfmiddlewaretoken"]');
+    var csrfInput = document.getElementById('dashboardCsrfToken');
     var pendingDashboardAction = null;
     var approvalModalEl = document.getElementById('dashboardApprovalModal');
     var denyModalEl = document.getElementById('dashboardDenyModal');
@@ -289,6 +260,17 @@ document.addEventListener('DOMContentLoaded', function () {
         var now = new Date();
         var offsetMs = now.getTimezoneOffset() * 60000;
         return new Date(now.getTime() - offsetMs).toISOString().slice(0, 10);
+    }
+
+    function dateOffsetValue(value, days) {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(value || '')) {
+            return '';
+        }
+        var parts = value.split('-').map(function (part) { return parseInt(part, 10); });
+        var date = new Date(parts[0], parts[1] - 1, parts[2]);
+        date.setDate(date.getDate() + days);
+        var offsetMs = date.getTimezoneOffset() * 60000;
+        return new Date(date.getTime() - offsetMs).toISOString().slice(0, 10);
     }
 
     function postSpareAction(actionUrl, action, note, replacementDate) {
@@ -312,25 +294,6 @@ document.addEventListener('DOMContentLoaded', function () {
         form.submit();
     }
 
-    if (selectAll && checkboxes.length > 0) {
-        function syncSelectAllState() {
-            var checkedCount = checkboxes.filter(function (item) { return item.checked; }).length;
-            selectAll.checked = checkedCount === checkboxes.length;
-            selectAll.indeterminate = checkedCount > 0 && checkedCount < checkboxes.length;
-        }
-
-        selectAll.addEventListener('change', function () {
-            checkboxes.forEach(function (item) {
-                item.checked = selectAll.checked;
-            });
-            syncSelectAllState();
-        });
-
-        checkboxes.forEach(function (item) {
-            item.addEventListener('change', syncSelectAllState);
-        });
-    }
-
     document.querySelectorAll('.dashboard-approve-replacement').forEach(function (button) {
         button.addEventListener('click', function () {
             var spareName = button.dataset.spareName || 'this spare';
@@ -339,6 +302,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 action: 'accept',
                 spareName: spareName,
                 note: button.dataset.note || '',
+                dueDate: button.dataset.dueDate || '',
             };
             if (!approvalModal || !approvalNoteInput || !approvalDateInput) {
                 if (window.confirm('Approve replacement for ' + spareName + '?')) {
@@ -353,7 +317,10 @@ document.addEventListener('DOMContentLoaded', function () {
             }
             approvalTitle.textContent = 'Confirm Replacement - ' + spareName;
             approvalNoteInput.value = pendingDashboardAction.note;
-            approvalDateInput.value = currentLocalDateValue();
+            var today = currentLocalDateValue();
+            approvalDateInput.min = dateOffsetValue(pendingDashboardAction.dueDate, -30);
+            approvalDateInput.max = today;
+            approvalDateInput.value = today;
             approvalNoteError.classList.add('d-none');
             approvalDateError.classList.add('d-none');
             approvalModal.show();
@@ -393,6 +360,14 @@ document.addEventListener('DOMContentLoaded', function () {
                 return;
             }
             if (!replacementDate) {
+                approvalDateError.classList.remove('d-none');
+                approvalDateInput.focus();
+                return;
+            }
+            if (
+                (approvalDateInput.min && replacementDate < approvalDateInput.min) ||
+                (approvalDateInput.max && replacementDate > approvalDateInput.max)
+            ) {
                 approvalDateError.classList.remove('d-none');
                 approvalDateInput.focus();
                 return;

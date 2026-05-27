@@ -52,7 +52,7 @@ RUNNING_TESTS = 'test' in sys.argv
 DEBUG = env_bool('DJANGO_DEBUG', default=True)
 SECRET_KEY = os.environ.get(
     'DJANGO_SECRET_KEY',
-    'dev-only-change-me-2f9e2f11a6674d4fa7fd97f1e6a7ad4f5d2a9c9f1e8b4d7c6a',
+    'dev-only-change-me-2f9e2f11a6674d4fa7fd97f1e8b4d7c6a',
 )
 
 if not DEBUG and not os.environ.get('DJANGO_SECRET_KEY'):
@@ -143,7 +143,7 @@ DATABASES = {
 
 
 # Password validation
-# https://docs.djangoproject.com/en/6.0/ref/settings/#auth-password-validators
+# https://docs.djangoproject.com/en/6.0/topics/auth/passwords/#password-validation
 
 AUTH_PASSWORD_VALIDATORS = [
     {
@@ -193,6 +193,14 @@ STATIC_ROOT = BASE_DIR / 'staticfiles'
 
 MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'
+ANDROID_APK_PATH = os.environ.get(
+    'ANDROID_APK_PATH',
+    str(MEDIA_ROOT / 'mobile' / 'pureh2o.apk'),
+)
+ANDROID_APK_DOWNLOAD_NAME = os.environ.get(
+    'ANDROID_APK_DOWNLOAD_NAME',
+    'pureh2o.apk',
+)
 
 CRISPY_ALLOWED_TEMPLATE_PACKS = 'bootstrap5'
 CRISPY_TEMPLATE_PACK = 'bootstrap5'
@@ -256,23 +264,18 @@ EMAIL_HOST_PASSWORD = os.environ.get('DJANGO_EMAIL_HOST_PASSWORD', '')
 DEFAULT_FROM_EMAIL = os.environ.get('DJANGO_DEFAULT_FROM_EMAIL', 'noreply@pureh2o.local')
 EMAIL_TIMEOUT = int(os.environ.get('DJANGO_EMAIL_TIMEOUT', '20'))
 
-WHATSAPP_CLOUD_API_BASE_URL = os.environ.get(
-    'WHATSAPP_CLOUD_API_BASE_URL',
-    'https://graph.facebook.com',
-)
-WHATSAPP_CLOUD_API_VERSION = os.environ.get('WHATSAPP_CLOUD_API_VERSION', 'v25.0')
-WHATSAPP_BUSINESS_ACCOUNT_ID = os.environ.get('WHATSAPP_BUSINESS_ACCOUNT_ID', '')
-WHATSAPP_PHONE_NUMBER_ID = os.environ.get('WHATSAPP_PHONE_NUMBER_ID', '')
-WHATSAPP_ACCESS_TOKEN = os.environ.get('WHATSAPP_ACCESS_TOKEN', '')
-WHATSAPP_REQUEST_TIMEOUT = env_int('WHATSAPP_REQUEST_TIMEOUT', default=20)
-WHATSAPP_DELIVERY_LOOKBACK_DAYS = env_int(
-    'WHATSAPP_DELIVERY_LOOKBACK_DAYS',
-    default=2,
-)
-
 FCM_ENABLED = env_bool('FCM_ENABLED', default=False)
 FIREBASE_SERVICE_ACCOUNT_FILE = os.environ.get('FIREBASE_SERVICE_ACCOUNT_FILE', '')
 FIREBASE_SERVICE_ACCOUNT_JSON = os.environ.get('FIREBASE_SERVICE_ACCOUNT_JSON', '')
+
+WHATSAPP_BRIDGE_URL = os.environ.get('WHATSAPP_BRIDGE_URL', 'http://127.0.0.1:3001')
+WHATSAPP_BRIDGE_REQUEST_TIMEOUT = env_int('WHATSAPP_BRIDGE_REQUEST_TIMEOUT', default=4)
+WHATSAPP_BRIDGE_AUTO_START = env_bool(
+    'WHATSAPP_BRIDGE_AUTO_START',
+    default=DEBUG and not RUNNING_TESTS,
+)
+WHATSAPP_BRIDGE_DIR = os.environ.get('WHATSAPP_BRIDGE_DIR', str(BASE_DIR / 'whatsapp_bridge'))
+WHATSAPP_BRIDGE_HEADLESS = env_bool('WHATSAPP_BRIDGE_HEADLESS', default=True)
 
 REST_FRAMEWORK = {
     'DEFAULT_PERMISSION_CLASSES': [

@@ -1,6 +1,6 @@
 {% extends 'base.html' %}
 
-{% block title %}{{ client_product.product.name }} - {{ company_name }}{% endblock %}
+{% block title %}{{ client_product.assignment_display_name }} - {{ company_name }}{% endblock %}
 
 {% block content %}
 <div class="client-product-detail">
@@ -8,10 +8,22 @@
         <div class="row g-4 align-items-center">
             <div class="col-lg-8">
                 <p class="hero-kicker mb-2">Product Maintenance</p>
-                <h1 class="hero-title mb-2">{{ client_product.product.name }}</h1>
+                <h1 class="hero-title mb-2">{{ client_product.assignment_display_name }}</h1>
+                {% if client_product.variant_id %}
+                    <div class="d-inline-flex align-items-center gap-2 text-white-50 mb-2">
+                        <i class="fas fa-palette"></i>
+                        <span>{{ client_product.variant.name }}</span>
+                    </div>
+                {% endif %}
                 <p class="hero-subtitle mb-0">
                     {{ client_product.product.description|default:'Track maintenance status and confirm spare replacements from this page.' }}
                 </p>
+                {% if client_product.installation_address or client_product.serial_number %}
+                    <p class="hero-subtitle small mt-2 mb-0">
+                        {% if client_product.installation_address %}{{ client_product.installation_address }}{% endif %}
+                        {% if client_product.serial_number %}{% if client_product.installation_address %} | {% endif %}Serial: {{ client_product.serial_number }}{% endif %}
+                    </p>
+                {% endif %}
             </div>
             <div class="col-lg-4">
                 <div class="hero-metrics">
@@ -31,7 +43,7 @@
                         <span>Warranty</span>
                         <strong>
                             {% if client_product.has_warranty %}
-                                Until {{ client_product.warranty_end_date|date:"M d, Y" }}
+                                {{ client_product.warranty_status_label }}
                             {% else %}
                                 Not recorded
                             {% endif %}
@@ -56,10 +68,12 @@
                 </div>
                 <div class="panel-body">
                     <div class="product-image-wrap mb-3">
-                        {% if client_product.product.image %}
-                            <img src="{{ client_product.product.image.url }}" alt="{{ client_product.product.name }}" onerror="this.onerror=null;this.src='{{ company_logo }}';this.style.objectFit='contain';this.style.background='#fff';">
+                        {% if client_product.variant_id and client_product.variant.image %}
+                            <img src="{{ client_product.variant.image.url }}" alt="{{ client_product.product_display_name }}" onerror="this.onerror=null;this.src='{{ company_logo }}';this.style.objectFit='contain';this.style.background='#fff';">
+                        {% elif client_product.product.primary_image %}
+                            <img src="{{ client_product.product.primary_image.url }}" alt="{{ client_product.product_display_name }}" onerror="this.onerror=null;this.src='{{ company_logo }}';this.style.objectFit='contain';this.style.background='#fff';">
                         {% else %}
-                            <img src="{{ company_logo }}" alt="{{ client_product.product.name }}" style="object-fit: contain; background: #fff;">
+                            <img src="{{ company_logo }}" alt="{{ client_product.product_display_name }}" style="object-fit: contain; background: #fff;">
                         {% endif %}
                         <span class="product-live-pill"><i class="fas fa-circle me-1"></i>Operational</span>
                     </div>
@@ -83,16 +97,20 @@
                         </div>
                     </div>
 
-                    <div class="warranty-summary mt-3 {% if not client_product.has_warranty %}warranty-summary-muted{% endif %}">
+                    <div class="warranty-summary mt-3 {% if not client_product.has_warranty %}warranty-summary-muted{% elif not client_product.is_warranty_active %}warranty-summary-expired{% endif %}">
                         <div class="warranty-summary-icon">
-                            <i class="fas fa-shield-alt"></i>
+                            <i class="fas {% if client_product.has_warranty and not client_product.is_warranty_active %}fa-shield-halved{% else %}fa-shield-alt{% endif %}"></i>
                         </div>
                         <div>
                             <span>Warranty Information</span>
                             {% if client_product.has_warranty %}
-                                <strong>{{ client_product.warranty_period_label }} warranty</strong>
+                                <strong>{{ client_product.warranty_status_label }}</strong>
                                 <p class="mb-0">
-                                    From {{ client_product.warranty_start_date|date:"M d, Y" }} to {{ client_product.warranty_end_date|date:"M d, Y" }}
+                                    {% if client_product.warranty_component_summary %}
+                                        {{ client_product.warranty_component_summary }} across covered parts.
+                                    {% else %}
+                                        {{ client_product.warranty_period_label }} warranty. From {{ client_product.warranty_start_date|date:"M d, Y" }} to {{ client_product.warranty_end_date|date:"M d, Y" }}
+                                    {% endif %}
                                 </p>
                             {% else %}
                                 <strong>No warranty recorded</strong>
@@ -100,6 +118,25 @@
                             {% endif %}
                         </div>
                     </div>
+                    {% if client_product.warranty_items.all %}
+                        <div class="mt-3">
+                            {% for item in client_product.warranty_items.all %}
+                                {% if item.is_current %}
+                                    <div class="summary-item mb-2">
+                                        <span>{{ item.name }}</span>
+                                        <strong>{{ item.warranty_status_label }}</strong>
+                                        <small class="text-muted d-block">
+                                            {% if item.warranty_end_date %}
+                                                Until {{ item.warranty_end_date|date:"M d, Y" }}
+                                            {% else %}
+                                                No new warranty
+                                            {% endif %}
+                                        </small>
+                                    </div>
+                                {% endif %}
+                            {% endfor %}
+                        </div>
+                    {% endif %}
                 </div>
             </section>
 
@@ -214,24 +251,28 @@
                                         data-bs-target="#histModal{{ client_product.id }}_{{ info.spare.id }}">
                                         <i class="fas fa-history me-1"></i>History
                                     </button>
-                                    <form method="post"
-                                        action="{% url 'web_respond_spare' client_product.id info.spare.id %}"
-                                        class="mark-replaced-form"
-                                        data-spare-name="{{ info.spare.name }}"
-                                        data-current-note="{{ info.response_note|default:'' }}"
-                                        data-is-redo="{% if info.client_response == 'accepted' %}true{% else %}false{% endif %}">
-                                        {% csrf_token %}
-                                        <input type="hidden" name="next" value="{{ request.path }}">
-                                        <input type="hidden" name="action" value="accept">
-                                        <input type="hidden" name="note" value="">
-                                        <button type="button" class="sc-btn sc-btn-replace mark-replaced-btn">
-                                            {% if info.client_response == 'accepted' %}
-                                                <i class="fas fa-rotate-right me-1"></i>Redo Request
-                                            {% else %}
-                                                <i class="fas fa-check-circle me-1"></i>Mark Replaced
-                                            {% endif %}
-                                        </button>
-                                    </form>
+                                    {% if info.can_replace %}
+                                        <form method="post"
+                                            action="{% url 'web_respond_spare' client_product.id info.spare.id %}"
+                                            class="mark-replaced-form"
+                                            data-spare-name="{{ info.spare.name }}"
+                                            data-current-note="{{ info.response_note|default:'' }}"
+                                            data-due-date="{{ info.next_change|date:'Y-m-d' }}"
+                                            data-replacement-window-start="{{ info.replacement_window_start|date:'Y-m-d' }}"
+                                            data-is-redo="{% if info.client_response == 'accepted' %}true{% else %}false{% endif %}">
+                                            {% csrf_token %}
+                                            <input type="hidden" name="next" value="{{ request.path }}">
+                                            <input type="hidden" name="action" value="accept">
+                                            <input type="hidden" name="note" value="">
+                                            <button type="button" class="sc-btn sc-btn-replace mark-replaced-btn">
+                                                {% if info.client_response == 'accepted' %}
+                                                    <i class="fas fa-rotate-right me-1"></i>Redo Request
+                                                {% else %}
+                                                    <i class="fas fa-check-circle me-1"></i>Mark Replaced
+                                                {% endif %}
+                                            </button>
+                                        </form>
+                                    {% endif %}
                                 </div>
                             </article>
                         {% endfor %}
@@ -614,6 +655,11 @@ document.addEventListener('DOMContentLoaded', function () {
     background: #fbfdff;
 }
 
+.warranty-summary-expired {
+    border-color: rgba(220, 53, 69, 0.28);
+    background: linear-gradient(180deg, rgba(220, 53, 69, 0.08), rgba(100, 116, 139, 0.06));
+}
+
 .warranty-summary-icon {
     width: 34px;
     height: 34px;
@@ -628,6 +674,11 @@ document.addEventListener('DOMContentLoaded', function () {
 .warranty-summary-muted .warranty-summary-icon {
     background: #eef5fa;
     color: var(--pd-muted);
+}
+
+.warranty-summary-expired .warranty-summary-icon {
+    background: rgba(220, 53, 69, 0.12);
+    color: #dc3545;
 }
 
 .warranty-summary span {

@@ -4,6 +4,7 @@ from . import views
 
 router = DefaultRouter()
 router.register(r'api/products', views.ProductViewSet)
+router.register(r'api/spare-templates', views.SpareTemplateViewSet)
 
 urlpatterns = [
     # API Routes
@@ -32,5 +33,10 @@ urlpatterns = [
         'client-product/<int:client_product_id>/spare/<int:spare_id>/respond/',
         views.web_respond_spare,
         name='web_respond_spare',
+    ),
+    path(
+        'client-product/<int:client_product_id>/warranty/<int:item_id>/replace/',
+        views.web_replace_warranty_item,
+        name='web_replace_warranty_item',
     ),
 ]

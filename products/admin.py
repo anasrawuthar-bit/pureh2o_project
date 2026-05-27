@@ -3,6 +3,7 @@ from .models import (
     ClientProduct,
     ClientSpareSchedule,
     Product,
+    ProductVariant,
     Spare,
     SpareHistory,
     SpareTemplate,
@@ -13,6 +14,13 @@ from .models import (
 class ProductAdmin(admin.ModelAdmin):
     list_display = ('name', 'created_at')
     search_fields = ('name',)
+
+
+@admin.register(ProductVariant)
+class ProductVariantAdmin(admin.ModelAdmin):
+    list_display = ('product', 'name', 'color_code', 'sku', 'is_active', 'created_at')
+    list_filter = ('is_active',)
+    search_fields = ('product__name', 'name', 'sku')
 
 
 @admin.register(Spare)
@@ -34,13 +42,22 @@ class ClientProductAdmin(admin.ModelAdmin):
     list_display = (
         'client',
         'product',
+        'variant',
+        'installation_label',
+        'serial_number',
         'assigned_date',
         'has_warranty',
         'warranty_end_date',
         'is_active',
     )
     list_filter = ('is_active', 'assigned_date', 'warranty_period_unit')
-    search_fields = ('client__username', 'product__name')
+    search_fields = (
+        'client__username',
+        'product__name',
+        'variant__name',
+        'installation_label',
+        'serial_number',
+    )
 
 
 @admin.register(ClientSpareSchedule)

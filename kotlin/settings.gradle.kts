@@ -21,3 +21,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "pureh20"
 include(":app")
+include(":app")

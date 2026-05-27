@@ -71,3 +71,8 @@ urlpatterns = [
 
 if settings.DEBUG:
     urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
+
+handler400 = 'accounts.error_views.bad_request'
+handler403 = 'accounts.error_views.permission_denied'
+handler404 = 'accounts.error_views.page_not_found'
+handler500 = 'accounts.error_views.server_error'

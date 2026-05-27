@@ -1,11 +1,8 @@
 from django.contrib.auth import get_user_model
 from django.contrib.auth.backends import ModelBackend
-from django.db.models import Q, Value
-from django.db.models.functions import Replace
+from django.db.models import Q
 
-
-def _digits_only(value):
-    return ''.join(char for char in (value or '') if char.isdigit())
+from .phone_utils import find_user_by_phone_digits, phone_digits_only
 
 
 class UsernameEmailPhoneBackend(ModelBackend):
@@ -35,33 +32,9 @@ class UsernameEmailPhoneBackend(ModelBackend):
         )
 
         if candidate is None:
-            digits = _digits_only(identifier)
+            digits = phone_digits_only(identifier)
             if digits:
-                normalized_phone = Replace(
-                    Replace(
-                        Replace(
-                            Replace(
-                                Replace('phone', Value(' '), Value('')),
-                                Value('-'),
-                                Value(''),
-                            ),
-                            Value('('),
-                            Value(''),
-                        ),
-                        Value(')'),
-                        Value(''),
-                    ),
-                    Value('+'),
-                    Value(''),
-                )
-                candidate = (
-                    UserModel._default_manager.annotate(
-                        normalized_phone=normalized_phone
-                    )
-                    .filter(normalized_phone=digits)
-                    .order_by('id')
-                    .first()
-                )
+                candidate = find_user_by_phone_digits(UserModel, digits)
 
         if candidate is None:
             # Keep timing consistent with successful lookup paths.

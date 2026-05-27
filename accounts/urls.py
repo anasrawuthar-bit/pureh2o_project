@@ -7,12 +7,8 @@ urlpatterns = [
     path('signup/', views.register, name='signup'),
     path('dashboard/', views.dashboard, name='dashboard'),
     path('client-dashboard/', views.client_dashboard, name='client_dashboard'),
+    path('android-app/download/', views.android_app_download, name='android_app_download'),
     path('admin-dashboard/', views.admin_dashboard, name='admin_dashboard'),
-    path(
-        'admin-dashboard/spare-reminders/send/',
-        views.send_dashboard_spare_reminders,
-        name='send_dashboard_spare_reminders',
-    ),
     # Canonical Clients page (replaces Manage Users)
     path('clients/', views.manage_users, name='manage_users'),
     # Keep old URL working — redirect to the new canonical path
@@ -24,38 +20,34 @@ urlpatterns = [
     path('notifications/', views.notifications_list, name='notifications_list'),
     path('reports/', views.reports, name='reports'),
     path('support-settings/', views.support_settings, name='support_settings'),
+    path('whatsapp-integration/', views.whatsapp_integration, name='whatsapp_integration'),
+    path(
+        'whatsapp-integration/status/',
+        views.whatsapp_bridge_status,
+        name='whatsapp_bridge_status',
+    ),
+    path(
+        'whatsapp-integration/restart/',
+        views.whatsapp_bridge_restart,
+        name='whatsapp_bridge_restart',
+    ),
+    path(
+        'whatsapp-integration/logout/',
+        views.whatsapp_bridge_logout,
+        name='whatsapp_bridge_logout',
+    ),
+    path(
+        'whatsapp-integration/message-settings/',
+        views.whatsapp_message_settings,
+        name='whatsapp_message_settings',
+    ),
+    path(
+        'whatsapp-integration/send-test/',
+        views.whatsapp_bridge_send_test,
+        name='whatsapp_bridge_send_test',
+    ),
     path('support/call-action/', views.support_call_action, name='support_call_action'),
     path('profile/', views.profile, name='profile'),
-    path(
-        'whatsapp-integration/',
-        views.whatsapp_integration,
-        name='whatsapp_integration',
-    ),
-    path(
-        'whatsapp-integration/test-connection/',
-        views.whatsapp_test_connection,
-        name='whatsapp_test_connection',
-    ),
-    path(
-        'whatsapp-integration/send-test-message/',
-        views.whatsapp_send_test_message,
-        name='whatsapp_send_test_message',
-    ),
-    path(
-        'whatsapp-integration/import-templates/',
-        views.whatsapp_import_templates_view,
-        name='whatsapp_import_templates',
-    ),
-    path(
-        'whatsapp-integration/create-template/',
-        views.whatsapp_create_template_view,
-        name='whatsapp_create_template',
-    ),
-    path(
-        'whatsapp-integration/use-template/<int:template_id>/',
-        views.whatsapp_use_template_view,
-        name='whatsapp_use_template',
-    ),
     path('contact-us/', views.contact_us, name='contact_us'),
     path('notifications/mark-read/<int:notification_id>/', views.mark_notification_read, name='mark_notification_read'),
     path('notifications/mark-all-read/', views.mark_all_notifications_read, name='mark_all_notifications_read'),

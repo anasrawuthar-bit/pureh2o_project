@@ -4,9 +4,28 @@ from django.db.models import Q
 from django.core.exceptions import ValidationError
 from urllib.parse import quote_plus
 
+from .phone_utils import PhoneNumberFormatError, normalize_phone_number
+
 
 ALLOWED_IMAGE_EXTENSIONS = {'.jpg', '.jpeg', '.png', '.webp', '.gif'}
 MAX_IMAGE_SIZE_BYTES = 5 * 1024 * 1024  # 5 MB
+DEFAULT_WHATSAPP_REMINDER_LEAD_DAYS = 5
+DEFAULT_WHATSAPP_REMINDER_MESSAGE_TEMPLATE = (
+    'Hello {client_name}, this is {company_name}. '
+    'Reminder: {spare_name} for {product_name} is {reminder_status}. '
+    'Please confirm replacement status.'
+)
+DEFAULT_WHATSAPP_ASSIGNMENT_MESSAGE_TEMPLATE = (
+    'Hello {client_name}, this is {company_name}. '
+    '{product_name} has been assigned to your account. '
+    'You can login on web: {web_login_url}. '
+    'Android app download: {android_app_url}.'
+)
+DEFAULT_WHATSAPP_REPLACEMENT_MESSAGE_TEMPLATE = (
+    'Hello {client_name}, this is {company_name}. '
+    '{spare_name} for {product_name} has been replaced. '
+    'Next replacement due date: {next_due_date}.'
+)
 
 
 def validate_image_file(value):
@@ -47,7 +66,7 @@ class User(AbstractUser):
         ('client', 'Client'),
     ]
     role = models.CharField(max_length=10, choices=ROLE_CHOICES, default='client')
-    phone = models.CharField(max_length=15, blank=True)
+    phone = models.CharField(max_length=16, blank=True)
     address = models.TextField(blank=True)
     location = models.CharField(
         max_length=500,
@@ -75,6 +94,11 @@ class User(AbstractUser):
             self.role = 'admin'
             self.is_staff = True
             self.is_superuser = True
+        if self.phone:
+            try:
+                self.phone = normalize_phone_number(self.phone)
+            except PhoneNumberFormatError as exc:
+                raise ValidationError({'phone': str(exc)}) from exc
         super().save(*args, **kwargs)
 
     @property
@@ -125,36 +149,24 @@ class SupportSettings(models.Model):
     support_email = models.EmailField(blank=True)
     support_address = models.TextField(blank=True)
     company_logo_url = models.URLField(blank=True)
-    whatsapp_business_account_id = models.CharField(max_length=64, blank=True)
-    whatsapp_phone_number_id = models.CharField(max_length=64, blank=True)
-    whatsapp_access_token = models.TextField(blank=True)
-    spare_whatsapp_notifications_enabled = models.BooleanField(default=False)
-    spare_whatsapp_assignment_enabled = models.BooleanField(default=True)
-    spare_whatsapp_assignment_template_name = models.CharField(max_length=120, blank=True)
-    spare_whatsapp_assignment_template_language = models.CharField(
-        max_length=20,
-        blank=True,
-        default='en_US',
+    whatsapp_messages_enabled = models.BooleanField(default=True)
+    whatsapp_assignment_messages_enabled = models.BooleanField(default=True)
+    whatsapp_spare_reminder_messages_enabled = models.BooleanField(default=True)
+    whatsapp_replacement_messages_enabled = models.BooleanField(default=True)
+    whatsapp_reminder_lead_days = models.PositiveIntegerField(
+        default=DEFAULT_WHATSAPP_REMINDER_LEAD_DAYS,
     )
-    spare_whatsapp_replacement_enabled = models.BooleanField(default=True)
-    spare_whatsapp_replacement_template_name = models.CharField(max_length=120, blank=True)
-    spare_whatsapp_replacement_template_language = models.CharField(
-        max_length=20,
+    whatsapp_assignment_message_template = models.TextField(
         blank=True,
-        default='en_US',
+        default=DEFAULT_WHATSAPP_ASSIGNMENT_MESSAGE_TEMPLATE,
     )
-    spare_whatsapp_reminder_lead_days = models.PositiveIntegerField(default=30)
-    spare_whatsapp_template_name = models.CharField(max_length=120, blank=True)
-    spare_whatsapp_template_language = models.CharField(
-        max_length=20,
+    whatsapp_reminder_message_template = models.TextField(
         blank=True,
-        default='en_US',
+        default=DEFAULT_WHATSAPP_REMINDER_MESSAGE_TEMPLATE,
     )
-    spare_whatsapp_combined_template_name = models.CharField(max_length=120, blank=True)
-    spare_whatsapp_combined_template_language = models.CharField(
-        max_length=20,
+    whatsapp_replacement_message_template = models.TextField(
         blank=True,
-        default='en_US',
+        default=DEFAULT_WHATSAPP_REPLACEMENT_MESSAGE_TEMPLATE,
     )
     company_logo_file = models.ImageField(
         upload_to='company_logos/',

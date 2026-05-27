@@ -41,6 +41,10 @@ FCM_ENABLED=True
 FIREBASE_SERVICE_ACCOUNT_FILE=C:\path\to\firebase-service-account.json
 ```
 
+`google-services.json` is only for the Android app build. For notifications to arrive when
+the app is closed, Django also needs a Firebase Admin service-account JSON from Firebase
+Console > Project settings > Service accounts > Generate new private key.
+
 Then run:
 
 ```bash

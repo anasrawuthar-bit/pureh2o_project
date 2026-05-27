@@ -5,6 +5,9 @@ from django.utils import timezone
 from .models import ClientSpareSchedule
 
 
+REPLACEMENT_WINDOW_DAYS = 30
+
+
 def status_for_days_left(days_left, due_soon_days):
     if days_left < 0:
         return 'overdue'

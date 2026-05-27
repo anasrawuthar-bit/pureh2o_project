@@ -6,89 +6,509 @@
 <li class="breadcrumb-item"><a href="{% url 'admin_dashboard' %}">Home</a></li>
 <li class="breadcrumb-item"><a href="{% url 'manage_users' %}">Clients</a></li>
 <li class="breadcrumb-item"><a href="{% url 'pending_approvals' %}">Pending Approvals</a></li>
-<li class="breadcrumb-item active">Assign Machine</li>
+<li class="breadcrumb-item active">Assign Product</li>
 {% endblock %}
 
 {% block content %}
-<div class="row justify-content-center">
-    <div class="col-md-6">
-        <div class="card">
-            <div class="card-header">
-                <h5 class="mb-0">Assign Product to Client</h5>
+<style>
+.assign-shell {
+    max-width: 880px;
+    margin: 0 auto;
+}
+
+.client-summary {
+    border: 1px solid #dce7f4;
+    border-radius: 18px;
+    padding: 1rem;
+    background: linear-gradient(180deg, #fbfdff 0%, #f5faff 100%);
+}
+
+.product-picker-trigger {
+    width: 100%;
+    border: 1px solid #cfe0f2;
+    border-radius: 14px;
+    padding: 0.85rem 1rem;
+    background: #fff;
+    text-align: left;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+}
+
+.product-picker-label {
+    display: block;
+    font-weight: 800;
+    color: #17324d;
+}
+
+.product-picker-meta {
+    display: block;
+    font-size: 0.82rem;
+    color: #6b7c8f;
+}
+
+.product-picker-list {
+    display: grid;
+    gap: 0.65rem;
+    max-height: min(62vh, 520px);
+    overflow-y: auto;
+}
+
+.product-picker-option {
+    border: 1px solid #e1ebf7;
+    border-radius: 14px;
+    padding: 0.8rem;
+    background: #fff;
+    text-align: left;
+}
+
+.product-picker-option:hover,
+.product-picker-option.is-selected {
+    border-color: #5d9cec;
+    background: #f4f9ff;
+}
+
+.product-picker-thumb {
+    width: 52px;
+    height: 52px;
+    border-radius: 14px;
+    border: 1px solid #dce7f4;
+    object-fit: cover;
+    background: #fff;
+}
+
+.variant-picker-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 0.75rem;
+}
+
+.variant-option {
+    border: 1px solid #d7e5f4;
+    border-radius: 14px;
+    padding: 0.65rem;
+    background: #fff;
+    color: #17324d;
+    display: grid;
+    gap: 0.45rem;
+    text-align: left;
+    font-weight: 800;
+}
+
+.variant-option:hover,
+.variant-option.is-selected {
+    border-color: #139f9f;
+    background: #eefdfb;
+}
+
+.variant-option:disabled {
+    opacity: 0.48;
+    cursor: not-allowed;
+}
+
+.variant-photo {
+    width: 100%;
+    aspect-ratio: 4 / 3;
+    border-radius: 10px;
+    border: 1px solid #e1ebf7;
+    object-fit: cover;
+    background: #fff;
+}
+
+.assignment-warranty-components {
+    display: grid;
+    gap: 0.55rem;
+}
+
+.assignment-warranty-row {
+    display: grid;
+    grid-template-columns: auto minmax(140px, 1fr) 90px 110px;
+    gap: 0.5rem;
+    align-items: center;
+    padding: 0.6rem;
+    border: 1px solid #e0ebf6;
+    border-radius: 12px;
+    background: #fff;
+}
+
+.assignment-warranty-name {
+    font-size: 0.84rem;
+    font-weight: 800;
+    color: #17324d;
+}
+
+@media (max-width: 575.98px) {
+    .assignment-warranty-row {
+        grid-template-columns: auto 1fr;
+    }
+}
+</style>
+
+<div class="assign-shell">
+    <div class="card">
+        <div class="card-header">
+            <h5 class="mb-0">Assign Product to Client</h5>
+        </div>
+        <div class="card-body">
+            <div class="client-summary mb-4">
+                <h6 class="mb-3">Client Information</h6>
+                <div class="d-flex align-items-center">
+                    <div class="avatar bg-primary text-white rounded-circle me-3 d-flex align-items-center justify-content-center" style="width: 50px; height: 50px;">
+                        {{ client.username|first|upper }}
+                    </div>
+                    <div>
+                        <div class="fw-bold">{{ client.username }}</div>
+                        <div class="text-muted">{{ client.email }}</div>
+                        <div class="text-muted">{{ client.phone|default:"No phone provided" }}</div>
+                    </div>
+                </div>
             </div>
-            <div class="card-body">
-                <div class="mb-4 p-3 bg-light rounded">
-                    <h6>Client Information</h6>
-                    <div class="d-flex align-items-center">
-                        <div class="avatar bg-primary text-white rounded-circle me-3 d-flex align-items-center justify-content-center" style="width: 50px; height: 50px;">
-                            {{ client.username|first|upper }}
+
+            <form method="post" data-assign-product-form>
+                {% csrf_token %}
+                {% if next_url %}
+                    <input type="hidden" name="next" value="{{ next_url }}">
+                {% endif %}
+                <input type="hidden" id="product_id" name="product_id" value="{{ selected_product_id|default:'' }}" data-product-picker-value>
+
+                <div class="mb-3" data-product-picker>
+                    <label class="form-label">Assigned Product</label>
+                    <button type="button" class="product-picker-trigger" data-product-picker-open data-bs-toggle="modal" data-bs-target="#productPickerModal">
+                        <span>
+                            <span class="product-picker-label" data-product-label="Assigned Product">No product selected</span>
+                            <span class="product-picker-meta">Search product name, description, or spare</span>
+                        </span>
+                        <i class="fas fa-search"></i>
+                    </button>
+                    <div class="invalid-feedback d-block d-none" data-product-picker-error>Select a product.</div>
+                </div>
+
+                <div class="mb-3 variant-picker d-none" data-variant-picker>
+                    <label class="form-label">Choose Installed Color</label>
+                    <input type="hidden" name="variant_id" value="{{ selected_variant_id|default:'' }}" data-variant-value>
+                    <div class="variant-picker-list" data-variant-list></div>
+                    <div class="small text-muted mt-1" data-variant-help></div>
+                    <div class="invalid-feedback d-block d-none" data-variant-error>Select the installed color/photo.</div>
+                </div>
+
+                <div class="row g-2 mb-3">
+                    <div class="col-md-4">
+                        <label for="installation_label" class="form-label">Usage / Location</label>
+                        <input type="text" class="form-control" id="installation_label" name="installation_label" value="{{ installation_label|default:'Home' }}" placeholder="Home, Office, Shop" required>
+                    </div>
+                    <div class="col-md-4">
+                        <label for="serial_number" class="form-label">Serial Number <span class="text-muted">(optional)</span></label>
+                        <input type="text" class="form-control" id="serial_number" name="serial_number" value="{{ serial_number|default:'' }}" placeholder="Optional">
+                    </div>
+                    <div class="col-md-4">
+                        <label for="installation_address" class="form-label">Install Address <span class="text-muted">(optional)</span></label>
+                        <input type="text" class="form-control" id="installation_address" name="installation_address" value="{{ installation_address|default:'' }}" placeholder="Optional">
+                    </div>
+                </div>
+
+                <div class="mb-3">
+                    <label for="assigned_date" class="form-label">Assigned Date</label>
+                    <input type="date" class="form-control" id="assigned_date" name="assigned_date" value="{{ assignment_date_value|default:'' }}" required>
+                </div>
+
+                <div class="border rounded p-3 mb-3 bg-light">
+                    <div class="form-check mb-3">
+                        <input class="form-check-input" type="checkbox" id="warranty_enabled" name="warranty_enabled" {% if warranty_enabled %}checked{% endif %}>
+                        <label class="form-check-label fw-semibold" for="warranty_enabled">Warranty product</label>
+                    </div>
+                    <div class="row g-2">
+                        <div class="col-md-5">
+                            <label for="warranty_start_date" class="form-label">Warranty Date</label>
+                            <input type="date" class="form-control" id="warranty_start_date" name="warranty_start_date" value="{{ warranty_start_date|default:assignment_date_value|default:'' }}">
                         </div>
-                        <div>
-                            <div class="fw-bold">{{ client.username }}</div>
-                            <div class="text-muted">{{ client.email }}</div>
-                            <div class="text-muted">{{ client.phone|default:"No phone provided" }}</div>
+                        <div class="col-md-3">
+                            <label for="warranty_period_value" class="form-label">Period</label>
+                            <input type="number" min="1" max="120" class="form-control" id="warranty_period_value" name="warranty_period_value" value="{{ warranty_period_value|default:'1' }}">
+                        </div>
+                        <div class="col-md-4">
+                            <label for="warranty_period_unit" class="form-label">Unit</label>
+                            <select class="form-control" id="warranty_period_unit" name="warranty_period_unit">
+                                <option value="years" {% if warranty_period_unit|default:'years' == 'years' %}selected{% endif %}>Year</option>
+                                <option value="months" {% if warranty_period_unit == 'months' %}selected{% endif %}>Month</option>
+                            </select>
+                        </div>
+                        <div class="col-12">
+                            <div class="assignment-warranty-components mt-2" data-inline-warranty-components></div>
+                            <div class="small text-muted" data-inline-warranty-help>Select a product to include configured warranty parts.</div>
                         </div>
                     </div>
                 </div>
-                
-                <form method="post">
-                    {% csrf_token %}
-                    {% if next_url %}
-                        <input type="hidden" name="next" value="{{ next_url }}">
-                    {% endif %}
-                    <div class="mb-3">
-                        <label for="product_id" class="form-label">Select Product</label>
-                        <select class="form-control" name="product_id" required>
-                            <option value="">Choose a product...</option>
-                            {% for product in products %}
-                                <option value="{{ product.id }}" {% if selected_product_id|stringformat:"s" == product.id|stringformat:"s" %}selected{% endif %}>{{ product.name }}</option>
-                            {% endfor %}
-                        </select>
-                    </div>
 
-                    <div class="mb-3">
-                        <label for="assigned_date" class="form-label">Assigned Date</label>
-                        <input type="date" class="form-control" id="assigned_date" name="assigned_date" value="{{ assignment_date_value|default:'' }}" required>
-                    </div>
+                <div class="alert alert-info">
+                    <i class="fas fa-info-circle me-2"></i>
+                    <small>One client can have the same product multiple times. Use Home, Office, or serial number to separate each installation.</small>
+                </div>
 
-                    <div class="border rounded p-3 mb-3 bg-light">
-                        <div class="form-check mb-3">
-                            <input class="form-check-input" type="checkbox" id="warranty_enabled" name="warranty_enabled" {% if warranty_enabled %}checked{% endif %}>
-                            <label class="form-check-label fw-semibold" for="warranty_enabled">Warranty product</label>
-                        </div>
-                        <div class="row g-2">
-                            <div class="col-md-5">
-                                <label for="warranty_start_date" class="form-label">Warranty Date</label>
-                                <input type="date" class="form-control" id="warranty_start_date" name="warranty_start_date" value="{{ warranty_start_date|default:assignment_date_value|default:'' }}">
+                <div class="d-flex justify-content-end">
+                    <a href="{% url 'pending_approvals' %}" class="btn btn-secondary me-2">Cancel</a>
+                    <button type="submit" class="btn btn-success">
+                        <i class="fas fa-check me-1"></i>Assign Product
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="productPickerModal" tabindex="-1" aria-labelledby="productPickerModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <div>
+                    <h5 class="modal-title" id="productPickerModalLabel">Select Product</h5>
+                    <small class="text-muted">Select from {{ products|length }} available product(s).</small>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <input type="search" class="form-control mb-3" placeholder="Search product name, description, or spare" data-product-picker-search>
+                <div class="product-picker-list">
+                    {% for product in products %}
+                        <button
+                            type="button"
+                            class="product-picker-option"
+                            data-product-option
+                            data-product-id="{{ product.id }}"
+                            data-product-name="{{ product.name }}"
+                            data-product-search="{{ product.name|lower }} {{ product.description|default:''|lower }} {% for spare in product.spares.all %}{{ spare.name|lower }} {% endfor %}"
+                        >
+                            <div class="d-flex align-items-start gap-3">
+                                {% if product.primary_image %}
+                                    <img src="{{ product.primary_image.url }}" alt="{{ product.name }}" class="product-picker-thumb" onerror="this.onerror=null;this.src='{{ company_logo }}';this.style.objectFit='contain';">
+                                {% else %}
+                                    <img src="{{ company_logo }}" alt="{{ product.name }}" class="product-picker-thumb" style="object-fit: contain;">
+                                {% endif %}
+                                <span class="flex-grow-1">
+                                    <span class="d-block fw-bold text-dark">{{ product.name }}</span>
+                                    <span class="d-block small text-muted">{{ product.description|default:"No description available."|truncatechars:120 }}</span>
+                                    <span class="d-flex flex-wrap gap-1 mt-2">
+                                        {% for spare in product.spares.all|slice:":4" %}
+                                            <span class="badge bg-light text-dark">{{ spare.name }}</span>
+                                        {% endfor %}
+                                    </span>
+                                </span>
                             </div>
-                            <div class="col-md-3">
-                                <label for="warranty_period_value" class="form-label">Period</label>
-                                <input type="number" min="1" max="120" class="form-control" id="warranty_period_value" name="warranty_period_value" value="{{ warranty_period_value|default:'1' }}">
-                            </div>
-                            <div class="col-md-4">
-                                <label for="warranty_period_unit" class="form-label">Unit</label>
-                                <select class="form-control" id="warranty_period_unit" name="warranty_period_unit">
-                                    <option value="years" {% if warranty_period_unit|default:'years' == 'years' %}selected{% endif %}>Year</option>
-                                    <option value="months" {% if warranty_period_unit == 'months' %}selected{% endif %}>Month</option>
-                                </select>
-                            </div>
-                        </div>
-                    </div>
-                    
-                    <div class="alert alert-info">
-                        <i class="fas fa-info-circle me-2"></i>
-                        <small>You can assign multiple products to one client. The same product will not be duplicated while active.</small>
-                    </div>
-                    
-                    <div class="d-flex justify-content-end">
-                        <a href="{% url 'pending_approvals' %}" class="btn btn-secondary me-2">Cancel</a>
-                        <button type="submit" class="btn btn-success">
-                            <i class="fas fa-check me-1"></i>Assign Product
                         </button>
-                    </div>
-                </form>
+                    {% empty %}
+                        <div class="text-center text-muted py-4">No products available for this client.</div>
+                    {% endfor %}
+                </div>
+                <div class="text-center text-muted py-4 d-none" data-product-picker-empty>No products match your search.</div>
             </div>
         </div>
     </div>
 </div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const warrantyComponentData = {{ warranty_component_data_json|default:"{}"|safe }};
+    const variantData = {{ variant_data_json|default:"{}"|safe }};
+    const productValue = document.querySelector('[data-product-picker-value]');
+    const productLabel = document.querySelector('[data-product-label]');
+    const productError = document.querySelector('[data-product-picker-error]');
+    const productSearch = document.querySelector('[data-product-picker-search]');
+    const productEmpty = document.querySelector('[data-product-picker-empty]');
+    const productOptions = Array.from(document.querySelectorAll('[data-product-option]'));
+    const assignForm = document.querySelector('[data-assign-product-form]');
+    const variantPicker = document.querySelector('[data-variant-picker]');
+    const variantList = document.querySelector('[data-variant-list]');
+    const variantValue = document.querySelector('[data-variant-value]');
+    const variantHelp = document.querySelector('[data-variant-help]');
+    const variantError = document.querySelector('[data-variant-error]');
+    const inlineWarrantyList = document.querySelector('[data-inline-warranty-components]');
+    const inlineWarrantyHelp = document.querySelector('[data-inline-warranty-help]');
+    const inlineWarrantyEnabled = document.getElementById('warranty_enabled');
+    const legacyWarrantyFields = [
+        document.getElementById('warranty_period_value'),
+        document.getElementById('warranty_period_unit'),
+    ].filter(Boolean);
+
+    function setProductLabel(productId) {
+        const selectedOption = productOptions.find(function (option) {
+            return option.dataset.productId === String(productId);
+        });
+        if (productLabel) {
+            productLabel.textContent = selectedOption ? selectedOption.dataset.productName : 'No product selected';
+        }
+        productOptions.forEach(function (option) {
+            option.classList.toggle('is-selected', option.dataset.productId === String(productId));
+        });
+    }
+
+    function renderWarrantyComponents(productId) {
+        if (!inlineWarrantyList) {
+            return;
+        }
+        const rows = warrantyComponentData[String(productId)] || [];
+        inlineWarrantyList.innerHTML = '';
+        legacyWarrantyFields.forEach(function (field) {
+            const holder = field.closest('.col-md-3, .col-md-4');
+            if (holder) {
+                holder.classList.toggle('d-none', rows.length > 0);
+            }
+        });
+        if (!rows.length) {
+            if (inlineWarrantyHelp) {
+                inlineWarrantyHelp.textContent = productId
+                    ? 'This product has no component warranty setup. Whole-product warranty will be used when enabled.'
+                    : 'Select a product to include configured warranty parts.';
+            }
+            return;
+        }
+        if (inlineWarrantyHelp) {
+            inlineWarrantyHelp.textContent = 'Choose the parts covered for this client and adjust period if needed.';
+        }
+        inlineWarrantyList.innerHTML = '<input type="hidden" name="warranty_component_selection_present" value="1">';
+        rows.forEach(function (row) {
+            const item = document.createElement('div');
+            item.className = 'assignment-warranty-row';
+            item.innerHTML = `
+                <input class="form-check-input" type="checkbox" name="warranty_component_ids" value="${row.id}" ${row.includeByDefault ? 'checked' : ''}>
+                <div>
+                    <div class="assignment-warranty-name">${row.name}</div>
+                    <small class="text-muted">Default: ${row.periodLabel}</small>
+                </div>
+                <input type="number" min="1" max="120" class="form-control form-control-sm" name="warranty_component_period_value_${row.id}" value="${row.periodValue}">
+                <select class="form-control form-control-sm" name="warranty_component_period_unit_${row.id}">
+                    <option value="months" ${row.periodUnit === 'months' ? 'selected' : ''}>Months</option>
+                    <option value="years" ${row.periodUnit === 'years' ? 'selected' : ''}>Years</option>
+                </select>
+            `;
+            inlineWarrantyList.appendChild(item);
+        });
+        if (inlineWarrantyEnabled && !inlineWarrantyEnabled.checked) {
+            inlineWarrantyEnabled.checked = true;
+        }
+    }
+
+    function selectVariant(button) {
+        if (!button || button.disabled) {
+            return;
+        }
+        if (variantValue) {
+            variantValue.value = button.dataset.variantId;
+        }
+        if (variantError) {
+            variantError.classList.add('d-none');
+        }
+        variantList.querySelectorAll('[data-variant-option]').forEach(function (option) {
+            option.classList.toggle('is-selected', option === button);
+        });
+    }
+
+    function renderVariants(productId) {
+        const entry = variantData[String(productId)] || {};
+        const variants = entry.variants || [];
+        if (!variantPicker || !variantList || !variantValue) {
+            return;
+        }
+        variantList.innerHTML = '';
+        variantValue.value = '';
+        if (variantError) {
+            variantError.classList.add('d-none');
+        }
+        if (!variants.length) {
+            variantPicker.classList.add('d-none');
+            if (variantHelp) {
+                variantHelp.textContent = '';
+            }
+            return;
+        }
+        variantPicker.classList.remove('d-none');
+        variants.forEach(function (variant) {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'variant-option';
+            button.dataset.variantOption = '1';
+            button.dataset.variantId = variant.id;
+            button.innerHTML = `
+                <img class="variant-photo" src="${variant.imageUrl || '{{ company_logo }}'}" alt="${variant.name}">
+                <span>${variant.name}</span>
+            `;
+            button.addEventListener('click', function () {
+                selectVariant(button);
+            });
+            variantList.appendChild(button);
+        });
+        const preferred = variantList.querySelector(`[data-variant-id="{{ selected_variant_id|default:'' }}"]`);
+        selectVariant(preferred || variantList.querySelector('[data-variant-option]'));
+        if (variantHelp) {
+            variantHelp.textContent = 'Click the photo that matches the machine installed for this client.';
+        }
+    }
+
+    function setSelectedProduct(productId) {
+        if (productValue) {
+            productValue.value = productId || '';
+        }
+        if (productError) {
+            productError.classList.add('d-none');
+        }
+        setProductLabel(productId);
+        renderVariants(productId);
+        renderWarrantyComponents(productId);
+    }
+
+    productOptions.forEach(function (option) {
+        option.addEventListener('click', function () {
+            setSelectedProduct(option.dataset.productId);
+            const modalEl = document.getElementById('productPickerModal');
+            if (window.bootstrap && modalEl) {
+                const modal = window.bootstrap.Modal.getInstance(modalEl);
+                if (modal) {
+                    modal.hide();
+                }
+            }
+        });
+    });
+
+    if (productSearch) {
+        productSearch.addEventListener('input', function () {
+            const query = productSearch.value.trim().toLowerCase();
+            let visibleCount = 0;
+            productOptions.forEach(function (option) {
+                const isVisible = !query || option.dataset.productSearch.includes(query);
+                option.classList.toggle('d-none', !isVisible);
+                if (isVisible) {
+                    visibleCount += 1;
+                }
+            });
+            if (productEmpty) {
+                productEmpty.classList.toggle('d-none', visibleCount > 0);
+            }
+        });
+    }
+
+    if (assignForm) {
+        assignForm.addEventListener('submit', function (event) {
+            const selectedProductId = productValue ? productValue.value : '';
+            const variants = ((variantData[String(selectedProductId)] || {}).variants || []);
+            let isValid = true;
+            if (!selectedProductId) {
+                isValid = false;
+                if (productError) {
+                    productError.classList.remove('d-none');
+                }
+            }
+            if (variants.length && variantValue && !variantValue.value) {
+                isValid = false;
+                if (variantError) {
+                    variantError.classList.remove('d-none');
+                }
+            }
+            if (!isValid) {
+                event.preventDefault();
+            }
+        });
+    }
+
+    setSelectedProduct(productValue ? productValue.value : '');
+});
+</script>
 {% endblock %}

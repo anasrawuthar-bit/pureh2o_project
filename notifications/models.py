@@ -3,6 +3,7 @@ from django.contrib.auth import get_user_model
 
 User = get_user_model()
 
+
 class Notification(models.Model):
     TYPE_CHOICES = [
         ('registration', 'New Registration'),
@@ -109,70 +110,15 @@ class PushDelivery(models.Model):
         return f'{self.notification_id}:{self.device_id}:{self.status}'
 
 
-class WhatsAppDelivery(models.Model):
-    STATUS_PENDING = 'pending'
-    STATUS_SENT = 'sent'
-    STATUS_FAILED = 'failed'
-    STATUS_CHOICES = [
-        (STATUS_PENDING, 'Pending'),
-        (STATUS_SENT, 'Sent'),
-        (STATUS_FAILED, 'Failed'),
+class WhatsAppMessageDelivery(models.Model):
+    TYPE_ASSIGNMENT = 'assignment'
+    TYPE_REMINDER = 'reminder'
+    TYPE_REPLACEMENT = 'replacement'
+    TYPE_CHOICES = [
+        (TYPE_ASSIGNMENT, 'Product Assignment'),
+        (TYPE_REMINDER, 'Spare Reminder'),
+        (TYPE_REPLACEMENT, 'Spare Replacement'),
     ]
-
-    notification = models.OneToOneField(
-        Notification,
-        on_delete=models.CASCADE,
-        related_name='whatsapp_delivery',
-    )
-    recipient_phone = models.CharField(max_length=30, blank=True)
-    provider = models.CharField(max_length=32, default='meta_cloud_api')
-    status = models.CharField(
-        max_length=20,
-        choices=STATUS_CHOICES,
-        default=STATUS_PENDING,
-        db_index=True,
-    )
-    template_name = models.CharField(max_length=120, blank=True)
-    template_language = models.CharField(max_length=20, blank=True)
-    external_message_id = models.CharField(max_length=120, blank=True)
-    last_error = models.TextField(blank=True)
-    attempted_at = models.DateTimeField(null=True, blank=True)
-    sent_at = models.DateTimeField(null=True, blank=True)
-    created_at = models.DateTimeField(auto_now_add=True)
-    updated_at = models.DateTimeField(auto_now=True)
-
-    class Meta:
-        ordering = ['-created_at']
-
-    def __str__(self):
-        return f'{self.notification_id}:{self.status}'
-
-
-class WhatsAppTemplate(models.Model):
-    name = models.CharField(max_length=120)
-    language = models.CharField(max_length=32)
-    category = models.CharField(max_length=64, blank=True)
-    status = models.CharField(max_length=64, blank=True)
-    external_template_id = models.CharField(max_length=64, blank=True)
-    quality_score = models.CharField(max_length=32, blank=True)
-    raw_payload = models.JSONField(blank=True, default=dict)
-    synced_at = models.DateTimeField(auto_now=True)
-    created_at = models.DateTimeField(auto_now_add=True)
-
-    class Meta:
-        ordering = ['name', 'language']
-        constraints = [
-            models.UniqueConstraint(
-                fields=['name', 'language'],
-                name='uniq_whatsapp_template_name_language',
-            ),
-        ]
-
-    def __str__(self):
-        return f'{self.name} [{self.language}]'
-
-
-class SpareReminderSendLog(models.Model):
     STATUS_SENT = 'sent'
     STATUS_FAILED = 'failed'
     STATUS_SKIPPED = 'skipped'
@@ -182,61 +128,55 @@ class SpareReminderSendLog(models.Model):
         (STATUS_SKIPPED, 'Skipped'),
     ]
 
-    batch_id = models.CharField(max_length=64, db_index=True)
-    admin = models.ForeignKey(
-        User,
-        on_delete=models.SET_NULL,
-        null=True,
-        blank=True,
-        related_name='sent_spare_reminders',
-    )
+    dedupe_key = models.CharField(max_length=255, unique=True)
+    message_type = models.CharField(max_length=20, choices=TYPE_CHOICES, db_index=True)
     client = models.ForeignKey(
         User,
         on_delete=models.CASCADE,
-        related_name='received_spare_reminder_logs',
+        related_name='whatsapp_message_deliveries',
     )
     client_product = models.ForeignKey(
         'products.ClientProduct',
         on_delete=models.CASCADE,
-        related_name='spare_reminder_logs',
+        related_name='whatsapp_message_deliveries',
     )
     spare = models.ForeignKey(
         'products.Spare',
         on_delete=models.CASCADE,
-        related_name='reminder_send_logs',
+        null=True,
+        blank=True,
+        related_name='whatsapp_message_deliveries',
     )
-    due_date = models.DateField()
-    status = models.CharField(
-        max_length=20,
-        choices=STATUS_CHOICES,
-        default=STATUS_SKIPPED,
-        db_index=True,
-    )
-    error = models.TextField(blank=True)
-    client_notification = models.ForeignKey(
+    notification = models.ForeignKey(
         Notification,
         on_delete=models.SET_NULL,
         null=True,
         blank=True,
-        related_name='spare_reminder_logs',
+        related_name='whatsapp_message_deliveries',
     )
-    whatsapp_delivery = models.ForeignKey(
-        WhatsAppDelivery,
-        on_delete=models.SET_NULL,
-        null=True,
-        blank=True,
-        related_name='spare_reminder_logs',
-    )
+    due_date = models.DateField(null=True, blank=True)
+    recipient_phone = models.CharField(max_length=32, blank=True)
+    message_text = models.TextField(blank=True)
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, db_index=True)
+    bridge_message_id = models.CharField(max_length=255, blank=True)
+    error = models.TextField(blank=True)
+    attempted_at = models.DateTimeField(null=True, blank=True)
+    sent_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
         ordering = ['-created_at']
         indexes = [
             models.Index(
-                fields=['client_product', 'spare', 'due_date', 'status'],
-                name='spare_reminder_row_idx',
+                fields=['message_type', 'status', 'attempted_at'],
+                name='wa_delivery_status_idx',
+            ),
+            models.Index(
+                fields=['client_product', 'spare', 'due_date'],
+                name='wa_delivery_spare_idx',
             ),
         ]
 
     def __str__(self):
-        return f'{self.client_id}:{self.client_product_id}:{self.spare_id}:{self.status}'
+        return f'{self.message_type}:{self.client_id}:{self.status}'

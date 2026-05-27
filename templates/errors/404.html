@@ -1,0 +1,13 @@
+{% extends 'errors/base_error.html' %}
+
+{% block error_title %}Page Not Found{% endblock %}
+{% block error_code %}404{% endblock %}
+{% block error_heading %}Page Not Found{% endblock %}
+{% block error_message %}
+The page you are looking for is unavailable or may have been moved.
+{% endblock %}
+{% block error_detail %}
+    {% if requested_path %}
+        <div class="detail">Requested path: {{ requested_path }}</div>
+    {% endif %}
+{% endblock %}
