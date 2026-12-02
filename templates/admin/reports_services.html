@@ -1,0 +1,222 @@
+{% extends 'admin_base.html' %}
+
+{% block title %}Service & Technician Report - PureH2O{% endblock %}
+{% block page_title %}Service & Technician Report{% endblock %}
+{% block mobile_title %}Service Report{% endblock %}
+
+{% block breadcrumb %}
+<li class="breadcrumb-item"><a href="{% url 'admin_dashboard' %}">Home</a></li>
+<li class="breadcrumb-item"><a href="{% url 'reports' %}">Reports</a></li>
+<li class="breadcrumb-item active">Service & Technicians</li>
+{% endblock %}
+
+{% block content %}
+<style>
+.rep-table th {
+    font-size: 0.74rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #475569;
+    background: #f8fafc;
+    padding: 0.55rem 0.7rem;
+}
+.rep-table td {
+    font-size: 0.84rem;
+    padding: 0.55rem 0.7rem;
+    vertical-align: middle;
+}
+</style>
+
+<!-- Quick Switch & Period Badge -->
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+    <div class="btn-group btn-group-sm" role="group">
+        <a href="{% url 'reports' %}" class="btn btn-outline-primary">
+            <i class="fas fa-clipboard-list me-1"></i>Product Assignment Report
+        </a>
+        <a href="{% url 'reports_services' %}" class="btn btn-primary">
+            <i class="fas fa-tools me-1"></i>Service & Technician Report
+        </a>
+    </div>
+    <span class="text-muted small"><i class="fas fa-calendar-alt me-1"></i>Showing: <strong>{{ range_label }}</strong></span>
+</div>
+
+<!-- This Month Overview Strip -->
+<div class="card mb-3 border-0 shadow-sm bg-white">
+    <div class="card-body py-2 px-3">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <span class="small fw-bold text-uppercase text-primary"><i class="fas fa-calendar-check me-1"></i>{{ month_name }} Summary</span>
+            <div class="d-flex flex-wrap gap-3 small">
+                <span>Incoming Jobs: <strong class="text-dark">{{ month_total }}</strong></span>
+                <span>Completed: <strong class="text-success">{{ month_completed }}</strong></span>
+                <span>Collected: <strong class="text-success">₹{{ month_revenue|floatformat:0 }}</strong></span>
+                <span>Pending Due: <strong class="text-danger">₹{{ month_due|floatformat:0 }}</strong></span>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Date & Technician Filters -->
+<div class="card mb-3">
+    <div class="card-body py-2 px-3">
+        <div class="d-flex flex-wrap gap-1 mb-2">
+            <a href="?preset=this_month" class="btn btn-xs btn-sm {% if preset == 'this_month' or not request.GET %}btn-primary{% else %}btn-outline-secondary{% endif %} py-0 px-2">This Month</a>
+            <a href="?preset=last_month" class="btn btn-xs btn-sm {% if preset == 'last_month' %}btn-primary{% else %}btn-outline-secondary{% endif %} py-0 px-2">Last Month</a>
+            <a href="?preset=last_30" class="btn btn-xs btn-sm {% if preset == 'last_30' %}btn-primary{% else %}btn-outline-secondary{% endif %} py-0 px-2">Last 30 Days</a>
+            <a href="?preset=all" class="btn btn-xs btn-sm {% if preset == 'all' %}btn-primary{% else %}btn-outline-secondary{% endif %} py-0 px-2">All Time</a>
+        </div>
+        <form method="get" class="row g-2 align-items-end">
+            <div class="col-6 col-md-2">
+                <label class="form-label small fw-bold mb-1">From Date</label>
+                <input type="date" name="start_date" value="{{ start_date }}" class="form-control form-control-sm">
+            </div>
+            <div class="col-6 col-md-2">
+                <label class="form-label small fw-bold mb-1">To Date</label>
+                <input type="date" name="end_date" value="{{ end_date }}" class="form-control form-control-sm">
+            </div>
+            <div class="col-6 col-md-3">
+                <label class="form-label small fw-bold mb-1">Technician</label>
+                <select name="technician" class="form-select form-select-sm">
+                    <option value="">All Technicians</option>
+                    <option value="unassigned" {% if tech_filter == 'unassigned' %}selected{% endif %}>Unassigned</option>
+                    {% for t in technicians %}
+                    <option value="{{ t.id }}" {% if tech_filter == t.id|stringformat:"s" %}selected{% endif %}>{{ t.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-6 col-md-2">
+                <label class="form-label small fw-bold mb-1">Job Status</label>
+                <select name="status" class="form-select form-select-sm">
+                    <option value="all" {% if status_filter == 'all' %}selected{% endif %}>All Statuses</option>
+                    <option value="pending" {% if status_filter == 'pending' %}selected{% endif %}>Pending</option>
+                    <option value="in_progress" {% if status_filter == 'in_progress' %}selected{% endif %}>In Progress</option>
+                    <option value="completed" {% if status_filter == 'completed' %}selected{% endif %}>Completed</option>
+                    <option value="cancelled" {% if status_filter == 'cancelled' %}selected{% endif %}>Cancelled</option>
+                </select>
+            </div>
+            <div class="col-6 col-md-2">
+                <label class="form-label small fw-bold mb-1">Payment</label>
+                <select name="payment_status" class="form-select form-select-sm">
+                    <option value="all" {% if payment_filter == 'all' %}selected{% endif %}>All Payments</option>
+                    <option value="paid" {% if payment_filter == 'paid' %}selected{% endif %}>Paid</option>
+                    <option value="pending" {% if payment_filter == 'pending' %}selected{% endif %}>Pending</option>
+                    <option value="waived" {% if payment_filter == 'waived' %}selected{% endif %}>Waived</option>
+                </select>
+            </div>
+            <div class="col-6 col-md-1 d-flex gap-1">
+                <button type="submit" class="btn btn-primary btn-sm w-100" title="Apply"><i class="fas fa-filter"></i></button>
+                <a href="{% url 'reports_services' %}" class="btn btn-outline-secondary btn-sm" title="Reset"><i class="fas fa-rotate-left"></i></a>
+            </div>
+        </form>
+    </div>
+</div>
+
+
+<!-- Technician Performance Breakdown -->
+<div class="card mb-3">
+    <div class="card-header bg-white py-2 px-3 d-flex justify-content-between align-items-center">
+        <span class="fw-bold text-dark"><i class="fas fa-user-cog me-2 text-primary"></i>Technician Performance Breakdown</span>
+        <span class="small text-muted">Jobs worked, completed & revenue</span>
+    </div>
+    <div class="card-body p-0">
+        {% if technician_rows %}
+        <div class="table-responsive">
+            <table class="table table-hover rep-table mb-0">
+                <thead>
+                    <tr>
+                        <th class="ps-3">Technician</th>
+                        <th class="text-center">Total Works</th>
+                        <th class="text-center">Completed</th>
+                        <th class="text-center">Pending</th>
+                        <th class="text-center">Completion</th>
+                        <th class="text-end">Collected (₹)</th>
+                        <th class="text-end pe-3">Due (₹)</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in technician_rows %}
+                    <tr>
+                        <td class="ps-3">
+                            <div class="fw-bold text-dark">{{ row.name }}</div>
+                            <div class="small text-muted">{{ row.phone }}</div>
+                        </td>
+                        <td class="text-center fw-bold">{{ row.total_jobs }}</td>
+                        <td class="text-center"><span class="badge bg-success-subtle text-success border">{{ row.completed_jobs }}</span></td>
+                        <td class="text-center"><span class="badge bg-warning-subtle text-dark border">{{ row.pending_jobs }}</span></td>
+                        <td class="text-center small fw-semibold">{{ row.completion_rate }}%</td>
+                        <td class="text-end fw-bold text-success">₹{{ row.paid_revenue|floatformat:0 }}</td>
+                        <td class="text-end pe-3 fw-semibold text-danger">₹{{ row.due_amount|floatformat:0 }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="text-center py-4 text-muted small">No technician activity in the selected period.</div>
+        {% endif %}
+    </div>
+</div>
+
+<!-- Detailed Service Jobs Table -->
+<div class="card">
+    <div class="card-header bg-white py-2 px-3 d-flex justify-content-between align-items-center">
+        <span class="fw-bold text-dark"><i class="fas fa-tools me-2 text-primary"></i>Service Jobs Log</span>
+        <span class="badge bg-light text-dark border">{{ filtered_total }} job(s)</span>
+    </div>
+    <div class="card-body p-0">
+        {% if services %}
+        <div class="table-responsive">
+            <table class="table table-hover rep-table mb-0">
+                <thead>
+                    <tr>
+                        <th class="ps-3">Job / Date</th>
+                        <th>Client</th>
+                        <th>Machine</th>
+                        <th>Service Type(s)</th>
+                        <th>Technician</th>
+                        <th class="text-end">Amount</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for s in services %}
+                    <tr>
+                        <td class="ps-3">
+                            <span class="fw-bold">#{{ s.id }}</span>
+                            <div class="small text-muted">{{ s.scheduled_date|date:"M d, Y" }}</div>
+                        </td>
+                        <td>
+                            <div class="fw-semibold">{{ s.client.username }}</div>
+                            <div class="small text-muted">{{ s.client.phone|default:'-' }}</div>
+                        </td>
+                        <td>{{ s.machine_display|default:'-' }}</td>
+                        <td><span class="small">{{ s.service_types_display }}</span></td>
+                        <td>{{ s.technician.name|default:'Unassigned' }}</td>
+                        <td class="text-end">
+                            <span class="fw-bold">₹{{ s.amount|floatformat:0 }}</span>
+                            <div class="small {% if s.payment_status == 'paid' %}text-success{% elif s.payment_status == 'pending' %}text-danger{% else %}text-primary{% endif %}">
+                                {{ s.get_payment_status_display }}
+                            </div>
+                        </td>
+                        <td>
+                            {% if s.status == 'completed' %}
+                            <span class="badge bg-success">Completed</span>
+                            {% elif s.status == 'in_progress' %}
+                            <span class="badge bg-info text-dark">In Progress</span>
+                            {% elif s.status == 'cancelled' %}
+                            <span class="badge bg-danger">Cancelled</span>
+                            {% else %}
+                            <span class="badge bg-warning text-dark">Scheduled</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="text-center py-4 text-muted">No service records found for the selected filters.</div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

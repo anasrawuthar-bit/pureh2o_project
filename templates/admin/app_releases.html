@@ -1,0 +1,226 @@
+{% extends 'admin_base.html' %}
+{% load static %}
+{% block title %}App Releases & Version Management - PureH2O{% endblock %}
+{% block page_title %}Mobile App Versions{% endblock %}
+{% block mobile_title %}App Versions{% endblock %}
+
+{% block breadcrumb %}
+<li class="breadcrumb-item"><a href="{% url 'admin_dashboard' %}">Home</a></li>
+<li class="breadcrumb-item active">App Releases</li>
+{% endblock %}
+
+{% block content %}
+<style>
+    .rel-card {
+        background: #fff;
+        border-radius: 8px;
+        padding: 1rem 1.25rem;
+        box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+        border-left: 4px solid #667eea;
+    }
+    .rel-card.admin { border-left-color: #8b5cf6; }
+    .rel-card.customer { border-left-color: #0ea5e9; }
+</style>
+
+<!-- Active Versions Overview -->
+<div class="row g-3 mb-4">
+    <div class="col-md-6">
+        <div class="rel-card customer">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <span class="badge bg-info text-dark"><i class="fas fa-mobile-alt me-1"></i>Customer Mobile App</span>
+                {% if active_customer %}
+                <span class="badge bg-success">Active Release</span>
+                {% else %}
+                <span class="badge bg-secondary">Default v1.0.0</span>
+                {% endif %}
+            </div>
+            <h4 class="mb-1 text-primary">
+                {% if active_customer %}v{{ active_customer.version_name }} <small class="text-muted fs-6">(Code: {{ active_customer.version_code }})</small>{% else %}v1.0.0 (Code: 1){% endif %}
+            </h4>
+            <div class="small text-muted mb-2">
+                Min Supported Version: {% if active_customer %}{{ active_customer.min_supported_version_code }}{% else %}1{% endif %}
+            </div>
+            {% if active_customer and active_customer.apk_file %}
+            <a href="{% url 'android_app_download' %}?type=customer" class="btn btn-outline-primary btn-sm">
+                <i class="fas fa-download me-1"></i>Download Customer APK
+            </a>
+            {% else %}
+            <a href="{% url 'android_app_download' %}" class="btn btn-outline-secondary btn-sm">
+                <i class="fas fa-download me-1"></i>Download Built-in APK
+            </a>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="col-md-6">
+        <div class="rel-card admin">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <span class="badge bg-purple text-white" style="background:#8b5cf6;"><i class="fas fa-user-shield me-1"></i>Admin Mobile App</span>
+                {% if active_admin %}
+                <span class="badge bg-success">Active Release</span>
+                {% else %}
+                <span class="badge bg-secondary">Not uploaded yet</span>
+                {% endif %}
+            </div>
+            <h4 class="mb-1 text-purple" style="color:#7c3aed;">
+                {% if active_admin %}v{{ active_admin.version_name }} <small class="text-muted fs-6">(Code: {{ active_admin.version_code }})</small>{% else %}v1.0.0 (Code: 1){% endif %}
+            </h4>
+            <div class="small text-muted mb-2">
+                Min Supported Version: {% if active_admin %}{{ active_admin.min_supported_version_code }}{% else %}1{% endif %}
+            </div>
+            {% if active_admin and active_admin.apk_file %}
+            <a href="{% url 'android_app_download' %}?type=admin" class="btn btn-outline-primary btn-sm">
+                <i class="fas fa-download me-1"></i>Download Admin APK
+            </a>
+            {% else %}
+            <span class="small text-muted">Upload an Admin App APK below.</span>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<!-- Upload New Release Form -->
+<div class="card mb-4">
+    <div class="card-header bg-light py-2 px-3">
+        <h6 class="mb-0 fw-bold"><i class="fas fa-upload me-2 text-primary"></i>Upload New APK Release</h6>
+    </div>
+    <div class="card-body p-3">
+        <form method="post" enctype="multipart/form-data" action="{% url 'admin_app_releases' %}">
+            {% csrf_token %}
+            <div class="mb-3">
+                <label for="releaseMetadata" class="form-label small fw-bold mb-1">Gradle output metadata (optional)</label>
+                <input type="file" id="releaseMetadata" class="form-control form-control-sm" accept=".json,application/json">
+                <p id="releaseMetadataStatus" class="small text-muted mt-1 mb-0" aria-live="polite">Select the output-metadata.json from the same build as the APK.</p>
+            </div>
+            <div class="row g-2 mb-2">
+                <div class="col-md-3">
+                    <label class="form-label small fw-bold mb-1">Target Application *</label>
+                    <select name="app_type" class="form-select form-select-sm" required>
+                        <option value="customer" selected>Customer Mobile App</option>
+                        <option value="admin">Admin Mobile App</option>
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small fw-bold mb-1">Version Name *</label>
+                    <input type="text" name="version_name" class="form-control form-control-sm" placeholder="e.g. 1.0.1 or 2.0.0" required>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small fw-bold mb-1">Version Code *</label>
+                    <input type="number" name="version_code" class="form-control form-control-sm" placeholder="e.g. 2, 3" required>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small fw-bold mb-1">Min Supported Code</label>
+                    <input type="number" name="min_supported_version_code" class="form-control form-control-sm" value="1">
+                </div>
+            </div>
+
+            <div class="row g-2 mb-2">
+                <div class="col-md-6">
+                    <label class="form-label small fw-bold mb-1">APK File (.apk) *</label>
+                    <input type="file" name="apk_file" class="form-control form-control-sm" accept=".apk" required>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label small fw-bold mb-1">Release Notes / Changelog</label>
+                    <input type="text" name="release_notes" class="form-control form-control-sm" placeholder="e.g. Bug fixes, new water purifier request feature, UI improvements">
+                </div>
+            </div>
+
+            <div class="d-flex align-items-center justify-content-between mt-3">
+                <div class="d-flex gap-3">
+                    <div class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" name="is_active" id="isActiveRelease" checked>
+                        <label class="form-check-label small" for="isActiveRelease">Set as Active Release</label>
+                    </div>
+                    <div class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" name="is_mandatory_update" id="isMandatory">
+                        <label class="form-check-label small" for="isMandatory">Force Mandatory Update</label>
+                    </div>
+                </div>
+                <button type="submit" class="btn btn-primary btn-sm"><i class="fas fa-cloud-upload-alt me-1"></i>Publish Release</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- All Releases Table -->
+<div class="card">
+    <div class="card-header bg-light py-2 px-3">
+        <h6 class="mb-0 fw-bold"><i class="fas fa-history me-2"></i>Release History</h6>
+    </div>
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-hover table-sm align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th class="ps-3">Target App</th>
+                        <th>Version</th>
+                        <th>File / Size</th>
+                        <th>Release Notes</th>
+                        <th>Published</th>
+                        <th>Status</th>
+                        <th class="text-end pe-3">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for r in releases %}
+                    <tr>
+                        <td class="ps-3">
+                            {% if r.app_type == 'customer' %}
+                            <span class="badge bg-info text-dark">Customer App</span>
+                            {% else %}
+                            <span class="badge text-white" style="background:#8b5cf6;">Admin App</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <span class="fw-bold">v{{ r.version_name }}</span>
+                            <small class="text-muted">(Code: {{ r.version_code }})</small>
+                            {% if r.is_mandatory_update %}
+                            <span class="badge bg-danger ms-1" style="font-size:0.65rem;">Mandatory</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if r.apk_file %}
+                            <a href="{{ r.apk_file.url }}" class="text-decoration-none">
+                                <i class="fas fa-file-download me-1"></i>Download
+                            </a>
+                            <small class="text-muted d-block">{{ r.file_size_bytes|filesizeformat }}</small>
+                            {% else %}
+                            <span class="text-muted">—</span>
+                            {% endif %}
+                        </td>
+                        <td><small class="text-muted">{{ r.release_notes|default:'No notes' }}</small></td>
+                        <td><small class="text-muted">{{ r.created_at|date:"M d, Y H:i" }}</small></td>
+                        <td>
+                            {% if r.is_active %}
+                            <span class="badge bg-success">Active</span>
+                            {% else %}
+                            <span class="badge bg-secondary">Archived</span>
+                            {% endif %}
+                        </td>
+                        <td class="text-end pe-3">
+                            <form method="post" action="{% url 'admin_app_release_toggle' r.id %}" class="d-inline">
+                                {% csrf_token %}
+                                <button type="submit" class="btn btn-outline-secondary btn-sm py-0 px-2" style="font-size:0.75rem;">
+                                    {% if r.is_active %}Deactivate{% else %}Activate{% endif %}
+                                </button>
+                            </form>
+                            <form method="post" action="{% url 'admin_app_release_delete' r.id %}" class="d-inline" onsubmit="return confirm('Delete this release?');">
+                                {% csrf_token %}
+                                <button type="submit" class="btn btn-outline-danger btn-sm py-0 px-2" style="font-size:0.75rem;">
+                                    <i class="fas fa-trash-alt"></i>
+                                </button>
+                            </form>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="7" class="text-center text-muted py-4">No app releases uploaded yet. Upload an APK above.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+<script src="{% static 'js/release-metadata.js' %}" defer></script>
+{% endblock %}

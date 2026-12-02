@@ -6,7 +6,7 @@ DEFAULT_SUPPORT_PHONE = '0000000000'
 DEFAULT_SUPPORT_EMAIL = 'support@pureh2o.com'
 DEFAULT_SUPPORT_ADDRESS = 'Address not available.'
 DEFAULT_COMPANY_NAME = 'Pure H2O'
-DEFAULT_COMPANY_LOGO = 'https://image.gihostings.com/i/9f90630640536383.png'
+DEFAULT_COMPANY_LOGO = '/static/website/img/logo.png'
 
 
 def get_support_contact_data():

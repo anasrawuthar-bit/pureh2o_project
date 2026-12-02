@@ -1,0 +1,79 @@
+{% extends 'admin_base.html' %}
+{% load static %}
+{% block title %}Manage Gallery - Pure H2O{% endblock %}
+{% block page_title %}Manage Gallery{% endblock %}
+{% block mobile_title %}Manage Gallery{% endblock %}
+{% block breadcrumb %}<li class="breadcrumb-item active" aria-current="page">Manage Gallery</li>{% endblock %}
+
+{% block content %}
+<style>
+    .gallery-admin .gallery-cover { display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; background: #e7f1f3; }
+    .gallery-admin .gallery-file { overflow-wrap: anywhere; }
+    .gallery-admin .gallery-preview { width: 100%; max-width: 220px; border-radius: .8rem; }
+</style>
+<div class="gallery-admin">
+    <section class="card p-3 p-md-4 mb-4" aria-labelledby="gallery-form-title">
+        <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+            <div>
+                <h2 id="gallery-form-title" class="h5 mb-1">{% if photo %}Edit gallery photo{% else %}Upload gallery photo{% endif %}</h2>
+                <p class="small text-muted mb-0">The photo and its title appear in the public gallery.</p>
+            </div>
+            <a class="btn btn-sm btn-outline-primary" href="{% url 'website_gallery' %}"><i class="fas fa-arrow-up-right-from-square me-1" aria-hidden="true"></i> View public gallery</a>
+        </div>
+        <form method="post" enctype="multipart/form-data">
+            {% csrf_token %}
+            {{ form.non_field_errors }}
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <label class="form-label fw-semibold" for="{{ form.title.id_for_label }}">Photo title</label>
+                    {{ form.title }}
+                    {{ form.title.errors }}
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label fw-semibold" for="{{ form.image.id_for_label }}">{% if photo %}Replacement image{% else %}Image file{% endif %}</label>
+                    {{ form.image }}
+                    <div class="form-text">JPG, PNG, WebP or GIF, up to 5 MB.{% if photo %} Leave blank to keep the current file.{% endif %}</div>
+                    {{ form.image.errors }}
+                </div>
+            </div>
+            {% if photo %}
+                <div class="d-flex flex-wrap align-items-center gap-3 mt-3">
+                    <img class="gallery-cover gallery-preview" src="{{ photo.image_url }}" alt="{{ photo.title }}">
+                    <div><div class="fw-semibold">Current file</div><a class="gallery-file small" href="{{ photo.image_url }}">{{ photo.image_name }}</a></div>
+                </div>
+            {% endif %}
+            <div class="d-flex flex-wrap gap-2 mt-3">
+                <button class="btn btn-primary" type="submit"><i class="fas fa-upload me-1" aria-hidden="true"></i> {% if photo %}Save changes{% else %}Publish photo{% endif %}</button>
+                {% if photo %}<a class="btn btn-outline-secondary" href="{% url 'admin_gallery' %}">Cancel</a>{% endif %}
+            </div>
+        </form>
+    </section>
+
+    <section aria-labelledby="gallery-files-title">
+        <h2 class="h5 mb-1" id="gallery-files-title">Current gallery files</h2>
+        <p class="small text-muted mb-3">Photos currently on the website.</p>
+        <div class="row g-3">
+            {% for item in photos %}
+            <div class="col-sm-6 col-xl-4">
+                <article class="card overflow-hidden h-100">
+                    <img class="gallery-cover" src="{{ item.image_url }}" alt="{{ item.title }}" loading="lazy">
+                    <div class="card-body">
+                        <h3 class="h6 mb-1">{{ item.title }}</h3>
+                        <a href="{{ item.image_url }}" class="gallery-file small">{{ item.image_name }}</a>
+                        <div class="d-flex flex-wrap gap-2 mt-3">
+                            <a class="btn btn-sm btn-outline-primary" href="{% url 'admin_gallery_edit' item.pk %}">Edit</a>
+                            <form method="post" action="{% url 'admin_gallery_edit' item.pk %}" onsubmit="return confirm('Remove this photo from the public gallery?');">
+                                {% csrf_token %}
+                                <button class="btn btn-sm btn-outline-danger" type="submit" name="action" value="delete">Remove</button>
+                            </form>
+                        </div>
+                    </div>
+                </article>
+            </div>
+            {% empty %}
+            <p class="text-muted">No gallery photos yet.</p>
+            {% endfor %}
+        </div>
+    </section>
+</div>
+{% endblock %}

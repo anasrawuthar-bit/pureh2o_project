@@ -313,54 +313,6 @@
         grid-template-columns: minmax(0, 1fr);
     }
 
-    .product-grid-single .product-card {
-        display: grid;
-        grid-template-columns: minmax(300px, 0.92fr) minmax(0, 1.08fr);
-        min-height: 355px;
-        background:
-            radial-gradient(circle at 4% 8%, rgba(45, 212, 191, 0.18), transparent 36%),
-            linear-gradient(135deg, #ffffff 0%, #f6fbff 52%, #eef9fb 100%);
-    }
-
-    .product-grid-single .product-card-media {
-        height: 100%;
-        min-height: 355px;
-        padding: 1.25rem;
-        background:
-            radial-gradient(circle at 50% 0%, rgba(37, 99, 235, 0.12), transparent 38%),
-            linear-gradient(180deg, #f4fbff 0%, #ffffff 100%);
-    }
-
-    .product-grid-single .product-card-media img {
-        border: 1px solid rgba(23, 113, 127, 0.1);
-        border-radius: 22px;
-        background: #ffffff;
-        box-shadow: 0 18px 36px rgba(16, 53, 79, 0.1);
-        object-fit: contain;
-    }
-
-    .product-grid-single .product-card-body {
-        display: flex;
-        flex-direction: column;
-        justify-content: center;
-        padding: 1.65rem;
-    }
-
-    .product-grid-single .product-card-title {
-        font-size: clamp(1.45rem, 2vw, 2rem);
-    }
-
-    .product-grid-single .product-card-text {
-        max-width: 680px;
-        font-size: 1rem;
-        line-height: 1.65;
-    }
-
-    .product-grid-single .product-meta,
-    .product-grid-single .product-spare-list {
-        margin-bottom: 1.2rem;
-    }
-
     .empty-state {
         padding: 2.5rem 1.5rem;
         text-align: center;
@@ -463,20 +415,8 @@
             grid-template-columns: 1fr;
         }
 
-        .product-grid-single .product-card {
-            grid-template-columns: 1fr;
-        }
-
-        .product-grid-single .product-card-media {
-            min-height: 260px;
-        }
     }
 
-    @media (max-width: 575.98px) {
-        .product-card-actions {
-            flex-direction: column;
-        }
-    }
 </style>
 
 <style>
@@ -843,27 +783,30 @@
     }
 
     .product-grid-single .product-card {
-        grid-template-columns: minmax(300px, 0.8fr) minmax(0, 1.2fr);
-        grid-template-rows: 1fr;
-        min-height: 330px;
-        background: #ffffff;
+        grid-template: auto / clamp(9rem, 18%, 13rem) minmax(0, 1fr);
+        align-items: start;
     }
-
     .product-grid-single .product-card-media {
-        height: 100%;
-        min-height: 330px;
-        padding: 1rem;
-        background: #f5f9fb;
+        margin: 1rem 0 1rem 1rem;
+        height: auto;
+        aspect-ratio: 1;
+        border-radius: .65rem;
+        overflow: hidden;
     }
-
-    .product-grid-single .product-card-media img {
-        border-radius: 8px;
-        box-shadow: none;
-    }
-
-    .product-grid-single .product-card-body {
-        justify-content: center;
-    }
+    .product-card-media img { object-fit: contain; }
+    .product-card-body { min-width: 0; overflow-wrap: anywhere; }
+    .product-card-text { min-height: 0; }
+    .product-meta { display: flex; flex-wrap: wrap; }
+    .product-spares-panel summary { cursor: pointer; font-weight: 700; }
+    .product-spares-panel[open] summary { margin-bottom: .5rem; }
+    .product-spares-panel .product-spare-list { margin: 0; }
+    .product-card-actions { justify-content: start; }
+    .product-card-actions > * { flex: none; }
+    .product-toolbar { align-items: center; gap: .6rem; }
+    .product-toolbar .search-form { flex: 1; min-width: 0; flex-wrap: nowrap; align-items: center; }
+    .product-toolbar .catalog-search-box { min-width: 0; width: min(100%, 26rem); }
+    .product-toolbar .form-control { width: 100%; min-width: 0; }
+    .product-toolbar .btn { white-space: nowrap; }
 
     .empty-state {
         background: #ffffff;
@@ -899,49 +842,21 @@
             grid-template-columns: 1fr;
         }
     }
+    @media (max-width: 575.98px) {
+        .product-toolbar .search-form { flex-basis: 100%; }
+        .product-toolbar .btn { width: auto; }
+        .product-grid { grid-template-columns: minmax(0, 1fr); }
+        .product-grid-single .product-card { grid-template: auto auto / minmax(0, 1fr); }
+        .product-grid-single .product-card-media { margin: .75rem .75rem 0; height: 7rem; aspect-ratio: auto; }
+    }
 </style>
 
 <div class="catalog-shell">
-    <div class="catalog-hero">
-        <div class="catalog-hero-copy">
-            <span class="catalog-eyebrow"><i class="fas fa-box-open"></i> Products</span>
-            <h2>Purifier Products and Spare Library</h2>
-            <p>Create reusable spare items in the admin panel, then attach them while adding or editing purifier machines. Products and spare items now follow one shared workflow.</p>
-        </div>
-        <div class="hero-actions">
-            <a href="{% url 'add_product' %}" class="btn hero-primary-action">
-                <i class="fas fa-plus"></i>Add Purifier Machine
-            </a>
-            <a href="#spare-library" class="btn btn-outline-light">
-                <i class="fas fa-layer-group me-1"></i>Manage Spare Library
-            </a>
-        </div>
-    </div>
-
-    <div class="stats-grid">
-        <div class="stat-tile">
-            <span class="stat-icon"><i class="fas fa-box"></i></span>
-            <div>
-                <span class="label">Products</span>
-                <div class="value">{{ product_count }}</div>
-            </div>
-        </div>
-        <div class="stat-tile">
-            <span class="stat-icon"><i class="fas fa-layer-group"></i></span>
-            <div>
-                <span class="label">Spare Library</span>
-                <div class="value">{{ spare_library_count }}</div>
-            </div>
-        </div>
-        <div class="stat-tile">
-            <span class="stat-icon"><i class="fas fa-screwdriver-wrench"></i></span>
-            <div>
-                <span class="label">Configured Products</span>
-                <div class="value">{{ configured_product_count }}</div>
-            </div>
-        </div>
-    </div>
-
+    <nav class="nav nav-pills gap-2 mb-2" aria-label="Products">
+        <a class="nav-link {% if not spare_tab %}active{% endif %}" {% if not spare_tab %}aria-current="page"{% endif %} href="{% url 'all_products' %}">Purifier Machines</a>
+        <a class="nav-link {% if spare_tab %}active{% endif %}" {% if spare_tab %}aria-current="page"{% endif %} href="?tab=spares">Spare Parts</a>
+    </nav>
+    {% if spare_tab %}
     <div class="card catalog-card" id="spare-library">
         <div class="card-body">
             <span class="section-kicker">Spare Library</span>
@@ -1004,7 +919,7 @@
                             {% if editing_spare %}Update Spare Item{% else %}Add To Spare Library{% endif %}
                         </button>
                         {% if editing_spare %}
-                            <a href="{% url 'all_products' %}#spare-library" class="btn btn-outline-secondary w-100 mt-2">
+                            <a href="{% url 'all_products' %}?tab=spares" class="btn btn-outline-secondary w-100 mt-2">
                                 Cancel Editing
                             </a>
                         {% endif %}
@@ -1027,7 +942,7 @@
                                     </p>
                                 {% endif %}
                                 <div class="spare-template-actions">
-                                    <a href="{% url 'all_products' %}?edit_spare={{ template.id }}#spare-library" class="btn btn-sm btn-outline-primary">
+                                    <a href="{% url 'all_products' %}?tab=spares&amp;edit_spare={{ template.id }}" class="btn btn-sm btn-outline-primary">
                                         <i class="fas fa-pen me-1"></i>Edit
                                     </a>
                                     <form method="post" action="{% url 'delete_spare_template' template.id %}">
@@ -1055,16 +970,10 @@
         </div>
     </div>
 
+    {% else %}
     <div class="card catalog-card">
         <div class="card-body">
-            <span class="section-kicker">Product Catalog</span>
             <div class="product-toolbar">
-                <div>
-                    <h3 class="section-title mb-1">All purifier machines</h3>
-                    <p class="section-copy mb-0">Search product name, description, or spare name to jump to the right machine faster.</p>
-                </div>
-
-                <div class="d-flex align-items-center gap-2 flex-wrap">
                     <form method="get" class="search-form" id="allProductsSearchForm">
                         <div class="catalog-search-box">
                             <i class="fas fa-search"></i>
@@ -1074,7 +983,8 @@
                                 value="{{ search_query }}"
                                 id="allProductsSearchInput"
                                 class="form-control"
-                                placeholder="Search product / spare"
+                                aria-label="Search machines or spare parts"
+                                placeholder="Search machines or spare parts"
                             >
                         </div>
                         <button type="submit" class="btn btn-outline-primary">Search</button>
@@ -1085,7 +995,6 @@
                     <a href="{% url 'add_product' %}" class="btn btn-primary">
                         <i class="fas fa-plus me-1"></i>Add Product
                     </a>
-                </div>
             </div>
 
             <div id="allProductsResults">
@@ -1104,10 +1013,7 @@
                                 <div class="product-card-body">
                                     <div class="product-card-head">
                                         <h4 class="product-card-title">{{ product.name }}</h4>
-                                        <span class="assignment-badge">
-                                            <i class="fas fa-user-check"></i>
-                                            {{ product.active_assignment_count }}
-                                        </span>
+
                                     </div>
                                     <p class="product-card-text">{{ product.description|truncatewords:20 }}</p>
 
@@ -1130,15 +1036,11 @@
 
                                     <div class="product-meta">
                                         <span><i class="fas fa-calendar-alt"></i>{{ product.created_at|date:"M d, Y" }}</span>
-                                        <span><i class="fas fa-screwdriver-wrench"></i>{{ product.spares.count }} spare item(s)</span>
-                                        <span><i class="fas fa-user-check"></i>{{ product.active_assignment_count }} active client assignment(s)</span>
+                                        <span><i class="fas fa-user-check"></i>{{ product.active_assignment_count }} active assignment{{ product.active_assignment_count|pluralize }}</span>
                                     </div>
 
-                                    <div class="product-spares-panel">
-                                        <div class="product-spares-heading">
-                                            <span><i class="fas fa-screwdriver-wrench me-1"></i>Spare Details</span>
-                                            <span>{{ product.spares.count }} item(s)</span>
-                                        </div>
+                                    <details class="product-spares-panel">
+                                        <summary>Spare Details ({{ product.spares.count }})</summary>
                                         <div class="product-spare-list">
                                             {% for spare in product.spares.all %}
                                                 <span class="product-spare-chip">
@@ -1149,17 +1051,17 @@
                                                 <span class="product-spare-chip">No spare configured</span>
                                             {% endfor %}
                                         </div>
-                                    </div>
+                                    </details>
 
                                     <div class="product-card-actions">
-                                        <a href="{% url 'edit_product' product.id %}" class="btn btn-outline-primary w-100">
+                                        <a href="{% url 'edit_product' product.id %}" class="btn btn-outline-primary btn-sm">
                                             <i class="fas fa-edit me-1"></i>Edit
                                         </a>
-                                        <form method="post" action="{% url 'delete_product' product.id %}" class="w-100">
+                                        <form method="post" action="{% url 'delete_product' product.id %}">
                                             {% csrf_token %}
                                             <button
                                                 type="submit"
-                                                class="btn btn-outline-danger w-100"
+                                                class="btn btn-outline-danger btn-sm"
                                                 data-delete-warning="{{ product.delete_warning }}"
                                                 data-delete-confirm="Are you sure you want to delete this product?"
                                                 onclick="return handleProductDeleteAttempt(this);"
@@ -1178,17 +1080,16 @@
                             <h5 class="mb-2">No matching products</h5>
                             <p class="mb-3">No purifier machine matched "{{ search_query }}".</p>
                             <a href="{% url 'all_products' %}" class="btn btn-outline-secondary me-2">Clear Search</a>
-                            <a href="{% url 'add_product' %}" class="btn btn-primary">Add Product</a>
                         {% else %}
                             <h5 class="mb-2">No products found</h5>
                             <p class="mb-3">Start by creating your first purifier machine and attach spare items to it.</p>
-                            <a href="{% url 'add_product' %}" class="btn btn-primary">Add Product</a>
                         {% endif %}
                     </div>
                 {% endif %}
             </div>
         </div>
     </div>
+    {% endif %}
 </div>
 
 <div

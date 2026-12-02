@@ -105,7 +105,7 @@ def _get_client_product_from_notification(notification):
 
 def resolve_notification_redirect(notification):
     existing_url = (notification.redirect_url or '').strip()
-    if existing_url:
+    if existing_url and existing_url != '/app/notifications/':
         return existing_url
 
     role = getattr(notification.user, 'role', None)
@@ -129,7 +129,7 @@ def resolve_notification_redirect(notification):
             return reverse('assigned_clients')
         return build_client_dashboard_url()
 
-    return reverse('notifications_list')
+    return reverse('admin_dashboard') if role == 'admin' else build_client_dashboard_url()
 
 
 def resolve_notification_client(notification):

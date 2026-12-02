@@ -577,3 +577,135 @@ class SpareHistory(models.Model):
 
     def __str__(self):
         return f'{self.action} {self.client_product_id}:{self.spare_id}'
+
+
+class Technician(models.Model):
+    name = models.CharField(max_length=120)
+    phone = models.CharField(max_length=20, unique=True)
+    email = models.EmailField(blank=True, default='')
+    skills = models.CharField(max_length=255, blank=True, default='Water Purifier Technician')
+    is_active = models.BooleanField(default=True)
+    notes = models.TextField(blank=True, default='')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['name']
+
+    def __str__(self):
+        return f'{self.name} ({self.phone})'
+
+
+class ServiceType(models.Model):
+    name = models.CharField(max_length=120, unique=True)
+    default_amount = models.DecimalField(max_digits=10, decimal_places=2, default=0.00)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['name']
+
+    def __str__(self):
+        return self.name
+
+
+class ServiceRecord(models.Model):
+    SERVICE_TYPE_CHOICES = [
+        ('filter_change', 'Filter Change / Replacement'),
+        ('ro_membrane', 'RO Membrane Service'),
+        ('repair_leakage', 'Leakage & Tube Repair'),
+        ('installation', 'New Purifier Installation'),
+        ('general_maintenance', 'General Maintenance & Cleaning'),
+        ('tds_inspection', 'TDS & Water Quality Inspection'),
+        ('pump_electrical', 'Booster Pump / Electrical Repair'),
+        ('other', 'Other Service'),
+    ]
+
+    STATUS_CHOICES = [
+        ('pending', 'Pending / Scheduled'),
+        ('in_progress', 'In Progress'),
+        ('completed', 'Completed'),
+        ('cancelled', 'Cancelled'),
+    ]
+
+    PAYMENT_METHOD_CHOICES = [
+        ('cash', 'Cash'),
+        ('upi', 'UPI / GPay / PhonePe'),
+        ('bank_transfer', 'Bank Transfer / Net Banking'),
+        ('unpaid', 'Not Paid / Later'),
+    ]
+
+    PAYMENT_STATUS_CHOICES = [
+        ('pending', 'Payment Pending'),
+        ('paid', 'Paid'),
+        ('waived', 'Waived / Free Under Warranty'),
+    ]
+
+    client = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name='service_records',
+        limit_choices_to={'role': 'client'},
+    )
+    client_product = models.ForeignKey(
+        ClientProduct,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='service_records',
+    )
+    technician = models.ForeignKey(
+        Technician,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='service_records',
+    )
+    machine_name = models.CharField(max_length=160, blank=True, default='')
+    service_type = models.CharField(max_length=120, blank=True, default='filter_change')
+    service_types = models.JSONField(default=list, blank=True)
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='pending')
+
+    # Financials ("എത്ര രൂപ വന്നു")
+    amount = models.DecimalField(max_digits=10, decimal_places=2, default=0.00)
+    payment_method = models.CharField(max_length=20, choices=PAYMENT_METHOD_CHOICES, default='cash')
+    payment_status = models.CharField(max_length=20, choices=PAYMENT_STATUS_CHOICES, default='pending')
+
+    # Notes & details
+    work_notes = models.TextField(blank=True, default='', help_text='Details of work done, spares used, TDS readings')
+    client_complaint = models.TextField(blank=True, default='', help_text='Reported issue / requirement')
+
+    # Timestamps
+    scheduled_date = models.DateField(default=timezone.localdate)
+    completed_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-scheduled_date', '-created_at']
+
+    @property
+    def service_types_list(self):
+        if isinstance(self.service_types, list) and self.service_types:
+            return [str(item).strip() for item in self.service_types if str(item).strip()]
+        choice_map = dict(self.SERVICE_TYPE_CHOICES)
+        if self.service_type in choice_map:
+            return [choice_map[self.service_type]]
+        if self.service_type:
+            return [self.service_type]
+        return []
+
+    @property
+    def service_types_display(self):
+        items = self.service_types_list
+        return ', '.join(items) if items else 'Service'
+
+    @property
+    def machine_display(self):
+        if self.machine_name and self.machine_name.strip():
+            return self.machine_name.strip()
+        if self.client_product and self.client_product.product:
+            return self.client_product.product.name
+        return ''
+
+    def __str__(self):
+        return f'{self.service_types_display} - {self.client.username} ({self.get_status_display()})'
+

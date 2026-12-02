@@ -1,5 +1,7 @@
 from datetime import timedelta
+from decimal import Decimal, InvalidOperation
 import json
+import logging
 from pathlib import Path
 from urllib.parse import urlencode
 
@@ -9,20 +11,29 @@ from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
+from django.core.mail import EmailMessage, get_connection
+from django.db import transaction
 from django.core.validators import URLValidator, validate_email
-from django.db.models import Count, Prefetch, Q, Value
+from django.db.models import Count, Prefetch, Q, Value, Sum
 from django.db.models.functions import Replace
 from django.http import FileResponse, Http404, JsonResponse
 from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.utils import timezone
 from django.utils.dateparse import parse_date
+from django.views.decorators.http import require_POST
+from .apk_metadata import read_apk_metadata
 from . import whatsapp_bridge as whatsapp_bridge_client
+from .forms import GalleryPhotoForm, WebsiteProductForm
 from .models import (
     DEFAULT_WHATSAPP_ASSIGNMENT_MESSAGE_TEMPLATE,
     DEFAULT_WHATSAPP_REMINDER_LEAD_DAYS,
     DEFAULT_WHATSAPP_REMINDER_MESSAGE_TEMPLATE,
     DEFAULT_WHATSAPP_REPLACEMENT_MESSAGE_TEMPLATE,
+    AppRelease,
+    GalleryPhoto,
+    WebsiteProduct,
+    WhatsAppOutboundMessage,
     SupportCallLog,
     SupportSettings,
     User,
@@ -40,6 +51,8 @@ from .profile_history import TRACKED_PROFILE_FIELDS, record_profile_history
 from .support_utils import get_support_contact_data
 from .whatsapp_messages import (
     WHATSAPP_MESSAGE_PLACEHOLDERS,
+    add_admin_whatsapp_warning,
+    format_whatsapp_error_reason,
     is_whatsapp_message_enabled,
     render_whatsapp_assignment_message,
     render_whatsapp_reminder_message,
@@ -65,7 +78,10 @@ from products.models import (
     ClientProduct,
     ClientProductWarrantyItem,
     Product,
+    ServiceRecord,
+    ServiceType,
     SpareHistory,
+    Technician,
 )
 from products.assignment_utils import parse_assignment_datetime, parse_warranty_payload
 from products.spare_utils import (
@@ -341,14 +357,6 @@ def _send_product_assignment_whatsapp(request, client_product, company_name, sup
     )
 
 
-def _show_whatsapp_send_warning(request, result, label):
-    if result.get('reason') == 'bridge_error':
-        messages.warning(
-            request,
-            f'{label} saved, but WhatsApp message was not sent: {result.get("error")}',
-        )
-
-
 def _compose_phone_with_country_code(country_code, local_number):
     return compose_phone_with_country_code(country_code, local_number)
 
@@ -440,16 +448,13 @@ def register(request):
                 if User.objects.filter(email__iexact=email).exists():
                     validation_errors.append('Email is already in use.')
 
-        if not password:
-            validation_errors.append('Password is required.')
-        if confirm_password is not None:
-            if not confirm_password:
-                validation_errors.append('Confirm password is required.')
-            elif password != confirm_password:
-                validation_errors.append('Password and confirm password do not match.')
+        if password and confirm_password is not None and password != confirm_password:
+            validation_errors.append('Password and confirm password do not match.')
 
         normalized_phone = phone
-        if phone:
+        if not phone:
+            validation_errors.append('Mobile number is required.')
+        else:
             try:
                 normalized_phone = _normalize_client_phone(phone)
             except PhoneNumberFormatError as exc:
@@ -470,7 +475,7 @@ def register(request):
         User.objects.create_user(
             username=username,
             email=email,
-            password=password,
+            password=password or None,
             phone=normalized_phone,
             address=address,
         )
@@ -539,14 +544,30 @@ def client_dashboard(request):
         {
             'products': client_products,
             'spare_alerts': spare_alerts,
-            'android_apk_available': _android_apk_is_available(),
+            'android_apk_available': bool(_customer_app_release()) or _android_apk_is_available(),
             'android_apk_download_name': settings.ANDROID_APK_DOWNLOAD_NAME,
         },
     )
 
 
-@login_required
+def _customer_app_release():
+    return AppRelease.objects.filter(app_type='customer', is_active=True).exclude(apk_file='').exclude(apk_file__isnull=True).first()
+
+
 def android_app_download(request):
+    app_type = request.GET.get('type', 'customer')
+    active_release = AppRelease.objects.filter(app_type=app_type, is_active=True).first()
+    if active_release and active_release.apk_file:
+        try:
+            return FileResponse(
+                active_release.apk_file.open('rb'),
+                as_attachment=True,
+                filename=f"pureh2o_{app_type}_v{active_release.version_name}.apk",
+                content_type='application/vnd.android.package-archive',
+            )
+        except Exception:
+            pass
+
     apk_path = _android_apk_path()
     if not apk_path.is_file():
         raise Http404('Android app file is not available.')
@@ -695,8 +716,7 @@ def manage_users(request):
                 if User.objects.filter(email__iexact=email).exists():
                     add_client_errors.append('Email is already in use.')
 
-        if not password:
-            add_client_errors.append('Password is required.')
+        # Password not required for clients (phone-based authentication)
 
         normalized_phone = phone
         if phone:
@@ -712,7 +732,7 @@ def manage_users(request):
             User.objects.create_user(
                 username=username,
                 email=email,
-                password=password,
+                password=password or None,
                 phone=normalized_phone,
                 address=address,
                 location=location,
@@ -760,43 +780,11 @@ def toggle_user_status(request, user_id):
     return redirect('manage_users')
 
 @login_required
-def notifications_list(request):
-    sync_spare_notifications_for_user(request.user)
-    notifications = list(
-        Notification.objects.filter(user=request.user).order_by('-created_at')
-    )
-    company_name = get_support_contact_data().get('company_name', 'Pure H2O')
-    notifications_list_url = reverse('notifications_list')
-    notifications_to_update = []
-    for notification in notifications:
-        enrich_notification(notification, company_name=company_name)
-        resolved_redirect_url = (notification.resolved_redirect_url or '').strip()
-        if (
-            not notification.redirect_url
-            and resolved_redirect_url
-            and resolved_redirect_url != notifications_list_url
-        ):
-            notification.redirect_url = resolved_redirect_url
-            notifications_to_update.append(notification)
-
-    if notifications_to_update:
-        Notification.objects.bulk_update(notifications_to_update, ['redirect_url'])
-
-    template_name = (
-        'admin/notifications.html'
-        if request.user.role == 'admin'
-        else 'notifications/list.html'
-    )
-    return render(request, template_name, {'notifications': notifications})
-
-
-@login_required
 def mark_notification_read(request, notification_id):
     if request.method not in {'GET', 'POST'}:
-        return redirect('notifications_list')
+        return redirect('dashboard')
 
     notification = get_object_or_404(Notification, id=notification_id, user=request.user)
-    notifications_list_url = reverse('notifications_list')
     resolved_redirect_url = resolve_notification_redirect(notification).strip()
 
     update_fields = []
@@ -804,9 +792,9 @@ def mark_notification_read(request, notification_id):
         notification.is_read = True
         update_fields.append('is_read')
     if (
-        not notification.redirect_url
+        (not notification.redirect_url or notification.redirect_url == '/app/notifications/')
         and resolved_redirect_url
-        and resolved_redirect_url != notifications_list_url
+        and resolved_redirect_url != '/app/notifications/'
     ):
         notification.redirect_url = resolved_redirect_url
         update_fields.append('redirect_url')
@@ -819,111 +807,98 @@ def mark_notification_read(request, notification_id):
         else request.GET.get('next', '').strip()
     )
     next_url = submitted_next or resolved_redirect_url or (notification.redirect_url or '').strip()
-    if next_url and url_has_allowed_host_and_scheme(
-        url=next_url,
-        allowed_hosts={request.get_host()},
+    if (
+        next_url
+        and next_url != '/app/notifications/'
+        and url_has_allowed_host_and_scheme(
+            url=next_url,
+            allowed_hosts={request.get_host()},
+        )
     ):
         return redirect(next_url)
-    return redirect('notifications_list')
+    return redirect('dashboard')
 
 
 @login_required
 def mark_all_notifications_read(request):
     if request.method != 'POST':
-        return redirect('notifications_list')
+        return redirect('dashboard')
 
     Notification.objects.filter(user=request.user, is_read=False).update(is_read=True)
     messages.success(request, 'All notifications marked as read.')
 
     next_url = request.POST.get('next', '').strip()
-    if next_url:
+    if next_url and next_url != '/app/notifications/' and url_has_allowed_host_and_scheme(
+        url=next_url,
+        allowed_hosts={request.get_host()},
+    ):
         return redirect(next_url)
-    return redirect('notifications_list')
+    return redirect('dashboard')
 
 @login_required
 def reports(request):
+    """Product Assignment Report (no sales/parts sales)."""
     if request.user.role != 'admin':
         return redirect('client_dashboard')
 
     now = timezone.now()
+    today = timezone.localdate()
     thirty_days_ago = now - timedelta(days=30)
 
-    # Calculate report data.
     total_clients = User.objects.filter(role='client').count()
     active_clients = User.objects.filter(role='client', is_active=True).count()
     pending_clients = User.objects.filter(role='client', is_approved=False).count()
     assigned_clients = User.objects.filter(role='client', is_approved=True).count()
     total_products = Product.objects.count()
     total_assignments = ClientProduct.objects.filter(is_active=True).count()
-
-    # Calculate percentages.
-    assigned_percentage = round(
-        (assigned_clients / total_clients * 100) if total_clients > 0 else 0
-    )
-    pending_percentage = round(
-        (pending_clients / total_clients * 100) if total_clients > 0 else 0
-    )
-    assignment_rate = round(
-        (assigned_clients / total_clients * 100) if total_clients > 0 else 0
-    )
-
-    # Recent registrations (last 30 days).
+    assignment_rate = round((assigned_clients / total_clients * 100) if total_clients > 0 else 0)
     recent_registrations = User.objects.filter(
         role='client',
-        created_at__gte=thirty_days_ago
+        created_at__gte=thirty_days_ago,
     ).count()
 
-    # Parts sales statistics. "accepted" represents completed spare replacements.
-    sales_start_raw = (request.GET.get('sales_start') or '').strip()
-    sales_end_raw = (request.GET.get('sales_end') or '').strip()
-    sales_start = parse_date(sales_start_raw) if sales_start_raw else None
-    sales_end = parse_date(sales_end_raw) if sales_end_raw else None
+    start_raw = (request.GET.get('start_date') or '').strip()
+    end_raw = (request.GET.get('end_date') or '').strip()
+    status_filter = (request.GET.get('status') or 'active').strip()
+    search_query = (request.GET.get('q') or '').strip()
+    product_filter = (request.GET.get('product') or '').strip()
 
-    if sales_start is None:
-        sales_start = thirty_days_ago.date()
-    if sales_end is None:
-        sales_end = now.date()
-    if sales_start > sales_end:
-        sales_start, sales_end = sales_end, sales_start
+    start_date = parse_date(start_raw) if start_raw else None
+    end_date = parse_date(end_raw) if end_raw else None
+    if start_date and end_date and start_date > end_date:
+        start_date, end_date = end_date, start_date
 
-    parts_sales_queryset = SpareHistory.objects.filter(action='accepted')
-    parts_denied_queryset = SpareHistory.objects.filter(action='denied')
-    parts_sales_total = parts_sales_queryset.count()
-    parts_sales_last_30_days = parts_sales_queryset.filter(
-        created_at__gte=thirty_days_ago
-    ).count()
-    parts_denied_total = parts_denied_queryset.count()
-    parts_decisions_total = parts_sales_total + parts_denied_total
-    parts_acceptance_rate = round(
-        (parts_sales_total / parts_decisions_total * 100)
-        if parts_decisions_total > 0
-        else 0
-    )
+    assignments_qs = ClientProduct.objects.select_related('client', 'product').prefetch_related('warranty_items')
+    if status_filter == 'active':
+        assignments_qs = assignments_qs.filter(is_active=True)
+    elif status_filter == 'inactive':
+        assignments_qs = assignments_qs.filter(is_active=False)
 
-    parts_sales_selected_queryset = parts_sales_queryset.filter(
-        created_at__date__gte=sales_start,
-        created_at__date__lte=sales_end,
-    )
-    parts_denied_selected_queryset = parts_denied_queryset.filter(
-        created_at__date__gte=sales_start,
-        created_at__date__lte=sales_end,
-    )
-    parts_sales_selected_range = parts_sales_selected_queryset.count()
-    parts_denied_selected_range = parts_denied_selected_queryset.count()
-    parts_range_decisions_total = parts_sales_selected_range + parts_denied_selected_range
-    parts_acceptance_rate_range = round(
-        (parts_sales_selected_range / parts_range_decisions_total * 100)
-        if parts_range_decisions_total > 0
-        else 0
-    )
+    if start_date:
+        assignments_qs = assignments_qs.filter(assigned_date__date__gte=start_date)
+    if end_date:
+        assignments_qs = assignments_qs.filter(assigned_date__date__lte=end_date)
+    if product_filter:
+        assignments_qs = assignments_qs.filter(product_id=product_filter)
+    if search_query:
+        assignments_qs = assignments_qs.filter(
+            Q(client__username__icontains=search_query)
+            | Q(client__phone__icontains=search_query)
+            | Q(product__name__icontains=search_query)
+            | Q(serial_number__icontains=search_query)
+        )
 
-    top_parts_sales = list(
-        parts_sales_selected_queryset
-        .values('spare__name', 'client_product__product__name')
-        .annotate(total_sold=Count('id'))
-        .order_by('-total_sold', 'spare__name')[:5]
+    assignments_qs = assignments_qs.order_by('-assigned_date')
+    assignments_list = list(assignments_qs[:200])
+    products_list = Product.objects.all().order_by('name')
+
+    range_label = (
+        f'{start_date.isoformat()} to {end_date.isoformat()}'
+        if start_date and end_date
+        else f'From {start_date.isoformat()}' if start_date
+        else f'Until {end_date.isoformat()}' if end_date
+        else 'All Time'
     )
-    sales_range_label = f'{sales_start.isoformat()} to {sales_end.isoformat()}'
 
     return render(request, 'admin/reports.html', {
         'total_clients': total_clients,
@@ -933,20 +908,168 @@ def reports(request):
         'total_products': total_products,
         'total_assignments': total_assignments,
         'recent_registrations': recent_registrations,
-        'assigned_percentage': assigned_percentage,
-        'pending_percentage': pending_percentage,
         'assignment_rate': assignment_rate,
-        'parts_sales_total': parts_sales_total,
-        'parts_sales_last_30_days': parts_sales_last_30_days,
-        'parts_denied_total': parts_denied_total,
-        'parts_acceptance_rate': parts_acceptance_rate,
-        'parts_sales_selected_range': parts_sales_selected_range,
-        'parts_denied_selected_range': parts_denied_selected_range,
-        'parts_acceptance_rate_range': parts_acceptance_rate_range,
-        'sales_start': sales_start.isoformat(),
-        'sales_end': sales_end.isoformat(),
-        'sales_range_label': sales_range_label,
-        'top_parts_sales': top_parts_sales,
+        'assignments': assignments_list,
+        'filtered_count': len(assignments_list),
+        'products_list': products_list,
+        'start_date': start_date.isoformat() if start_date else '',
+        'end_date': end_date.isoformat() if end_date else '',
+        'status_filter': status_filter,
+        'product_filter': product_filter,
+        'search_query': search_query,
+        'range_label': range_label,
+        'today': today.isoformat(),
+    })
+
+
+@login_required
+def reports_services(request):
+    """Service & Technician Performance Report with date & technician filters."""
+    if request.user.role != 'admin':
+        return redirect('client_dashboard')
+
+    today = timezone.localdate()
+    month_start = today.replace(day=1)
+
+    preset = (request.GET.get('preset') or '').strip()
+    start_raw = (request.GET.get('start_date') or '').strip()
+    end_raw = (request.GET.get('end_date') or '').strip()
+    tech_filter = (request.GET.get('technician') or '').strip()
+    status_filter = (request.GET.get('status') or 'all').strip()
+    payment_filter = (request.GET.get('payment_status') or 'all').strip()
+
+    if preset == 'this_month':
+        start_date, end_date = month_start, today
+    elif preset == 'last_month':
+        prev_end = month_start - timedelta(days=1)
+        start_date, end_date = prev_end.replace(day=1), prev_end
+    elif preset == 'last_30':
+        start_date, end_date = today - timedelta(days=30), today
+    elif preset == 'all':
+        start_date, end_date = None, None
+    else:
+        start_date = parse_date(start_raw) if start_raw else (None if (start_raw == '' and end_raw == '' and request.GET) else month_start)
+        end_date = parse_date(end_raw) if end_raw else (None if (start_raw == '' and end_raw == '' and request.GET) else today)
+
+    if start_date and end_date and start_date > end_date:
+        start_date, end_date = end_date, start_date
+
+    # Current month summary (always shown for quick monthly visibility)
+    month_qs = ServiceRecord.objects.filter(scheduled_date__gte=month_start, scheduled_date__lte=today)
+    month_total = month_qs.count()
+    month_completed = month_qs.filter(status='completed').count()
+    month_revenue = month_qs.filter(payment_status='paid').aggregate(total=Sum('amount'))['total'] or Decimal('0.00')
+    month_due = month_qs.filter(payment_status='pending').aggregate(total=Sum('amount'))['total'] or Decimal('0.00')
+
+    # Filtered queryset
+    services_qs = ServiceRecord.objects.select_related('client', 'client_product__product', 'technician')
+    if start_date:
+        services_qs = services_qs.filter(scheduled_date__gte=start_date)
+    if end_date:
+        services_qs = services_qs.filter(scheduled_date__lte=end_date)
+    if tech_filter == 'unassigned':
+        services_qs = services_qs.filter(technician__isnull=True)
+    elif tech_filter:
+        services_qs = services_qs.filter(technician_id=tech_filter)
+    if status_filter and status_filter != 'all':
+        services_qs = services_qs.filter(status=status_filter)
+    if payment_filter and payment_filter != 'all':
+        services_qs = services_qs.filter(payment_status=payment_filter)
+
+    services_list = list(services_qs.order_by('-scheduled_date', '-created_at'))
+
+    filtered_total = len(services_list)
+    filtered_completed = sum(1 for s in services_list if s.status == 'completed')
+    filtered_pending = sum(1 for s in services_list if s.status in ('pending', 'in_progress'))
+    filtered_revenue = sum((s.amount for s in services_list if s.payment_status == 'paid'), Decimal('0.00'))
+    filtered_due = sum((s.amount for s in services_list if s.payment_status == 'pending'), Decimal('0.00'))
+
+    # Per-technician breakdown for the date/status/payment window (excluding tech_filter if we want all, or matching services_list)
+    tech_map = {}
+    for tech in Technician.objects.all().order_by('name'):
+        tech_map[tech.id] = {
+            'id': tech.id,
+            'name': tech.name,
+            'phone': tech.phone,
+            'is_active': tech.is_active,
+            'total_jobs': 0,
+            'completed_jobs': 0,
+            'pending_jobs': 0,
+            'paid_revenue': Decimal('0.00'),
+            'due_amount': Decimal('0.00'),
+            'total_amount': Decimal('0.00'),
+            'completion_rate': 0,
+        }
+
+    unassigned_row = {
+        'id': None,
+        'name': 'Unassigned',
+        'phone': '-',
+        'is_active': True,
+        'total_jobs': 0,
+        'completed_jobs': 0,
+        'pending_jobs': 0,
+        'paid_revenue': Decimal('0.00'),
+        'due_amount': Decimal('0.00'),
+        'total_amount': Decimal('0.00'),
+        'completion_rate': 0,
+    }
+
+    for s in services_list:
+        row = tech_map.get(s.technician_id) if s.technician_id else unassigned_row
+        if row is None:
+            continue
+        row['total_jobs'] += 1
+        if s.status == 'completed':
+            row['completed_jobs'] += 1
+        elif s.status in ('pending', 'in_progress'):
+            row['pending_jobs'] += 1
+        if s.payment_status == 'paid':
+            row['paid_revenue'] += s.amount
+        elif s.payment_status == 'pending':
+            row['due_amount'] += s.amount
+        row['total_amount'] += s.amount
+
+    technician_rows = []
+    for row in tech_map.values():
+        if row['total_jobs'] > 0 or not tech_filter:
+            row['completion_rate'] = round((row['completed_jobs'] / row['total_jobs'] * 100) if row['total_jobs'] > 0 else 0)
+            technician_rows.append(row)
+    if unassigned_row['total_jobs'] > 0:
+        unassigned_row['completion_rate'] = round((unassigned_row['completed_jobs'] / unassigned_row['total_jobs'] * 100))
+        technician_rows.append(unassigned_row)
+
+    technician_rows.sort(key=lambda r: (-r['total_jobs'], -r['paid_revenue'], r['name']))
+
+    range_label = (
+        f'{start_date.isoformat()} to {end_date.isoformat()}'
+        if start_date and end_date
+        else f'From {start_date.isoformat()}' if start_date
+        else f'Until {end_date.isoformat()}' if end_date
+        else 'All Time'
+    )
+
+    return render(request, 'admin/reports_services.html', {
+        'month_name': today.strftime('%B %Y'),
+        'month_total': month_total,
+        'month_completed': month_completed,
+        'month_revenue': month_revenue,
+        'month_due': month_due,
+        'filtered_total': filtered_total,
+        'filtered_completed': filtered_completed,
+        'filtered_pending': filtered_pending,
+        'filtered_revenue': filtered_revenue,
+        'filtered_due': filtered_due,
+        'technician_rows': technician_rows,
+        'services': services_list[:150],
+        'technicians': Technician.objects.all().order_by('name'),
+        'start_date': start_date.isoformat() if start_date else '',
+        'end_date': end_date.isoformat() if end_date else '',
+        'tech_filter': tech_filter,
+        'status_filter': status_filter,
+        'payment_filter': payment_filter,
+        'preset': preset,
+        'range_label': range_label,
     })
 
 @login_required
@@ -1306,7 +1429,7 @@ def edit_client(request, client_id):
                 company_name,
                 support_phone,
             )
-            _show_whatsapp_send_warning(
+            add_admin_whatsapp_warning(
                 request,
                 whatsapp_result,
                 f'{new_assignment.assignment_display_name} assignment',
@@ -1745,6 +1868,11 @@ def whatsapp_integration(request):
         DEFAULT_WHATSAPP_REMINDER_LEAD_DAYS,
     )
     reminder_lead_days = max(0, int(reminder_lead_days_value))
+    conversations = _whatsapp_hub_conversations()
+    active_tab = request.GET.get('tab', 'chats')
+    if active_tab not in {'chats', 'qr', 'settings'}:
+        active_tab = 'chats'
+
     return render(
         request,
         'admin/whatsapp_integration.html',
@@ -1753,6 +1881,8 @@ def whatsapp_integration(request):
             'bridge_url': whatsapp_bridge_client.get_bridge_base_url(),
             'support_settings': support_settings_obj,
             'whatsapp_message_placeholders': WHATSAPP_MESSAGE_PLACEHOLDERS,
+            'conversations': conversations,
+            'active_tab': active_tab,
             'sample_assignment_message': render_whatsapp_assignment_message(
                 client_name='Anas',
                 company_name=support_settings_obj.company_name or 'Pure H2O',
@@ -1799,6 +1929,91 @@ def whatsapp_bridge_status(request):
     return JsonResponse(whatsapp_bridge_client.get_session_status())
 
 
+@login_required
+def whatsapp_chats(request):
+    if request.user.role != 'admin':
+        return redirect('client_dashboard')
+    return redirect(f"{reverse('whatsapp_integration')}?tab=chats")
+
+
+def _whatsapp_hub_conversations():
+    try:
+        live = whatsapp_bridge_client.get_conversations().get('conversations', [])
+    except whatsapp_bridge_client.WhatsAppBridgeError:
+        live = []
+    chats = {chat['id']: chat for chat in live}
+    by_phone = {chat['phone']: chat for chat in chats.values() if chat.get('phone')}
+    for item in WhatsAppOutboundMessage.objects.all()[:500]:
+        phone = item.recipient_phone
+        chat = chats.get(item.recipient_id) or by_phone.get(phone)
+        timestamp = item.sent_at.isoformat()
+        if chat is None:
+            chat = {'id': item.recipient_id, 'name': phone or 'WhatsApp contact', 'phone': phone}
+            chats[item.recipient_id] = chat
+            if phone:
+                by_phone[phone] = chat
+        elif phone and not chat.get('phone'):
+            chat['phone'] = phone
+            by_phone[phone] = chat
+        if timestamp > (chat.get('lastTimestamp') or ''):
+            chat.update(lastTimestamp=timestamp, lastMessage=item.body)
+    return sorted(chats.values(), key=lambda chat: chat.get('lastTimestamp') or '', reverse=True)
+
+
+@login_required
+def whatsapp_chat_list(request):
+    if request.user.role != 'admin':
+        return JsonResponse({'detail': 'Admin only'}, status=403)
+    return JsonResponse({'ok': True, 'conversations': _whatsapp_hub_conversations()})
+
+
+@login_required
+def whatsapp_chat_messages(request, chat_id):
+    if request.user.role != 'admin':
+        return JsonResponse({'detail': 'Only admin users can view WhatsApp chats.'}, status=403)
+    try:
+        conversation = whatsapp_bridge_client.get_conversation_messages(chat_id)
+    except whatsapp_bridge_client.WhatsAppBridgeError:
+        conversation = {}
+    phone = conversation.get('phone') or ''
+    outbox = WhatsAppOutboundMessage.objects.filter(recipient_id=chat_id)
+    if phone and len(phone) <= 32:
+        outbox.filter(recipient_phone='').update(recipient_phone=phone)
+    else:
+        phone = outbox.exclude(recipient_phone='').values_list('recipient_phone', flat=True).first() or ''
+    if phone:
+        outbox = WhatsAppOutboundMessage.objects.filter(Q(recipient_id=chat_id) | Q(recipient_phone=phone))
+    live = {message['id']: message for message in conversation.get('messages', [])}
+    for item in outbox[:300]:
+        message_id = item.bridge_message_id or f'outbox-{item.pk}'
+        live.setdefault(message_id, {
+            'id': message_id, 'body': item.body, 'fromMe': True,
+            'timestamp': item.sent_at.isoformat(), 'status': 'sent',
+        })
+    messages = sorted(live.values(), key=lambda message: message.get('timestamp') or '')
+    return JsonResponse({'ok': True, 'phone': phone, 'messages': messages})
+
+
+@login_required
+def whatsapp_chat_send(request):
+    if request.user.role != 'admin':
+        return JsonResponse({'ok': False, 'detail': 'Admin only'}, status=403)
+    if request.method == 'POST':
+        chat_id = (request.POST.get('chat_id') or '').strip()
+        message = (request.POST.get('message') or '').strip()
+        if not chat_id or not message:
+            return JsonResponse({'ok': False, 'detail': 'Recipient and message required.'}, status=400)
+        try:
+            res = whatsapp_bridge_client.send_text_message(to=chat_id, message=message)
+            return JsonResponse({'ok': True, 'result': res})
+        except whatsapp_bridge_client.WhatsAppBridgeError as exc:
+            return JsonResponse(
+                {'ok': False, 'detail': format_whatsapp_error_reason(exc)},
+                status=502,
+            )
+    return JsonResponse({'ok': False, 'detail': 'POST required'}, status=405)
+
+
 def _redirect_to_whatsapp_integration():
     return redirect('whatsapp_integration')
 
@@ -1813,7 +2028,10 @@ def whatsapp_bridge_restart(request):
     try:
         whatsapp_bridge_client.restart_session()
     except whatsapp_bridge_client.WhatsAppBridgeError as exc:
-        messages.error(request, f'WhatsApp bridge restart failed: {exc}')
+        messages.error(
+            request,
+            f'Could not restart WhatsApp service. Reason: {format_whatsapp_error_reason(exc)}',
+        )
     else:
         messages.success(request, 'WhatsApp bridge restarted. A fresh QR will appear shortly.')
     return _redirect_to_whatsapp_integration()
@@ -1829,7 +2047,10 @@ def whatsapp_bridge_logout(request):
     try:
         whatsapp_bridge_client.logout_session()
     except whatsapp_bridge_client.WhatsAppBridgeError as exc:
-        messages.error(request, f'WhatsApp logout failed: {exc}')
+        messages.error(
+            request,
+            f'Could not log out of WhatsApp. Reason: {format_whatsapp_error_reason(exc)}',
+        )
     else:
         messages.success(request, 'WhatsApp session logged out. Scan the new QR to reconnect.')
     return _redirect_to_whatsapp_integration()
@@ -1881,6 +2102,14 @@ def whatsapp_message_settings(request):
         0,
         min(365, reminder_lead_days),
     )
+    try:
+        delay_seconds = int((request.POST.get('whatsapp_message_delay_seconds') or '6').strip())
+        jitter_seconds = int((request.POST.get('whatsapp_message_delay_jitter_seconds') or '4').strip())
+    except ValueError:
+        messages.error(request, 'Message delay values must be whole seconds.')
+        return _redirect_to_whatsapp_integration()
+    support_settings_obj.whatsapp_message_delay_seconds = max(2, min(120, delay_seconds))
+    support_settings_obj.whatsapp_message_delay_jitter_seconds = max(0, min(60, jitter_seconds))
     for field_name, message_template in templates_to_save.items():
         setattr(support_settings_obj, field_name, message_template)
 
@@ -1891,6 +2120,8 @@ def whatsapp_message_settings(request):
             'whatsapp_spare_reminder_messages_enabled',
             'whatsapp_replacement_messages_enabled',
             'whatsapp_reminder_lead_days',
+            'whatsapp_message_delay_seconds',
+            'whatsapp_message_delay_jitter_seconds',
             'whatsapp_assignment_message_template',
             'whatsapp_reminder_message_template',
             'whatsapp_replacement_message_template',
@@ -1923,8 +2154,620 @@ def whatsapp_bridge_send_test(request):
             message=message_text,
         )
     except whatsapp_bridge_client.WhatsAppBridgeError as exc:
-        messages.error(request, f'WhatsApp test message failed: {exc}')
+        messages.error(
+            request,
+            f'Test message could not be sent. Reason: {format_whatsapp_error_reason(exc)}',
+        )
     else:
         message_id = result.get('messageId') or 'accepted by bridge'
         messages.success(request, f'WhatsApp test message sent. Message ID: {message_id}.')
     return _redirect_to_whatsapp_integration()
+
+
+DEFAULT_SERVICE_TYPES = [
+    'Filter Change / Replacement',
+    'RO Membrane Service',
+    'Leakage & Tube Repair',
+    'New Purifier Installation',
+    'General Maintenance & Cleaning',
+    'TDS & Water Quality Inspection',
+    'Booster Pump / Electrical Repair',
+]
+
+
+def _ensure_default_service_types():
+    if not ServiceType.objects.exists():
+        ServiceType.objects.bulk_create([ServiceType(name=name) for name in DEFAULT_SERVICE_TYPES])
+
+
+def _parse_service_types_input(request):
+    raw_json = (request.POST.get('service_types_json') or '').strip()
+    items = []
+    if raw_json:
+        try:
+            parsed = json.loads(raw_json)
+            if isinstance(parsed, list):
+                items = [str(x).strip() for x in parsed if str(x).strip()]
+        except ValueError:
+            items = []
+    if not items:
+        raw_list = request.POST.getlist('service_types')
+        if raw_list:
+            items = [str(x).strip() for x in raw_list if str(x).strip()]
+    if not items:
+        single = (request.POST.get('service_type') or '').strip()
+        if single:
+            items = [part.strip() for part in single.split(',') if part.strip()]
+    # Deduplicate preserving order
+    seen = set()
+    unique_items = []
+    for item in items:
+        key = item.lower()
+        if key not in seen:
+            seen.add(key)
+            unique_items.append(item)
+    return unique_items
+
+
+@login_required
+def admin_services(request):
+    if getattr(request.user, 'role', None) != 'admin':
+        return redirect('client_dashboard')
+
+    _ensure_default_service_types()
+
+    status_filter = (request.GET.get('status') or '').strip() or 'pending'
+    tech_filter = request.GET.get('technician', '').strip()
+    client_filter = request.GET.get('client', '').strip()
+
+    services_qs = ServiceRecord.objects.select_related('client', 'client_product__product', 'technician')
+
+    if status_filter and status_filter != 'all':
+        services_qs = services_qs.filter(status=status_filter)
+    if tech_filter:
+        services_qs = services_qs.filter(technician_id=tech_filter)
+    if client_filter:
+        services_qs = services_qs.filter(client_id=client_filter)
+
+    today = timezone.localdate()
+    month_start = today.replace(day=1)
+    month_qs = ServiceRecord.objects.filter(scheduled_date__gte=month_start, scheduled_date__lte=today)
+
+    total_services = ServiceRecord.objects.count()
+    pending_services = ServiceRecord.objects.filter(status='pending').count()
+    in_progress_services = ServiceRecord.objects.filter(status='in_progress').count()
+    completed_services = ServiceRecord.objects.filter(status='completed').count()
+    total_revenue = ServiceRecord.objects.filter(payment_status='paid').aggregate(total=Sum('amount'))['total'] or Decimal('0.00')
+    pending_payments = ServiceRecord.objects.filter(payment_status='pending').aggregate(total=Sum('amount'))['total'] or Decimal('0.00')
+
+    month_total_services = month_qs.count()
+    month_completed_services = month_qs.filter(status='completed').count()
+    month_revenue = month_qs.filter(payment_status='paid').aggregate(total=Sum('amount'))['total'] or Decimal('0.00')
+
+    technicians = Technician.objects.all().order_by('name')
+    clients = list(
+        User.objects.filter(role='client', is_active=True)
+        .prefetch_related(
+            Prefetch(
+                'clientproduct_set',
+                queryset=ClientProduct.objects.filter(is_active=True)
+                .select_related('product', 'variant')
+                .order_by('-assigned_date', '-id'),
+                to_attr='active_service_assignments',
+            )
+        )
+        .order_by('username')
+    )
+    client_assignments_map = {
+        str(client.id): [
+            {
+                'id': assignment.id,
+                'label': assignment.assignment_display_name,
+                'serial': assignment.serial_number or '',
+            }
+            for assignment in getattr(client, 'active_service_assignments', [])
+        ]
+        for client in clients
+    }
+    service_types = ServiceType.objects.all().order_by('name')
+
+    return render(request, 'admin/services.html', {
+        'services': services_qs[:100],
+        'total_services': total_services,
+        'pending_services': pending_services,
+        'in_progress_services': in_progress_services,
+        'completed_services': completed_services,
+        'total_revenue': total_revenue,
+        'pending_payments': pending_payments,
+        'month_name': today.strftime('%B %Y'),
+        'month_total_services': month_total_services,
+        'month_completed_services': month_completed_services,
+        'month_revenue': month_revenue,
+        'technicians': technicians,
+        'clients': clients,
+        'client_assignments_map': client_assignments_map,
+        'service_types': service_types,
+        'status_filter': status_filter,
+        'tech_filter': tech_filter,
+        'client_filter': client_filter,
+        'today': today.isoformat(),
+    })
+
+
+@login_required
+def admin_service_create(request):
+    if getattr(request.user, 'role', None) != 'admin':
+        return redirect('client_dashboard')
+    if request.method == 'POST':
+        client_id = request.POST.get('client_id')
+        if not client_id:
+            messages.error(request, 'Please select or add a client.')
+            return redirect('admin_services')
+
+        client_product_id = request.POST.get('client_product_id') or None
+        machine_name = (request.POST.get('machine_name') or '').strip()
+        technician_id = request.POST.get('technician_id') or None
+        service_types_list = _parse_service_types_input(request)
+        if not service_types_list:
+            service_types_list = ['General Maintenance & Cleaning']
+        primary_service_type = service_types_list[0][:120]
+
+        status_val = request.POST.get('status', 'pending')
+        amount_val = request.POST.get('amount', '0.00').strip() or '0.00'
+        payment_method = request.POST.get('payment_method', 'cash')
+        payment_status = request.POST.get('payment_status', 'pending')
+        work_notes = request.POST.get('work_notes', '').strip()
+        client_complaint = request.POST.get('client_complaint', '').strip()
+        scheduled_date_str = request.POST.get('scheduled_date', '').strip()
+
+        client = get_object_or_404(User, id=client_id, role='client')
+        technician = get_object_or_404(Technician, id=technician_id) if technician_id else None
+        client_product = (
+            ClientProduct.objects.filter(id=client_product_id, client=client).first()
+            if client_product_id and str(client_product_id).isdigit()
+            else None
+        )
+
+        sched_date = parse_date(scheduled_date_str) if scheduled_date_str else timezone.localdate()
+        if not sched_date:
+            sched_date = timezone.localdate()
+
+        completed_at = timezone.now() if status_val == 'completed' else None
+        try:
+            parsed_amount = Decimal(amount_val)
+        except (InvalidOperation, ValueError):
+            messages.error(request, 'Enter a valid numeric service amount.')
+            return redirect('admin_services')
+
+        ServiceRecord.objects.create(
+            client=client,
+            client_product=client_product,
+            machine_name=machine_name,
+            technician=technician,
+            service_type=primary_service_type,
+            service_types=service_types_list,
+            status=status_val,
+            amount=parsed_amount,
+            payment_method=payment_method,
+            payment_status=payment_status,
+            work_notes=work_notes,
+            client_complaint=client_complaint,
+            scheduled_date=sched_date,
+            completed_at=completed_at,
+        )
+        messages.success(request, f'Service job created successfully for {client.username}.')
+    return redirect('admin_services')
+
+
+@login_required
+def admin_service_update(request, service_id):
+    if getattr(request.user, 'role', None) != 'admin':
+        return redirect('client_dashboard')
+    service = get_object_or_404(ServiceRecord, id=service_id)
+    if request.method == 'POST':
+        status_val = request.POST.get('status', service.status)
+        technician_id = request.POST.get('technician_id') or None
+        amount_val = request.POST.get('amount', str(service.amount)).strip() or '0.00'
+        payment_method = request.POST.get('payment_method', service.payment_method)
+        payment_status = request.POST.get('payment_status', service.payment_status)
+        work_notes = request.POST.get('work_notes', service.work_notes).strip()
+
+        try:
+            parsed_amount = Decimal(amount_val)
+        except (InvalidOperation, ValueError):
+            messages.error(request, 'Enter a valid numeric service amount.')
+            return redirect('admin_services')
+
+        if 'machine_name' in request.POST:
+            service.machine_name = (request.POST.get('machine_name') or '').strip()
+        if 'client_complaint' in request.POST:
+            service.client_complaint = (request.POST.get('client_complaint') or '').strip()
+        if 'scheduled_date' in request.POST:
+            parsed_sched = parse_date((request.POST.get('scheduled_date') or '').strip())
+            if parsed_sched:
+                service.scheduled_date = parsed_sched
+
+        parsed_types = _parse_service_types_input(request)
+        if parsed_types:
+            service.service_types = parsed_types
+            service.service_type = parsed_types[0][:120]
+
+        if technician_id:
+            service.technician = get_object_or_404(Technician, id=technician_id)
+        else:
+            service.technician = None
+
+        service.status = status_val
+        service.amount = parsed_amount
+        service.payment_method = payment_method
+        service.payment_status = payment_status
+        service.work_notes = work_notes
+        if status_val == 'completed' and not service.completed_at:
+            service.completed_at = timezone.now()
+        service.save()
+        messages.success(request, f'Service job #{service.id} updated.')
+    return redirect('admin_services')
+
+
+@login_required
+def admin_service_type_create(request):
+    if getattr(request.user, 'role', None) != 'admin':
+        if 'application/json' in request.headers.get('Accept', ''):
+            return JsonResponse({'error': 'Forbidden'}, status=403)
+        return redirect('client_dashboard')
+
+    if request.method == 'POST':
+        name = (request.POST.get('name') or '').strip()
+        wants_json = 'application/json' in request.headers.get('Accept', '')
+        if not name:
+            if wants_json:
+                return JsonResponse({'error': 'Service type name is required.'}, status=400)
+            messages.error(request, 'Service type name is required.')
+            return redirect('admin_services')
+
+        obj, created = ServiceType.objects.get_or_create(name__iexact=name, defaults={'name': name})
+        if wants_json:
+            return JsonResponse({'id': obj.id, 'name': obj.name, 'created': created})
+        if created:
+            messages.success(request, f'Service type "{obj.name}" added.')
+        else:
+            messages.info(request, f'Service type "{obj.name}" already exists.')
+    return redirect('admin_services')
+
+
+@login_required
+def admin_service_type_delete(request, type_id):
+    if getattr(request.user, 'role', None) != 'admin':
+        return redirect('client_dashboard')
+    stype = get_object_or_404(ServiceType, id=type_id)
+    if request.method == 'POST':
+        name = stype.name
+        stype.delete()
+        messages.success(request, f'Service type "{name}" deleted.')
+    return redirect('admin_services')
+
+
+@login_required
+def admin_quick_client_create(request):
+    if getattr(request.user, 'role', None) != 'admin':
+        return JsonResponse({'error': 'Forbidden'}, status=403)
+    if request.method != 'POST':
+        return JsonResponse({'error': 'POST required'}, status=405)
+
+    username = (request.POST.get('username') or '').strip()
+    phone = (request.POST.get('phone') or '').strip()
+    address = (request.POST.get('address') or '').strip()
+    location = (request.POST.get('location') or '').strip()
+
+    if not username or not phone:
+        return JsonResponse({'error': 'Client name and mobile number are required.'}, status=400)
+
+    try:
+        normalized_phone = normalize_phone_number(phone)
+    except PhoneNumberFormatError as exc:
+        return JsonResponse({'error': str(exc)}, status=400)
+
+    existing = find_user_by_phone_number(User, normalized_phone)
+    if existing:
+        return JsonResponse({
+            'id': existing.id,
+            'username': existing.username,
+            'phone': existing.phone,
+            'existing': True,
+        })
+
+    base_username = username
+    suffix = 1
+    while User.objects.filter(username__iexact=username).exists():
+        suffix += 1
+        username = f'{base_username} {suffix}'
+
+    client = User.objects.create_user(
+        username=username,
+        phone=normalized_phone,
+        address=address,
+        location=location,
+        role='client',
+        is_approved=True,
+        is_active=True,
+    )
+    return JsonResponse({
+        'id': client.id,
+        'username': client.username,
+        'phone': client.phone,
+        'existing': False,
+    }, status=201)
+
+
+@login_required
+def admin_service_delete(request, service_id):
+    if getattr(request.user, 'role', None) != 'admin':
+        return redirect('client_dashboard')
+    service = get_object_or_404(ServiceRecord, id=service_id)
+    if request.method == 'POST':
+        service.delete()
+        messages.success(request, 'Service job deleted.')
+    return redirect('admin_services')
+
+
+@login_required
+def admin_technician_create(request):
+    if getattr(request.user, 'role', None) != 'admin':
+        return redirect('client_dashboard')
+    if request.method == 'POST':
+        name = request.POST.get('name', '').strip()
+        phone = request.POST.get('phone', '').strip()
+        email = request.POST.get('email', '').strip()
+        skills = request.POST.get('skills', '').strip() or 'Water Purifier Technician'
+        notes = request.POST.get('notes', '').strip()
+
+        if not name or not phone:
+            messages.error(request, 'Technician name and phone are required.')
+        elif Technician.objects.filter(phone=phone).exists():
+            messages.error(request, 'A technician with this phone number already exists.')
+        else:
+            Technician.objects.create(name=name, phone=phone, email=email, skills=skills, notes=notes)
+            messages.success(request, f'Technician {name} added successfully.')
+    return redirect('admin_services')
+
+
+@login_required
+def admin_technician_toggle(request, tech_id):
+    if getattr(request.user, 'role', None) != 'admin':
+        return redirect('client_dashboard')
+    technician = get_object_or_404(Technician, id=tech_id)
+    if request.method == 'POST':
+        technician.is_active = not technician.is_active
+        technician.save()
+        messages.info(request, f'Technician {technician.name} is now {"Active" if technician.is_active else "Inactive"}.')
+    return redirect('admin_services')
+
+
+@login_required
+def admin_app_release_inspect(request):
+    if request.user.role != 'admin':
+        return JsonResponse({'error': 'Administrator access required.'}, status=403)
+    if request.method != 'POST':
+        return JsonResponse({'error': 'Use POST to inspect an APK.'}, status=405)
+    try:
+        return JsonResponse(read_apk_metadata(request.FILES.get('apk_file')))
+    except ValidationError as error:
+        return JsonResponse({'error': error.messages[0]}, status=400)
+
+
+@login_required
+def admin_app_releases(request):
+    if getattr(request.user, 'role', None) != 'admin':
+        return redirect('client_dashboard')
+
+    if request.method == 'POST':
+        app_type = request.POST.get('app_type', 'customer')
+        version_name = request.POST.get('version_name', '').strip()
+        version_code_str = request.POST.get('version_code', '').strip()
+        min_code_str = request.POST.get('min_supported_version_code', '1').strip()
+        release_notes = request.POST.get('release_notes', '').strip()
+        is_active = request.POST.get('is_active') == 'on'
+        is_mandatory = request.POST.get('is_mandatory_update') == 'on'
+        apk_file = request.FILES.get('apk_file')
+
+        if app_type not in dict(AppRelease.APP_TYPE_CHOICES):
+            messages.error(request, 'Select a valid target application.')
+        elif not apk_file or Path(apk_file.name).suffix.lower() != '.apk':
+            messages.error(request, 'Select an APK file.')
+        elif not version_name or len(version_name) > 30 or not version_code_str:
+            messages.error(request, 'Version name and version code are required.')
+        else:
+            try:
+                version_code = int(version_code_str)
+                min_code = int(min_code_str) if min_code_str else 1
+                if not 1 <= min_code <= version_code <= 2147483647:
+                    raise ValueError
+            except ValueError:
+                messages.error(request, 'Enter positive version codes. The minimum supported code cannot exceed the release code.')
+            else:
+                release = AppRelease.objects.create(
+                    app_type=app_type,
+                    version_name=version_name,
+                    version_code=version_code,
+                    min_supported_version_code=min_code,
+                    apk_file=apk_file,
+                    release_notes=release_notes,
+                    is_active=is_active,
+                    is_mandatory_update=is_mandatory,
+                )
+                messages.success(request, f'Release v{release.version_name} ({release.get_app_type_display()}) uploaded!')
+                return redirect('admin_app_releases')
+
+    releases = AppRelease.objects.all().order_by('-created_at')
+    active_customer = AppRelease.objects.filter(app_type='customer', is_active=True).first()
+    active_admin = AppRelease.objects.filter(app_type='admin', is_active=True).first()
+
+    return render(request, 'admin/app_releases.html', {
+        'releases': releases,
+        'active_customer': active_customer,
+        'active_admin': active_admin,
+    })
+
+
+def _website_context():
+    return {
+        'site_whatsapp': '919087495253',
+        'site_phone_ashif': '+91 90874 95253',
+        'site_phone_arif': '+91 89431 25734',
+        'site_email': 'pureh2opattambi@gmail.com',
+        'site_instagram': 'https://www.instagram.com/_pure_h2o/',
+        'site_instagram_handle': '@_pure_h2o',
+    }
+
+
+def website_home(request):
+    context = _website_context()
+    context['hero_product'] = WebsiteProduct.objects.filter(is_published=True).order_by(
+        '-is_homepage_featured', 'position', 'pk',
+    ).first()
+    context['customer_release'] = _customer_app_release()
+    context['gallery_photos'] = GalleryPhoto.objects.all()[:3]
+    return render(request, 'website/home.html', context)
+
+
+def website_about(request):
+    return render(request, 'website/about.html', _website_context())
+
+
+def website_products(request):
+    context = _website_context()
+    context['featured_products'] = WebsiteProduct.objects.filter(is_published=True)
+    return render(request, 'website/products.html', context)
+
+
+@login_required
+def admin_website_products(request, product_id=None):
+    if request.user.role != 'admin':
+        return redirect('client_dashboard')
+
+    product = get_object_or_404(WebsiteProduct, pk=product_id) if product_id is not None else None
+    if request.method == 'POST':
+        if product and request.POST.get('action') == 'feature':
+            with transaction.atomic():
+                WebsiteProduct.objects.filter(is_homepage_featured=True).exclude(pk=product.pk).update(is_homepage_featured=False)
+                if not WebsiteProduct.objects.filter(pk=product.pk, is_published=True).update(is_homepage_featured=True):
+                    transaction.set_rollback(True)
+                    messages.error(request, 'Publish the product before featuring it.')
+                else:
+                    messages.success(request, 'Homepage product updated.')
+            return redirect('admin_website_products')
+        if product and request.POST.get('action') == 'delete':
+            product.delete()
+            messages.success(request, 'Product card removed from the website.')
+            return redirect('admin_website_products')
+        form = WebsiteProductForm(request.POST, request.FILES, instance=product)
+        if form.is_valid():
+            form.save()
+            messages.success(request, 'Website product saved.')
+            return redirect('admin_website_products')
+    else:
+        form = WebsiteProductForm(instance=product)
+
+    return render(request, 'admin/website_products.html', {
+        'form': form,
+        'product': product,
+        'website_products': WebsiteProduct.objects.all(),
+    })
+
+
+def website_solutions(request):
+    return render(request, 'website/solutions.html', _website_context())
+
+
+def website_gallery(request):
+    return render(request, 'website/gallery.html', {
+        **_website_context(),
+        'gallery_photos': GalleryPhoto.objects.all(),
+    })
+
+
+@login_required
+def admin_gallery(request, photo_id=None):
+    if request.user.role != 'admin':
+        return redirect('client_dashboard')
+
+    photo = get_object_or_404(GalleryPhoto, pk=photo_id) if photo_id is not None else None
+    form = GalleryPhotoForm(instance=photo)
+    if request.method == 'POST':
+        if photo and request.POST.get('action') == 'delete':
+            photo.delete()
+            messages.success(request, 'Photo removed from the gallery.')
+            return redirect('admin_gallery')
+        form = GalleryPhotoForm(request.POST, request.FILES, instance=photo)
+        if form.is_valid():
+            form.save()
+            messages.success(request, 'Gallery photo saved.')
+            return redirect('admin_gallery')
+
+    return render(request, 'admin/gallery.html', {
+        'form': form,
+        'photo': photo,
+        'photos': GalleryPhoto.objects.all(),
+    })
+
+
+def website_contact(request):
+    return render(request, 'website/contact.html', _website_context())
+
+
+def website_privacy_policy(request):
+    return render(request, 'website/privacy_policy.html', _website_context())
+
+
+def website_delete_account(request):
+    context = _website_context()
+    deleted = False
+    if request.method == 'POST':
+        if not request.user.is_authenticated:
+            messages.error(request, 'Please sign in first to permanently delete your account.')
+            return redirect(f"{reverse('login')}?next={reverse('website_delete_account')}")
+        if getattr(request.user, 'role', None) == 'admin' or request.user.is_superuser:
+            messages.error(request, 'Administrator accounts cannot be deleted from this self-service page.')
+            return redirect('website_delete_account')
+        if request.POST.get('confirm_delete') != 'on':
+            messages.error(request, 'Please tick the confirmation box to proceed.')
+            return redirect('website_delete_account')
+
+        from django.contrib.auth import logout as auth_logout
+
+        target_user = request.user
+        auth_logout(request)
+        if target_user.logo:
+            try:
+                target_user.logo.delete(save=False)
+            except Exception:
+                pass
+        target_user.delete()
+        deleted = True
+
+    context['deleted'] = deleted
+    return render(request, 'website/delete_account.html', context)
+
+
+@login_required
+def admin_app_release_toggle(request, release_id):
+    if getattr(request.user, 'role', None) != 'admin':
+        return redirect('client_dashboard')
+    release = get_object_or_404(AppRelease, id=release_id)
+    if request.method == 'POST':
+        release.is_active = not release.is_active
+        release.save()
+        messages.info(request, f'Release {release.version_name} active status toggled.')
+    return redirect('admin_app_releases')
+
+
+@login_required
+def admin_app_release_delete(request, release_id):
+    if getattr(request.user, 'role', None) != 'admin':
+        return redirect('client_dashboard')
+    release = get_object_or_404(AppRelease, id=release_id)
+    if request.method == 'POST':
+        release.delete()
+        messages.success(request, 'Release deleted.')
+    return redirect('admin_app_releases')
+

@@ -1,0 +1,1040 @@
+{% extends 'admin_base.html' %}
+{% block title %}Services & Technicians - PureH2O{% endblock %}
+{% block page_title %}Water Purifier Services{% endblock %}
+{% block mobile_title %}Services{% endblock %}
+
+{% block breadcrumb %}
+<li class="breadcrumb-item"><a href="{% url 'admin_dashboard' %}">Home</a></li>
+<li class="breadcrumb-item active">Services & Technicians</li>
+{% endblock %}
+
+{% block content %}
+<style>
+    .metric-compact {
+        background: #fff;
+        border-radius: 8px;
+        padding: 0.75rem 1rem;
+        box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+        border-left: 4px solid #667eea;
+        height: 100%;
+    }
+    .metric-compact.green { border-left-color: #10b981; }
+    .metric-compact.amber { border-left-color: #f59e0b; }
+    .metric-compact.blue { border-left-color: #3b82f6; }
+    .metric-compact.purple { border-left-color: #8b5cf6; }
+    .metric-compact.teal { border-left-color: #14b8a6; }
+    .metric-num { font-size: 1.35rem; font-weight: 700; line-height: 1.2; margin-bottom: 2px; }
+    .metric-lbl { font-size: 0.76rem; color: #64748b; font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em; margin-bottom: 0; }
+
+    .svc-filter-tab {
+        border: none; background: none;
+        padding: 0.3rem 0.8rem;
+        border-radius: 20px;
+        font-size: 0.82rem;
+        font-weight: 600;
+        color: #64748b;
+        cursor: pointer;
+        transition: all .2s;
+        text-decoration: none;
+        display: inline-block;
+    }
+    .svc-filter-tab.active, .svc-filter-tab:hover {
+        background: linear-gradient(135deg, #667eea, #764ba2);
+        color: #fff;
+    }
+    .svc-table th {
+        font-size: 0.76rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: #475569;
+        background-color: #f8fafc;
+        padding: 0.5rem 0.65rem;
+    }
+    .svc-table td {
+        font-size: 0.84rem;
+        padding: 0.5rem 0.65rem;
+        vertical-align: middle;
+    }
+    .badge-paid { background: #dcfce7; color: #15803d; font-weight: 600; font-size: 0.72rem; padding: 0.25rem 0.5rem; border-radius: 6px; }
+    .badge-unpaid { background: #fee2e2; color: #b91c1c; font-weight: 600; font-size: 0.72rem; padding: 0.25rem 0.5rem; border-radius: 6px; }
+    .badge-waived { background: #e0e7ff; color: #4338ca; font-weight: 600; font-size: 0.72rem; padding: 0.25rem 0.5rem; border-radius: 6px; }
+    .client-picker-list { max-height: 145px; overflow-y: auto; border: 1px solid #dee2e6; border-radius: 6px; background: #fff; }
+    .client-picker-item { padding: 0.4rem 0.65rem; cursor: pointer; font-size: 0.82rem; border-bottom: 1px solid #f1f5f9; display: flex; justify-content: space-between; align-items: center; }
+    .client-picker-item:last-child { border-bottom: none; }
+    .client-picker-item:hover { background: #f1f5f9; }
+    .client-picker-item.selected { background: #e0e7ff; color: #3730a3; font-weight: 600; }
+    .svc-chip { display: inline-flex; align-items: center; gap: 4px; background: #e0f2fe; color: #0c4a6e; border: 1px solid #bae6fd; font-size: 0.76rem; font-weight: 700; padding: 0.22rem 0.55rem; border-radius: 999px; }
+    .svc-chip button { border: none; background: none; color: #0c4a6e; padding: 0; font-size: 0.85rem; line-height: 1; cursor: pointer; }
+    .svc-suggest-box { position: relative; }
+    .svc-suggest-menu { position: absolute; left: 0; right: 0; top: 100%; z-index: 1060; max-height: 150px; overflow-y: auto; background: #fff; border: 1px solid #cbd5e1; border-radius: 8px; box-shadow: 0 8px 20px rgba(15,23,42,0.12); display: none; }
+    .svc-suggest-item { padding: 0.4rem 0.65rem; font-size: 0.82rem; cursor: pointer; }
+    .svc-suggest-item:hover { background: #f1f5f9; }
+    .svc-modal .modal-content {
+        border: none;
+        border-radius: 18px;
+        overflow: hidden;
+        box-shadow: 0 24px 60px rgba(7, 39, 60, 0.22);
+    }
+    .svc-modal .modal-header {
+        background: linear-gradient(135deg, #f0f9ff 0%, #f8fafc 100%);
+        border-bottom: 1px solid #e2ecf3;
+        padding: 0.85rem 1.2rem;
+    }
+    .svc-modal .modal-footer {
+        background: #f8fafc;
+        border-top: 1px solid #e2ecf3;
+        padding: 0.7rem 1.2rem;
+    }
+    .svc-modal-section {
+        background: #f8fbfe;
+        border: 1px solid #e5eff6;
+        border-radius: 12px;
+        padding: 0.8rem 0.9rem;
+    }
+    .svc-section-label {
+        font-size: 0.71rem;
+        font-weight: 800;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: #0e7490;
+        margin-bottom: 0.55rem;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+    }
+    .svc-selected-pill {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+        padding: 0.4rem 0.65rem;
+        border-radius: 9px;
+        background: #ecfdf5;
+        border: 1px solid #a7f3d0;
+        color: #065f46;
+        font-size: 0.8rem;
+        font-weight: 600;
+    }
+    .svc-quick-pill {
+        border: 1px solid #d5e4ee;
+        background: #ffffff;
+        color: #334155;
+        font-size: 0.75rem;
+        font-weight: 600;
+        padding: 0.22rem 0.6rem;
+        border-radius: 999px;
+        cursor: pointer;
+        transition: all 0.15s ease;
+    }
+    .svc-quick-pill:hover {
+        border-color: #0e7490;
+        color: #0e7490;
+    }
+    .svc-quick-pill.active {
+        background: #0e7490;
+        border-color: #0e7490;
+        color: #ffffff;
+    }
+</style>
+
+<!-- Monthly Summary Strip -->
+<div class="card mb-2 border-0 shadow-sm">
+    <div class="card-body py-2 px-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <span class="small fw-bold text-primary text-uppercase"><i class="fas fa-calendar-alt me-1"></i>{{ month_name }} Overview</span>
+        <div class="d-flex flex-wrap align-items-center gap-3 small">
+            <span>Services Came: <strong class="text-dark">{{ month_total_services }}</strong></span>
+            <span>Completed: <strong class="text-success">{{ month_completed_services }}</strong></span>
+            <span>Revenue: <strong class="text-success">₹{{ month_revenue|floatformat:0 }}</strong></span>
+            <a href="{% url 'reports_services' %}" class="btn btn-outline-primary btn-sm py-0 px-2" style="font-size:0.75rem;">
+                <i class="fas fa-chart-line me-1"></i>Technician Report
+            </a>
+        </div>
+    </div>
+</div>
+
+
+<!-- Header Controls -->
+<div class="card mb-3">
+    <div class="card-body py-2 px-3">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <div class="d-flex flex-wrap align-items-center gap-1">
+                <a href="?status=pending" class="svc-filter-tab {% if status_filter == 'pending' %}active{% endif %}">
+                    Pending <span class="badge bg-warning text-dark ms-1">{{ pending_services }}</span>
+                </a>
+                <a href="?status=in_progress" class="svc-filter-tab {% if status_filter == 'in_progress' %}active{% endif %}">
+                    In Progress <span class="badge bg-info text-dark ms-1">{{ in_progress_services }}</span>
+                </a>
+                <a href="?status=completed" class="svc-filter-tab {% if status_filter == 'completed' %}active{% endif %}">
+                    Completed <span class="badge bg-success ms-1">{{ completed_services }}</span>
+                </a>
+            </div>
+
+            <div class="d-flex flex-wrap align-items-center gap-2 ms-auto">
+                <button class="btn btn-outline-secondary btn-sm" data-bs-toggle="modal" data-bs-target="#manageServiceTypesModal">
+                    <i class="fas fa-tags me-1"></i>Service Types ({{ service_types|length }})
+                </button>
+                <button class="btn btn-outline-secondary btn-sm" data-bs-toggle="modal" data-bs-target="#manageTechModal">
+                    <i class="fas fa-user-cog me-1"></i>Technicians ({{ technicians|length }})
+                </button>
+                <button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#addServiceModal">
+                    <i class="fas fa-plus me-1"></i>New Service Job
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Service Records Table -->
+<div class="card">
+    <div class="card-body p-0">
+        {% if services %}
+        <div class="table-responsive">
+            <table class="table table-hover svc-table mb-0">
+                <thead>
+                    <tr>
+                        <th class="ps-3">Job ID / Date</th>
+                        <th>Client</th>
+                        <th>Machine / Product</th>
+                        <th>Service Type</th>
+                        <th>Technician</th>
+                        <th>Amount & Payment</th>
+                        <th>Status</th>
+                        <th class="text-end pe-3">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for s in services %}
+                    <tr>
+                        <td class="ps-3">
+                            <span class="fw-bold text-dark">#{{ s.id }}</span>
+                            <div class="small text-muted">{{ s.scheduled_date|date:"M d, Y" }}</div>
+                        </td>
+                        <td>
+                            <div class="fw-semibold text-primary">{{ s.client.username }}</div>
+                            <small class="text-muted"><i class="fas fa-phone-alt me-1" style="font-size:0.7rem;"></i>{{ s.client.phone|default:"—" }}</small>
+                        </td>
+                        <td>
+                            {% if s.machine_display %}
+                                <div class="fw-semibold">{{ s.machine_display }}</div>
+                            {% else %}
+                                <span class="text-muted">—</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <div class="d-flex flex-wrap gap-1">
+                                {% for st_name in s.service_types_list %}
+                                <span class="badge bg-light text-dark border">{{ st_name }}</span>
+                                {% endfor %}
+                            </div>
+                            {% if s.client_complaint %}
+                            <div class="small text-muted mt-1" style="max-width: 220px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="{{ s.client_complaint }}">
+                                <i class="fas fa-comment-alt me-1"></i>{{ s.client_complaint }}
+                            </div>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if s.technician %}
+                                <div class="fw-semibold text-dark"><i class="fas fa-user-check me-1 text-success"></i>{{ s.technician.name }}</div>
+                                <small class="text-muted">{{ s.technician.phone }}</small>
+                            {% else %}
+                                <span class="badge bg-warning text-dark"><i class="fas fa-user-clock me-1"></i>Unassigned</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <div class="fw-bold text-dark">₹{{ s.amount|floatformat:2 }}</div>
+                            <div class="mt-1">
+                                {% if s.payment_status == 'paid' %}
+                                    <span class="badge-paid"><i class="fas fa-check me-1"></i>Paid ({{ s.get_payment_method_display }})</span>
+                                {% elif s.payment_status == 'waived' %}
+                                    <span class="badge-waived">Free / Warranty</span>
+                                {% else %}
+                                    <span class="badge-unpaid"><i class="fas fa-clock me-1"></i>Pending</span>
+                                {% endif %}
+                            </div>
+                        </td>
+                        <td>
+                            {% if s.status == 'completed' %}
+                                <span class="badge bg-success"><i class="fas fa-check-circle me-1"></i>Completed</span>
+                                {% if s.completed_at %}
+                                <div class="small text-muted mt-1">{{ s.completed_at|date:"M d, H:i" }}</div>
+                                {% endif %}
+                            {% elif s.status == 'in_progress' %}
+                                <span class="badge bg-info text-dark"><i class="fas fa-spinner fa-spin me-1"></i>In Progress</span>
+                            {% elif s.status == 'cancelled' %}
+                                <span class="badge bg-danger">Cancelled</span>
+                            {% else %}
+                                <span class="badge bg-warning text-dark"><i class="fas fa-clock me-1"></i>Scheduled</span>
+                            {% endif %}
+                        </td>
+                        <td class="text-end pe-3">
+                            <button type="button" class="btn btn-outline-primary btn-sm me-1 edit-svc-btn"
+                                data-id="{{ s.id }}"
+                                data-status="{{ s.status }}"
+                                data-technician="{{ s.technician_id|default:'' }}"
+                                data-machine-name="{{ s.machine_display|escapejs }}"
+                                data-service-types="{{ s.service_types_display|escapejs }}"
+                                data-amount="{{ s.amount|floatformat:2 }}"
+                                data-payment-method="{{ s.payment_method }}"
+                                data-payment-status="{{ s.payment_status }}"
+                                data-work-notes="{{ s.work_notes|escapejs }}"
+                                title="Update Job">
+                                <i class="fas fa-edit"></i>
+                            </button>
+                            <form method="post" action="{% url 'admin_service_delete' s.id %}" class="d-inline" onsubmit="return confirm('Delete service job #{{ s.id }}?');">
+                                {% csrf_token %}
+                                <button type="submit" class="btn btn-outline-danger btn-sm" title="Delete Job">
+                                    <i class="fas fa-trash-alt"></i>
+                                </button>
+                            </form>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="text-center py-5 text-muted">
+            <i class="fas fa-tools fa-3x mb-3 text-secondary opacity-50"></i>
+            <h5>No Service Jobs Found</h5>
+            <p class="small">Create a new water purifier service job or change the status filter above.</p>
+            <button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#addServiceModal">
+                <i class="fas fa-plus me-1"></i>Add First Service Job
+            </button>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<!-- Modal: Add Service Job -->
+<div class="modal fade svc-modal" id="addServiceModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <form method="post" action="{% url 'admin_service_create' %}" class="modal-content" id="addServiceForm">
+            {% csrf_token %}
+            <div class="modal-header">
+                <h6 class="modal-title fw-bold mb-0 text-dark">
+                    <i class="fas fa-plus-circle me-2 text-primary"></i>New Water Purifier Service Job
+                </h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-3">
+                <div id="addServiceErrorBanner" class="alert alert-danger py-2 px-3 small d-none mb-3" role="alert"></div>
+
+                <!-- Client & Purifier Section -->
+                <div class="svc-modal-section mb-3">
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <div class="svc-section-label">
+                                <span><i class="fas fa-user me-1"></i>Client *</span>
+                                <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none fw-semibold" style="font-size:0.75rem;" id="toggleQuickClientBtn">
+                                    <i class="fas fa-user-plus me-1"></i>New Client
+                                </button>
+                            </div>
+
+                            <!-- Inline Quick Add Client Box -->
+                            <div id="quickClientBox" class="card bg-white border p-2 mb-2 d-none">
+                                <div class="small fw-bold text-primary mb-1">Quick Add Client</div>
+                                <div class="row g-1 mb-1">
+                                    <div class="col-6">
+                                        <input type="text" id="qc_name" class="form-control form-control-sm" placeholder="Client Name *">
+                                    </div>
+                                    <div class="col-6">
+                                        <input type="text" id="qc_phone" class="form-control form-control-sm" placeholder="Mobile Number *">
+                                    </div>
+                                </div>
+                                <div class="mb-1">
+                                    <input type="text" id="qc_address" class="form-control form-control-sm" placeholder="Address (optional)">
+                                </div>
+                                <div id="qc_error" class="small text-danger mb-1 d-none"></div>
+                                <div class="d-flex justify-content-end gap-1">
+                                    <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" id="qc_cancel_btn">Cancel</button>
+                                    <button type="button" class="btn btn-success btn-sm py-0 px-2" id="qc_save_btn"><i class="fas fa-check me-1"></i>Save & Select</button>
+                                </div>
+                            </div>
+
+                            <input type="hidden" name="client_id" id="svcClientIdInput">
+                            <div class="svc-selected-pill d-none mb-1" id="svcSelectedClientBanner">
+                                <span><i class="fas fa-check-circle me-1"></i><span id="svcSelectedClientName"></span></span>
+                                <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none fw-bold text-success" id="svcChangeClientBtn">Change</button>
+                            </div>
+                            <input type="text" id="svcClientSearchInput" class="form-control form-control-sm" placeholder="Search client by name or phone..." autocomplete="off">
+                            <div class="client-picker-list d-none mt-1" id="svcClientPickerList">
+                                {% for c in clients %}
+                                <div class="client-picker-item" data-id="{{ c.id }}" data-name="{{ c.username }}" data-phone="{{ c.phone|default:'' }}">
+                                    <span>{{ c.username }}</span>
+                                    <small class="text-muted">{{ c.phone|default:'No phone' }}</small>
+                                </div>
+                                {% endfor %}
+                            </div>
+                            <p id="svcNoClientMatches" class="small text-muted mb-0 mt-1 d-none" aria-live="polite">No matches. Use + New Client above.</p>
+                        </div>
+
+                        <div class="col-md-6">
+                            <div class="svc-section-label">
+                                <span><i class="fas fa-tint me-1"></i>Purifier Machine</span>
+                            </div>
+                            <input type="hidden" name="client_product_id" id="svcClientProductIdInput">
+                            <div id="svcAssignedMachineWrap" class="d-none mb-2">
+                                <div class="d-flex flex-wrap gap-1" id="svcAssignedMachineChips"></div>
+                            </div>
+                            <input type="text" name="machine_name" id="svcMachineNameInput" class="form-control form-control-sm" placeholder="e.g. AquaGuard RO, Kent Grand+">
+                            <small class="text-muted d-block mt-1" id="svcMachineHint" style="font-size:0.72rem;">Pick the client's purifier above or type any model name.</small>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Service Types Section -->
+                <div class="svc-modal-section mb-3">
+                    <div class="svc-section-label">
+                        <span><i class="fas fa-tools me-1"></i>Service Type(s) *</span>
+                        <small class="text-muted fw-normal text-none" style="letter-spacing:0;text-transform:none;">Click pills or add custom</small>
+                    </div>
+                    <input type="hidden" name="service_types_json" id="svcTypesJsonInput" value="[]">
+                    <div class="d-flex flex-wrap gap-1 mb-2" id="svcQuickTypePills">
+                        {% for st in service_types %}
+                        <button type="button" class="svc-quick-pill" data-type-name="{{ st.name }}">{{ st.name }}</button>
+                        {% endfor %}
+                    </div>
+                    <div id="svcSelectedChips" class="d-flex flex-wrap gap-1 mb-2"></div>
+                    <div class="svc-suggest-box">
+                        <div class="input-group input-group-sm">
+                            <input type="text" id="svcTypeInput" class="form-control form-control-sm" placeholder="Add another service type..." autocomplete="off">
+                            <button type="button" class="btn btn-outline-primary" id="svcAddTypeBtn"><i class="fas fa-plus me-1"></i>Add</button>
+                        </div>
+                        <div class="svc-suggest-menu" id="svcSuggestMenu">
+                            {% for st in service_types %}
+                            <div class="svc-suggest-item" data-name="{{ st.name }}">{{ st.name }}</div>
+                            {% endfor %}
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Assignment & Schedule + Billing -->
+                <div class="svc-modal-section mb-3">
+                    <div class="row g-2 mb-2">
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold mb-1">Assigned Technician</label>
+                            <select name="technician_id" class="form-select form-select-sm">
+                                <option value="">-- Unassigned --</option>
+                                {% for t in technicians %}
+                                    {% if t.is_active %}
+                                    <option value="{{ t.id }}">{{ t.name }} ({{ t.phone }})</option>
+                                    {% endif %}
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold mb-1">Scheduled Date *</label>
+                            <input type="date" name="scheduled_date" class="form-control form-control-sm" value="{% now 'Y-m-d' %}" required>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold mb-1">Job Status</label>
+                            <select name="status" class="form-select form-select-sm">
+                                <option value="pending" selected>Pending / Scheduled</option>
+                                <option value="in_progress">In Progress</option>
+                                <option value="completed">Completed</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="row g-2">
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold mb-1">Amount *</label>
+                            <div class="input-group input-group-sm">
+                                <span class="input-group-text">₹</span>
+                                <input type="number" step="0.01" min="0" name="amount" class="form-control form-control-sm" value="0.00" required>
+                            </div>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold mb-1">Payment Method</label>
+                            <select name="payment_method" class="form-select form-select-sm">
+                                <option value="cash" selected>Cash</option>
+                                <option value="upi">UPI / GPay / PhonePe</option>
+                                <option value="bank_transfer">Bank Transfer</option>
+                                <option value="unpaid">Unpaid / Later</option>
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold mb-1">Payment Status</label>
+                            <select name="payment_status" class="form-select form-select-sm">
+                                <option value="pending" selected>Pending</option>
+                                <option value="paid">Paid</option>
+                                <option value="waived">Waived (Free)</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Complaint & Work Notes -->
+                <div class="row g-2">
+                    <div class="col-md-6">
+                        <label class="form-label small fw-bold mb-1">Client Complaint / Requirement</label>
+                        <textarea name="client_complaint" rows="2" class="form-control form-control-sm" placeholder="e.g. Taste issue, low flow, routine service..."></textarea>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-bold mb-1">Work Notes / Spares Used</label>
+                        <textarea name="work_notes" rows="2" class="form-control form-control-sm" placeholder="Parts replaced, TDS before/after, notes..."></textarea>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-primary btn-sm px-3"><i class="fas fa-check me-1"></i>Create Service Job</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Modal: Update Service Job -->
+<div class="modal fade svc-modal" id="updateServiceModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <form method="post" id="updateServiceForm" class="modal-content">
+            {% csrf_token %}
+            <div class="modal-header">
+                <h6 class="modal-title fw-bold mb-0 text-dark"><i class="fas fa-edit me-2 text-primary"></i>Update Service Job</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-3">
+                <div class="svc-modal-section mb-3">
+                    <div class="row g-2 mb-2">
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold mb-1">Purifier Machine Name</label>
+                            <input type="text" name="machine_name" id="edit_machine_name" class="form-control form-control-sm" placeholder="Machine name">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold mb-1">Service Type(s)</label>
+                            <input type="text" name="service_type" id="edit_service_types" class="form-control form-control-sm" placeholder="Comma-separated types">
+                        </div>
+                    </div>
+                    <div class="row g-2">
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold mb-1">Status *</label>
+                            <select name="status" id="edit_status" class="form-select form-select-sm" required>
+                                <option value="pending">Pending / Scheduled</option>
+                                <option value="in_progress">In Progress</option>
+                                <option value="completed">Completed</option>
+                                <option value="cancelled">Cancelled</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold mb-1">Technician</label>
+                            <select name="technician_id" id="edit_technician" class="form-select form-select-sm">
+                                <option value="">-- Unassigned --</option>
+                                {% for t in technicians %}
+                                <option value="{{ t.id }}">{{ t.name }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="svc-modal-section mb-3">
+                    <div class="row g-2">
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold mb-1">Amount *</label>
+                            <div class="input-group input-group-sm">
+                                <span class="input-group-text">₹</span>
+                                <input type="number" step="0.01" min="0" name="amount" id="edit_amount" class="form-control form-control-sm" required>
+                            </div>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold mb-1">Payment Method</label>
+                            <select name="payment_method" id="edit_payment_method" class="form-select form-select-sm">
+                                <option value="cash">Cash</option>
+                                <option value="upi">UPI / GPay / PhonePe</option>
+                                <option value="bank_transfer">Bank Transfer</option>
+                                <option value="unpaid">Unpaid</option>
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold mb-1">Payment Status</label>
+                            <select name="payment_status" id="edit_payment_status" class="form-select form-select-sm">
+                                <option value="pending">Pending</option>
+                                <option value="paid">Paid</option>
+                                <option value="waived">Waived (Free)</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="mb-0">
+                    <label class="form-label small fw-bold mb-1">Technician Work Notes & Spares</label>
+                    <textarea name="work_notes" id="edit_work_notes" rows="3" class="form-control form-control-sm" placeholder="Work done, replacement details, TDS reading..."></textarea>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-primary btn-sm px-3"><i class="fas fa-save me-1"></i>Save Changes</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Modal: Manage Technicians -->
+<div class="modal fade" id="manageTechModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content">
+            <div class="modal-header py-2 px-3 bg-light">
+                <h6 class="modal-title mb-0"><i class="fas fa-users-cog me-2 text-primary"></i>Technician Management</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-3">
+                <!-- Add Technician Form -->
+                <form method="post" action="{% url 'admin_technician_create' %}" class="card bg-light p-3 mb-3 border-0">
+                    {% csrf_token %}
+                    <h6 class="fw-bold mb-2 small"><i class="fas fa-user-plus me-1 text-primary"></i>Add New Technician</h6>
+                    <div class="row g-2">
+                        <div class="col-md-3">
+                            <input type="text" name="name" class="form-control form-control-sm" placeholder="Technician Name *" required>
+                        </div>
+                        <div class="col-md-3">
+                            <input type="text" name="phone" class="form-control form-control-sm" placeholder="Phone Number *" required>
+                        </div>
+                        <div class="col-md-3">
+                            <input type="email" name="email" class="form-control form-control-sm" placeholder="Email (optional)">
+                        </div>
+                        <div class="col-md-3">
+                            <input type="text" name="skills" class="form-control form-control-sm" placeholder="Specialization" value="RO / Water Purifier">
+                        </div>
+                    </div>
+                    <div class="d-flex justify-content-end mt-2">
+                        <button type="submit" class="btn btn-primary btn-sm"><i class="fas fa-save me-1"></i>Save Technician</button>
+                    </div>
+                </form>
+
+                <!-- Technicians List -->
+                <h6 class="fw-bold mb-2 small">Existing Technicians</h6>
+                <div class="table-responsive">
+                    <table class="table table-sm table-hover mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Name</th>
+                                <th>Phone</th>
+                                <th>Skills</th>
+                                <th>Status</th>
+                                <th class="text-end">Toggle</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for tech in technicians %}
+                            <tr>
+                                <td class="fw-bold">{{ tech.name }}</td>
+                                <td>{{ tech.phone }}</td>
+                                <td><small class="text-muted">{{ tech.skills }}</small></td>
+                                <td>
+                                    {% if tech.is_active %}
+                                    <span class="badge bg-success">Active</span>
+                                    {% else %}
+                                    <span class="badge bg-danger">Inactive</span>
+                                    {% endif %}
+                                </td>
+                                <td class="text-end">
+                                    <form method="post" action="{% url 'admin_technician_toggle' tech.id %}" class="d-inline">
+                                        {% csrf_token %}
+                                        <button type="submit" class="btn btn-sm {% if tech.is_active %}btn-outline-danger{% else %}btn-outline-success{% endif %} py-0 px-2" style="font-size:0.75rem;">
+                                            {% if tech.is_active %}Deactivate{% else %}Activate{% endif %}
+                                        </button>
+                                    </form>
+                                </td>
+                            </tr>
+                            {% empty %}
+                            <tr>
+                                <td colspan="5" class="text-center text-muted py-3">No technicians registered yet. Add one above!</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="modal-footer py-2 px-3 bg-light">
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal: Manage Service Types -->
+<div class="modal fade" id="manageServiceTypesModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header py-2 px-3 bg-light">
+                <h6 class="modal-title mb-0"><i class="fas fa-tags me-2 text-primary"></i>Manage Service Types</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-3">
+                <form method="post" action="{% url 'admin_service_type_create' %}" class="d-flex gap-2 mb-3">
+                    {% csrf_token %}
+                    <input type="text" name="name" class="form-control form-control-sm" placeholder="New Service Type (e.g. UV Lamp Replacement)" required>
+                    <button type="submit" class="btn btn-primary btn-sm text-nowrap"><i class="fas fa-plus me-1"></i>Add</button>
+                </form>
+                <div class="list-group list-group-flush border rounded" style="max-height: 260px; overflow-y: auto;">
+                    {% for st in service_types %}
+                    <div class="list-group-item d-flex justify-content-between align-items-center py-2 px-3">
+                        <span class="small fw-semibold">{{ st.name }}</span>
+                        <form method="post" action="{% url 'admin_service_type_delete' st.id %}" class="d-inline" onsubmit="return confirm('Delete service type {{ st.name|escapejs }}?');">
+                            {% csrf_token %}
+                            <button type="submit" class="btn btn-outline-danger btn-sm py-0 px-2" title="Delete"><i class="fas fa-trash-alt"></i></button>
+                        </form>
+                    </div>
+                    {% empty %}
+                    <div class="p-3 text-center text-muted small">No service types created yet.</div>
+                    {% endfor %}
+                </div>
+            </div>
+            <div class="modal-footer py-2 px-3 bg-light">
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{{ client_assignments_map|json_script:"clientAssignmentsData" }}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    // 1. Edit Job Modal
+    const editButtons = document.querySelectorAll('.edit-svc-btn');
+    const updateModal = new bootstrap.Modal(document.getElementById('updateServiceModal'));
+    const updateForm = document.getElementById('updateServiceForm');
+
+    editButtons.forEach(btn => {
+        btn.addEventListener('click', function() {
+            const id = this.dataset.id;
+            updateForm.action = `/app/services/${id}/update/`;
+            document.getElementById('edit_machine_name').value = this.dataset.machineName || '';
+            document.getElementById('edit_service_types').value = this.dataset.serviceTypes || '';
+            document.getElementById('edit_status').value = this.dataset.status;
+            document.getElementById('edit_technician').value = this.dataset.technician || '';
+            document.getElementById('edit_amount').value = this.dataset.amount;
+            document.getElementById('edit_payment_method').value = this.dataset.paymentMethod;
+            document.getElementById('edit_payment_status').value = this.dataset.paymentStatus;
+            document.getElementById('edit_work_notes').value = this.dataset.workNotes || '';
+            updateModal.show();
+        });
+    });
+
+    // 2. Client Searchable Picker, Assigned Purifier Chips & Quick Add
+    const clientAssignmentsEl = document.getElementById('clientAssignmentsData');
+    const clientAssignmentsMap = clientAssignmentsEl ? JSON.parse(clientAssignmentsEl.textContent) : {};
+    const clientSearch = document.getElementById('svcClientSearchInput');
+    const clientList = document.getElementById('svcClientPickerList');
+    const clientIdInput = document.getElementById('svcClientIdInput');
+    const selectedBanner = document.getElementById('svcSelectedClientBanner');
+    const selectedNameSpan = document.getElementById('svcSelectedClientName');
+    const changeClientBtn = document.getElementById('svcChangeClientBtn');
+    const clientProductIdInput = document.getElementById('svcClientProductIdInput');
+    const assignedMachineWrap = document.getElementById('svcAssignedMachineWrap');
+    const assignedMachineChips = document.getElementById('svcAssignedMachineChips');
+    const machineNameInput = document.getElementById('svcMachineNameInput');
+    const machineHint = document.getElementById('svcMachineHint');
+    const formErrorBanner = document.getElementById('addServiceErrorBanner');
+    let pickedAssignedLabel = '';
+
+    function showAddFormError(msg) {
+        if (!formErrorBanner) return;
+        formErrorBanner.textContent = msg;
+        formErrorBanner.classList.remove('d-none');
+        formErrorBanner.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+
+    function clearAddFormError() {
+        if (!formErrorBanner) return;
+        formErrorBanner.classList.add('d-none');
+        formErrorBanner.textContent = '';
+    }
+
+    function syncAssignedMachineChips(clientId) {
+        const list = clientAssignmentsMap[String(clientId)] || [];
+        if (!assignedMachineChips || !assignedMachineWrap) return;
+        assignedMachineChips.innerHTML = '';
+        clientProductIdInput.value = '';
+        pickedAssignedLabel = '';
+
+        if (!list.length) {
+            assignedMachineWrap.classList.add('d-none');
+            if (machineHint) {
+                machineHint.textContent = clientId
+                    ? 'No Pure H2O machine assigned yet. Type purifier name below.'
+                    : "Pick the client's purifier above or type any model name.";
+            }
+            return;
+        }
+
+        assignedMachineWrap.classList.remove('d-none');
+        if (machineHint) {
+            machineHint.textContent = 'Select assigned machine or edit name for a different model.';
+        }
+
+        list.forEach((item, idx) => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'svc-quick-pill';
+            btn.textContent = item.label;
+            btn.addEventListener('click', () => {
+                assignedMachineChips.querySelectorAll('.svc-quick-pill').forEach(p => p.classList.remove('active'));
+                btn.classList.add('active');
+                clientProductIdInput.value = String(item.id);
+                machineNameInput.value = item.label;
+                pickedAssignedLabel = item.label;
+            });
+            assignedMachineChips.appendChild(btn);
+            if (idx === 0) {
+                btn.click();
+            }
+        });
+    }
+
+    if (machineNameInput) {
+        machineNameInput.addEventListener('input', function() {
+            if (this.value.trim() !== pickedAssignedLabel) {
+                clientProductIdInput.value = '';
+                if (assignedMachineChips) {
+                    assignedMachineChips.querySelectorAll('.svc-quick-pill').forEach(p => p.classList.remove('active'));
+                }
+            }
+        });
+    }
+
+    function selectClientItem(itemEl) {
+        clientList.querySelectorAll('.client-picker-item').forEach(el => el.classList.remove('selected'));
+        itemEl.classList.add('selected');
+        clientIdInput.value = itemEl.dataset.id;
+        selectedNameSpan.textContent = `${itemEl.dataset.name} (${itemEl.dataset.phone || 'No phone'})`;
+        selectedBanner.classList.remove('d-none');
+        clientSearch.classList.add('d-none');
+        clientSearch.value = '';
+        clientList.classList.add('d-none');
+        document.getElementById('svcNoClientMatches').classList.add('d-none');
+        clearAddFormError();
+        syncAssignedMachineChips(itemEl.dataset.id);
+    }
+
+    if (changeClientBtn) {
+        changeClientBtn.addEventListener('click', function() {
+            selectedBanner.classList.add('d-none');
+            clientSearch.classList.remove('d-none');
+            clientSearch.focus();
+        });
+    }
+
+    if (clientList) {
+        clientList.addEventListener('click', function(e) {
+            const item = e.target.closest('.client-picker-item');
+            if (item) selectClientItem(item);
+        });
+    }
+
+    if (clientSearch && clientList) {
+        clientSearch.addEventListener('input', function() {
+            const q = this.value.trim().toLowerCase();
+            const phoneQuery = /^[+\d\s().-]+$/.test(q) ? q.replace(/\D/g, '') : '';
+            let matches = 0;
+            clientList.querySelectorAll('.client-picker-item').forEach(el => {
+                const match = q && (el.dataset.name.toLowerCase().includes(q) ||
+                    (phoneQuery && el.dataset.phone.replace(/\D/g, '').includes(phoneQuery)));
+                el.style.display = match ? 'flex' : 'none';
+                if (match) matches++;
+            });
+            clientList.classList.toggle('d-none', !matches);
+            document.getElementById('svcNoClientMatches').classList.toggle('d-none', !q || matches > 0);
+        });
+    }
+
+    // Inline Quick Add Client
+    const toggleQcBtn = document.getElementById('toggleQuickClientBtn');
+    const qcBox = document.getElementById('quickClientBox');
+    const qcCancelBtn = document.getElementById('qc_cancel_btn');
+    const qcSaveBtn = document.getElementById('qc_save_btn');
+    const qcError = document.getElementById('qc_error');
+
+    if (toggleQcBtn && qcBox) {
+        toggleQcBtn.addEventListener('click', () => qcBox.classList.toggle('d-none'));
+    }
+    if (qcCancelBtn && qcBox) {
+        qcCancelBtn.addEventListener('click', () => qcBox.classList.add('d-none'));
+    }
+    if (qcSaveBtn) {
+        qcSaveBtn.addEventListener('click', async function() {
+            const name = document.getElementById('qc_name').value.trim();
+            const phone = document.getElementById('qc_phone').value.trim();
+            const address = document.getElementById('qc_address').value.trim();
+            qcError.classList.add('d-none');
+
+            if (!name || !phone) {
+                qcError.textContent = 'Client name and mobile number are required.';
+                qcError.classList.remove('d-none');
+                return;
+            }
+            const csrfToken = document.querySelector('#addServiceModal input[name="csrfmiddlewaretoken"]').value;
+            const formData = new FormData();
+            formData.append('username', name);
+            formData.append('phone', phone);
+            formData.append('address', address);
+
+            qcSaveBtn.disabled = true;
+            try {
+                const res = await fetch('{% url "admin_quick_client_create" %}', {
+                    method: 'POST',
+                    headers: { 'X-CSRFToken': csrfToken },
+                    body: formData,
+                });
+                const data = await res.json();
+                if (!res.ok) {
+                    qcError.textContent = data.error || 'Could not add client.';
+                    qcError.classList.remove('d-none');
+                } else {
+                    let existingEl = clientList.querySelector(`.client-picker-item[data-id="${data.id}"]`);
+                    if (!existingEl) {
+                        existingEl = document.createElement('div');
+                        existingEl.className = 'client-picker-item';
+                        existingEl.dataset.id = data.id;
+                        existingEl.dataset.name = data.username;
+                        existingEl.dataset.phone = data.phone || '';
+                        const nameLabel = document.createElement('span');
+                        nameLabel.textContent = data.username;
+                        const phoneLabel = document.createElement('small');
+                        phoneLabel.className = 'text-muted';
+                        phoneLabel.textContent = data.phone || 'No phone';
+                        existingEl.append(nameLabel, phoneLabel);
+                        clientList.prepend(existingEl);
+                    }
+                    selectClientItem(existingEl);
+                    document.getElementById('qc_name').value = '';
+                    document.getElementById('qc_phone').value = '';
+                    document.getElementById('qc_address').value = '';
+                    qcBox.classList.add('d-none');
+                }
+            } catch (err) {
+                qcError.textContent = 'Network error while creating client.';
+                qcError.classList.remove('d-none');
+            } finally {
+                qcSaveBtn.disabled = false;
+            }
+        });
+    }
+
+    // 3. Multi-select & Typeable Service Types with Suggestions
+    const svcTypeInput = document.getElementById('svcTypeInput');
+    const svcAddTypeBtn = document.getElementById('svcAddTypeBtn');
+    const svcSuggestMenu = document.getElementById('svcSuggestMenu');
+    const svcSelectedChips = document.getElementById('svcSelectedChips');
+    const svcTypesJsonInput = document.getElementById('svcTypesJsonInput');
+    const quickTypePills = Array.from(document.querySelectorAll('#svcQuickTypePills .svc-quick-pill'));
+    let selectedServiceTypes = [];
+
+    function syncQuickTypePills() {
+        const activeLower = new Set(selectedServiceTypes.map(x => x.toLowerCase()));
+        quickTypePills.forEach(pill => {
+            const name = (pill.dataset.typeName || '').toLowerCase();
+            pill.classList.toggle('active', activeLower.has(name));
+        });
+    }
+
+    function syncServiceChips() {
+        svcSelectedChips.innerHTML = '';
+        selectedServiceTypes.forEach((name, idx) => {
+            const chip = document.createElement('span');
+            chip.className = 'svc-chip';
+            const label = document.createElement('span');
+            label.textContent = name;
+            const removeBtn = document.createElement('button');
+            removeBtn.type = 'button';
+            removeBtn.setAttribute('aria-label', 'Remove');
+            removeBtn.innerHTML = '&times;';
+            removeBtn.addEventListener('click', () => {
+                selectedServiceTypes.splice(idx, 1);
+                syncServiceChips();
+            });
+            chip.append(label, removeBtn);
+            svcSelectedChips.appendChild(chip);
+        });
+        svcTypesJsonInput.value = JSON.stringify(selectedServiceTypes);
+        syncQuickTypePills();
+        if (selectedServiceTypes.length) clearAddFormError();
+    }
+
+    quickTypePills.forEach(pill => {
+        pill.addEventListener('click', () => {
+            const name = pill.dataset.typeName || '';
+            const existingIdx = selectedServiceTypes.findIndex(x => x.toLowerCase() === name.toLowerCase());
+            if (existingIdx !== -1) {
+                selectedServiceTypes.splice(existingIdx, 1);
+                syncServiceChips();
+            } else {
+                addServiceType(name);
+            }
+        });
+    });
+
+    function addServiceType(rawName) {
+        const cleaned = (rawName || '').trim();
+        if (!cleaned) return;
+        if (!selectedServiceTypes.some(x => x.toLowerCase() === cleaned.toLowerCase())) {
+            selectedServiceTypes.push(cleaned);
+            syncServiceChips();
+        }
+        svcTypeInput.value = '';
+        svcSuggestMenu.style.display = 'none';
+    }
+
+    if (svcTypeInput && svcSuggestMenu) {
+        svcTypeInput.addEventListener('focus', () => {
+            svcSuggestMenu.style.display = 'block';
+        });
+        svcTypeInput.addEventListener('input', function() {
+            const q = this.value.trim().toLowerCase();
+            let visible = 0;
+            svcSuggestMenu.querySelectorAll('.svc-suggest-item').forEach(el => {
+                const match = el.dataset.name.toLowerCase().includes(q);
+                el.style.display = match ? 'block' : 'none';
+                if (match) visible++;
+            });
+            svcSuggestMenu.style.display = visible > 0 ? 'block' : 'none';
+        });
+        svcTypeInput.addEventListener('keydown', function(e) {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                addServiceType(this.value);
+            }
+        });
+        svcSuggestMenu.addEventListener('click', function(e) {
+            const item = e.target.closest('.svc-suggest-item');
+            if (item) addServiceType(item.dataset.name);
+        });
+        document.addEventListener('click', function(e) {
+            if (!e.target.closest('.svc-suggest-box')) {
+                svcSuggestMenu.style.display = 'none';
+            }
+        });
+    }
+    if (svcAddTypeBtn) {
+        svcAddTypeBtn.addEventListener('click', () => addServiceType(svcTypeInput.value));
+    }
+
+    // Validate client + service type on Add Service form submit inline
+    const addServiceForm = document.getElementById('addServiceForm');
+    if (addServiceForm) {
+        addServiceForm.addEventListener('submit', function(e) {
+            clearAddFormError();
+            if (svcTypeInput && svcTypeInput.value.trim()) {
+                addServiceType(svcTypeInput.value);
+            }
+            if (!clientIdInput.value) {
+                e.preventDefault();
+                showAddFormError('Please select an existing client or add a new client first.');
+                if (clientSearch) {
+                    clientSearch.classList.remove('d-none');
+                    clientSearch.focus();
+                }
+                return;
+            }
+            if (selectedServiceTypes.length === 0) {
+                e.preventDefault();
+                showAddFormError('Please choose at least one service type.');
+                if (svcTypeInput) svcTypeInput.focus();
+            }
+        });
+    }
+});
+</script>
+{% endblock %}

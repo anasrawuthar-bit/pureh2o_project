@@ -90,9 +90,11 @@ def _notification_data(notification):
 
 
 def _build_android_notification(messaging, notification):
+    tag = (notification.dedupe_key or f'pureh2o-notif-{notification.id}')[:120]
     kwargs = {
         'channel_id': 'pureh2o_updates',
         'sound': 'default',
+        'tag': tag,
         'notification_count': Notification.objects.filter(
             user=notification.user,
             is_read=False,
@@ -137,6 +139,12 @@ def prepare_push_deliveries(notifications):
             is_active=True,
         )
         for device in devices:
+            if notification.dedupe_key and PushDelivery.objects.filter(
+                device=device,
+                notification__dedupe_key=notification.dedupe_key,
+                status=PushDelivery.STATUS_SENT,
+            ).exists():
+                continue
             try:
                 _, created = PushDelivery.objects.get_or_create(
                     notification=notification,
@@ -153,11 +161,16 @@ def prepare_notification_push_delivery(notification):
     return prepare_push_deliveries([notification])
 
 
-def deliver_pending_push_notifications(limit=None):
+def deliver_pending_push_notifications(limit=None, include_failed=True):
     messaging = _get_firebase_messaging()
+    statuses = (
+        [PushDelivery.STATUS_PENDING, PushDelivery.STATUS_FAILED]
+        if include_failed
+        else [PushDelivery.STATUS_PENDING]
+    )
     queryset = (
         PushDelivery.objects.select_related('notification', 'notification__user', 'device')
-        .filter(status__in=[PushDelivery.STATUS_PENDING, PushDelivery.STATUS_FAILED])
+        .filter(status__in=statuses)
         .filter(device__is_active=True)
         .order_by('created_at')
     )
@@ -190,12 +203,17 @@ def deliver_pending_push_notifications(limit=None):
         try:
             message_id = messaging.send(_build_fcm_message(messaging, delivery))
         except Exception as exc:
+            err_text = str(exc)[:2000]
             delivery.status = PushDelivery.STATUS_FAILED
-            delivery.last_error = str(exc)[:2000]
+            delivery.last_error = err_text
             delivery.attempted_at = timezone.now()
             delivery.save(
                 update_fields=['status', 'last_error', 'attempted_at', 'updated_at']
             )
+            lowered = err_text.lower()
+            if 'not found' in lowered or 'unregistered' in lowered or 'invalid registration' in lowered:
+                delivery.device.is_active = False
+                delivery.device.save(update_fields=['is_active'])
             summary['failed'] += 1
             continue
 
@@ -223,7 +241,7 @@ def send_push_for_notification(notification):
     try:
         created = prepare_notification_push_delivery(notification)
         if created:
-            return deliver_pending_push_notifications()
+            return deliver_pending_push_notifications(include_failed=False)
     except (OperationalError, ProgrammingError):
         return {'ready': False, 'attempted': 0, 'sent': 0, 'failed': 0, 'skipped': 0}
     return {'ready': firebase_status()['ready'], 'attempted': 0, 'sent': 0, 'failed': 0, 'skipped': 0}

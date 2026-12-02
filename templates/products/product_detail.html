@@ -4,57 +4,14 @@
 
 {% block content %}
 <div class="client-product-detail">
-    <section class="product-hero mb-4">
-        <div class="row g-4 align-items-center">
-            <div class="col-lg-8">
-                <p class="hero-kicker mb-2">Product Maintenance</p>
-                <h1 class="hero-title mb-2">{{ client_product.assignment_display_name }}</h1>
-                {% if client_product.variant_id %}
-                    <div class="d-inline-flex align-items-center gap-2 text-white-50 mb-2">
-                        <i class="fas fa-palette"></i>
-                        <span>{{ client_product.variant.name }}</span>
-                    </div>
-                {% endif %}
-                <p class="hero-subtitle mb-0">
-                    {{ client_product.product.description|default:'Track maintenance status and confirm spare replacements from this page.' }}
-                </p>
-                {% if client_product.installation_address or client_product.serial_number %}
-                    <p class="hero-subtitle small mt-2 mb-0">
-                        {% if client_product.installation_address %}{{ client_product.installation_address }}{% endif %}
-                        {% if client_product.serial_number %}{% if client_product.installation_address %} | {% endif %}Serial: {{ client_product.serial_number }}{% endif %}
-                    </p>
-                {% endif %}
+    <section class="product-hero mb-3">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
+            <div>
+                <p class="hero-kicker mb-1">Product Maintenance</p>
+                <h1 class="hero-title mb-0">{{ client_product.assignment_display_name }}</h1>
             </div>
-            <div class="col-lg-4">
-                <div class="hero-metrics">
-                    <div class="hero-metric">
-                        <span>Assigned On</span>
-                        <strong>{{ client_product.assigned_date|date:"M d, Y" }}</strong>
-                    </div>
-                    <div class="hero-metric">
-                        <span>Runtime</span>
-                        <strong>{{ client_product.assigned_date|timesince }}</strong>
-                    </div>
-                    <div class="hero-metric">
-                        <span>Spare Items</span>
-                        <strong>{{ spare_info|length }}</strong>
-                    </div>
-                    <div class="hero-metric">
-                        <span>Warranty</span>
-                        <strong>
-                            {% if client_product.has_warranty %}
-                                {{ client_product.warranty_status_label }}
-                            {% else %}
-                                Not recorded
-                            {% endif %}
-                        </strong>
-                    </div>
-                </div>
-            </div>
-        </div>
-        <div class="mt-3">
             <a href="{% url 'client_dashboard' %}" class="btn btn-light btn-sm hero-back-btn">
-                <i class="fas fa-arrow-left me-1"></i>Back to Dashboard
+                <i class="fas fa-arrow-left me-1" aria-hidden="true"></i>Back to Dashboard
             </a>
         </div>
     </section>
@@ -63,8 +20,7 @@
         <div class="col-lg-4">
             <section class="detail-panel product-summary-panel mb-4">
                 <div class="panel-head">
-                    <h2 class="mb-1">Product Snapshot</h2>
-                    <p class="mb-0">Current assignment details.</p>
+                    <h2 class="mb-1">System details</h2>
                 </div>
                 <div class="panel-body">
                     <div class="product-image-wrap mb-3">
@@ -75,7 +31,6 @@
                         {% else %}
                             <img src="{{ company_logo }}" alt="{{ client_product.product_display_name }}" style="object-fit: contain; background: #fff;">
                         {% endif %}
-                        <span class="product-live-pill"><i class="fas fa-circle me-1"></i>Operational</span>
                     </div>
 
                     <div class="summary-grid">
@@ -83,18 +38,12 @@
                             <span>Assigned Date</span>
                             <strong>{{ client_product.assigned_date|date:"M d, Y" }}</strong>
                         </div>
-                        <div class="summary-item">
-                            <span>Runtime</span>
-                            <strong>{{ client_product.assigned_date|timesince }}</strong>
-                        </div>
-                        <div class="summary-item">
-                            <span>Status</span>
-                            <strong>Active</strong>
-                        </div>
-                        <div class="summary-item">
-                            <span>Maintenance Lines</span>
-                            <strong>{{ spare_info|length }}</strong>
-                        </div>
+                        {% if client_product.serial_number %}
+                            <div class="summary-item"><span>Serial number</span><strong>{{ client_product.serial_number }}</strong></div>
+                        {% endif %}
+                        {% if client_product.installation_address %}
+                            <div class="summary-item"><span>Installation address</span><strong>{{ client_product.installation_address }}</strong></div>
+                        {% endif %}
                     </div>
 
                     <div class="warranty-summary mt-3 {% if not client_product.has_warranty %}warranty-summary-muted{% elif not client_product.is_warranty_active %}warranty-summary-expired{% endif %}">
@@ -165,8 +114,8 @@
         <div class="col-lg-8">
             <section class="detail-panel maintenance-panel">
                 <div class="panel-head">
-                    <h2 class="mb-1">Spare Maintenance Board</h2>
-                    <p class="mb-0">Monitor replacement windows and submit confirmations.</p>
+                    <h2 class="mb-1">Filter &amp; spare schedule</h2>
+                    <p class="mb-0">See when each part is due and submit replacement confirmations.</p>
                 </div>
 
                 {% if spare_info %}
@@ -182,7 +131,7 @@
                                 <div class="sc-head">
                                     <div>
                                         <h3 class="sc-name">{{ info.spare.name }}</h3>
-                                        <p class="sc-cycle">{{ info.duration_label }} &middot; {{ info.duration_days }} days</p>
+                                        <p class="sc-cycle">Replacement interval: {{ info.duration_label|default:info.duration_days }}{% if not info.duration_label %} days{% endif %}</p>
                                     </div>
                                     <span class="sc-badge
                                         {% if info.client_response == 'accepted' %}sc-badge-awaiting
@@ -214,7 +163,7 @@
                                 </div>
 
                                 <div class="sc-progress-wrap">
-                                    <div class="sc-track">
+                                    <div class="sc-track" aria-hidden="true">
                                         <div class="sc-fill
                                             {% if info.client_response == 'accepted' %}sc-fill-awaiting
                                             {% elif info.client_response == 'denied' %}sc-fill-denied
@@ -222,15 +171,6 @@
                                             {% elif info.due_soon %}sc-fill-warning
                                             {% else %}sc-fill-success{% endif %}"
                                             style="width:{% if info.needs_change %}100{% else %}{{ info.progress_percent }}{% endif %}%"></div>
-                                    </div>
-                                    <div class="sc-ring
-                                        {% if info.client_response == 'accepted' %}sc-ring-awaiting
-                                        {% elif info.client_response == 'denied' %}sc-ring-denied
-                                        {% elif info.needs_change %}sc-ring-danger
-                                        {% elif info.due_soon %}sc-ring-warning
-                                        {% else %}sc-ring-success{% endif %}"
-                                        style="--p:{{ info.progress_percent }}">
-                                        <div class="sc-ring-inner">{{ info.progress_percent }}%</div>
                                     </div>
                                 </div>
 
@@ -314,7 +254,7 @@
                                 </div>
                                 <div class="mh-body">
                                     <div class="mh-top">
-                                        <span class="mh-action">{{ h.get_action_display }}</span>
+                                        <span class="mh-action">{% if h.action == 'accepted' %}Replaced{% else %}{{ h.get_action_display }}{% endif %}</span>
                                         <span class="mh-date">{{ h.created_at|date:"M d, Y · H:i" }}</span>
                                     </div>
                                     <div class="mh-meta">
@@ -501,7 +441,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
 .product-hero {
     border-radius: 24px;
-    padding: 1.65rem;
+    padding: clamp(1rem, 3vw, 1.5rem);
     background:
         radial-gradient(circle at 15% 8%, rgba(255, 255, 255, 0.21), transparent 36%),
         linear-gradient(130deg, var(--pd-primary-deep) 0%, var(--pd-primary) 58%, #1c9568 100%);
@@ -521,10 +461,6 @@ document.addEventListener('DOMContentLoaded', function () {
     font-size: clamp(1.45rem, 3vw, 2.05rem);
 }
 
-.hero-subtitle {
-    opacity: 0.95;
-    max-width: 62ch;
-}
 
 .hero-back-btn {
     border: none;
@@ -532,30 +468,9 @@ document.addEventListener('DOMContentLoaded', function () {
     font-weight: 700;
 }
 
-.hero-metrics {
-    display: grid;
-    gap: 0.65rem;
-}
 
-.hero-metric {
-    border: 1px solid rgba(255, 255, 255, 0.33);
-    background: rgba(255, 255, 255, 0.16);
-    border-radius: 12px;
-    padding: 0.65rem 0.8rem;
-}
 
-.hero-metric span {
-    display: block;
-    font-size: 0.72rem;
-    opacity: 0.9;
-}
 
-.hero-metric strong {
-    display: block;
-    font-size: 0.95rem;
-    margin-top: 0.1rem;
-    word-break: break-word;
-}
 
 .detail-panel {
     border: 1px solid var(--pd-border);
@@ -597,23 +512,6 @@ document.addEventListener('DOMContentLoaded', function () {
     object-fit: cover;
 }
 
-.product-live-pill {
-    position: absolute;
-    top: 10px;
-    right: 10px;
-    display: inline-flex;
-    align-items: center;
-    padding: 0.35rem 0.68rem;
-    border-radius: 999px;
-    background: rgba(10, 139, 86, 0.95);
-    color: #fff;
-    font-size: 0.72rem;
-    font-weight: 700;
-}
-
-.product-live-pill i {
-    font-size: 0.4rem;
-}
 
 .summary-grid {
     display: grid;
@@ -840,33 +738,7 @@ document.addEventListener('DOMContentLoaded', function () {
 .sc-fill-awaiting { background: linear-gradient(90deg,#3b82f6,#6ea8fe); }
 .sc-fill-denied   { background: #adb5bd; }
 
-.sc-ring {
-    --p: 0;
-    width: 52px;
-    height: 52px;
-    border-radius: 50%;
-    display: grid;
-    place-items: center;
-    flex-shrink: 0;
-}
 
-.sc-ring-success  { background: conic-gradient(#1e9a68 calc(var(--p)*1%),#dce7ef 0); }
-.sc-ring-warning  { background: conic-gradient(#db8d22 calc(var(--p)*1%),#dce7ef 0); }
-.sc-ring-danger   { background: conic-gradient(#d95252 calc(var(--p)*1%),#dce7ef 0); }
-.sc-ring-awaiting { background: conic-gradient(#3b82f6 calc(var(--p)*1%),#dce7ef 0); }
-.sc-ring-denied   { background: conic-gradient(#adb5bd calc(var(--p)*1%),#dce7ef 0); }
-
-.sc-ring-inner {
-    width: 38px;
-    height: 38px;
-    border-radius: 50%;
-    background: #fff;
-    display: grid;
-    place-items: center;
-    font-size: 0.68rem;
-    font-weight: 800;
-    color: #3c586c;
-}
 
 .sc-response-note {
     border-radius: 9px;

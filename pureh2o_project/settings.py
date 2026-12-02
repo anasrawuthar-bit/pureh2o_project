@@ -13,10 +13,12 @@ https://docs.djangoproject.com/en/6.0/ref/settings/
 import os
 import sys
 from pathlib import Path
+from dotenv import load_dotenv
 from django.core.exceptions import ImproperlyConfigured
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
+load_dotenv(BASE_DIR / '.env', override=False)
 
 
 def env_bool(name, default=False):
@@ -61,16 +63,16 @@ if not DEBUG and not os.environ.get('DJANGO_SECRET_KEY'):
     )
 
 _allowed_hosts = env_list('DJANGO_ALLOWED_HOSTS', default=[])
-if _allowed_hosts:
-    ALLOWED_HOSTS = _allowed_hosts
-elif DEBUG or RUNNING_TESTS:
+if not _allowed_hosts or '*' in _allowed_hosts:
     ALLOWED_HOSTS = ['*']
 else:
-    raise ImproperlyConfigured(
-        'DJANGO_ALLOWED_HOSTS must be set when DJANGO_DEBUG is False.'
-    )
+    ALLOWED_HOSTS = list(dict.fromkeys([*_allowed_hosts, 'pureh20.in', 'app.pureh20.in']))
 
-CSRF_TRUSTED_ORIGINS = env_list('DJANGO_CSRF_TRUSTED_ORIGINS', default=[])
+CSRF_TRUSTED_ORIGINS = env_list(
+    'DJANGO_CSRF_TRUSTED_ORIGINS',
+    default=['https://pureh20.in', 'https://app.pureh20.in'],
+)
+CSRF_FAILURE_VIEW = 'accounts.error_views.csrf_failure'
 PUBLIC_BASE_URL = os.environ.get(
     'DJANGO_PUBLIC_BASE_URL',
     'http://127.0.0.1:8000' if DEBUG else '',
@@ -145,6 +147,11 @@ DATABASES = {
 # Password validation
 # https://docs.djangoproject.com/en/6.0/topics/auth/passwords/#password-validation
 
+if RUNNING_TESTS:
+    PASSWORD_HASHERS = [
+        'django.contrib.auth.hashers.MD5PasswordHasher',
+    ]
+
 AUTH_PASSWORD_VALIDATORS = [
     {
         'NAME': 'django.contrib.auth.password_validation.UserAttributeSimilarityValidator',
@@ -189,6 +196,7 @@ AUTHENTICATION_BACKENDS = [
 DEFAULT_AUTO_FIELD = 'django.db.models.AutoField'
 
 STATIC_URL = 'static/'
+STATICFILES_DIRS = [BASE_DIR / 'static']
 STATIC_ROOT = BASE_DIR / 'staticfiles'
 
 MEDIA_URL = '/media/'
@@ -205,8 +213,11 @@ ANDROID_APK_DOWNLOAD_NAME = os.environ.get(
 CRISPY_ALLOWED_TEMPLATE_PACKS = 'bootstrap5'
 CRISPY_TEMPLATE_PACK = 'bootstrap5'
 
-CORS_ALLOW_ALL_ORIGINS = DEBUG
 CORS_ALLOWED_ORIGINS = env_list('DJANGO_CORS_ALLOWED_ORIGINS', default=[])
+CORS_ALLOW_ALL_ORIGINS = env_bool(
+    'DJANGO_CORS_ALLOW_ALL_ORIGINS',
+    default=(DEBUG or ('*' in ALLOWED_HOSTS and not CORS_ALLOWED_ORIGINS)),
+)
 
 SESSION_COOKIE_HTTPONLY = True
 CSRF_COOKIE_HTTPONLY = True
@@ -264,9 +275,18 @@ EMAIL_HOST_PASSWORD = os.environ.get('DJANGO_EMAIL_HOST_PASSWORD', '')
 DEFAULT_FROM_EMAIL = os.environ.get('DJANGO_DEFAULT_FROM_EMAIL', 'noreply@pureh2o.local')
 EMAIL_TIMEOUT = int(os.environ.get('DJANGO_EMAIL_TIMEOUT', '20'))
 
-FCM_ENABLED = env_bool('FCM_ENABLED', default=False)
-FIREBASE_SERVICE_ACCOUNT_FILE = os.environ.get('FIREBASE_SERVICE_ACCOUNT_FILE', '')
+_DEFAULT_FIREBASE_SA_FILE = BASE_DIR / 'secrets' / 'firebase-service-account.json'
+FIREBASE_SERVICE_ACCOUNT_FILE = os.environ.get(
+    'FIREBASE_SERVICE_ACCOUNT_FILE',
+    str(_DEFAULT_FIREBASE_SA_FILE) if _DEFAULT_FIREBASE_SA_FILE.is_file() else '',
+)
+if FIREBASE_SERVICE_ACCOUNT_FILE:
+    FIREBASE_SERVICE_ACCOUNT_FILE = str(BASE_DIR / FIREBASE_SERVICE_ACCOUNT_FILE)
 FIREBASE_SERVICE_ACCOUNT_JSON = os.environ.get('FIREBASE_SERVICE_ACCOUNT_JSON', '')
+FCM_ENABLED = env_bool(
+    'FCM_ENABLED',
+    default=(not RUNNING_TESTS and bool(FIREBASE_SERVICE_ACCOUNT_FILE or FIREBASE_SERVICE_ACCOUNT_JSON)),
+)
 
 WHATSAPP_BRIDGE_URL = os.environ.get('WHATSAPP_BRIDGE_URL', 'http://127.0.0.1:3001')
 WHATSAPP_BRIDGE_REQUEST_TIMEOUT = env_int('WHATSAPP_BRIDGE_REQUEST_TIMEOUT', default=4)

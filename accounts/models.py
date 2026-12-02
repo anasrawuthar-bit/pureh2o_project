@@ -2,6 +2,7 @@ from django.contrib.auth.models import AbstractUser, UserManager as DjangoUserMa
 from django.db import models
 from django.db.models import Q
 from django.core.exceptions import ValidationError
+from django.utils import timezone
 from urllib.parse import quote_plus
 
 from .phone_utils import PhoneNumberFormatError, normalize_phone_number
@@ -156,6 +157,8 @@ class SupportSettings(models.Model):
     whatsapp_reminder_lead_days = models.PositiveIntegerField(
         default=DEFAULT_WHATSAPP_REMINDER_LEAD_DAYS,
     )
+    whatsapp_message_delay_seconds = models.PositiveIntegerField(default=6)
+    whatsapp_message_delay_jitter_seconds = models.PositiveIntegerField(default=4)
     whatsapp_assignment_message_template = models.TextField(
         blank=True,
         default=DEFAULT_WHATSAPP_ASSIGNMENT_MESSAGE_TEMPLATE,
@@ -219,3 +222,85 @@ class SupportCallLog(models.Model):
 
     def __str__(self):
         return f'{self.user.username} {self.action} {self.phone_number}'
+
+
+class WhatsAppOutboundMessage(models.Model):
+    recipient_id = models.CharField(max_length=64)
+    recipient_phone = models.CharField(max_length=32, blank=True)
+    body = models.TextField()
+    bridge_message_id = models.CharField(max_length=255, blank=True)
+    sent_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ['-sent_at', '-pk']
+
+
+class WebsiteProduct(models.Model):
+    title = models.CharField(max_length=150)
+    description = models.TextField()
+    image = models.ImageField(upload_to='website_products/', blank=True, validators=[validate_image_file])
+    bundled_image = models.CharField(max_length=100, blank=True, editable=False)
+    position = models.PositiveIntegerField(default=0)
+    is_published = models.BooleanField(default=True)
+    is_homepage_featured = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ['position', 'pk']
+        constraints = [
+            models.UniqueConstraint(fields=['is_homepage_featured'], condition=Q(is_homepage_featured=True), name='one_homepage_product'),
+        ]
+
+
+class GalleryPhoto(models.Model):
+    title = models.CharField(max_length=150)
+    image = models.ImageField(upload_to='gallery/', blank=True, validators=[validate_image_file])
+    bundled_image = models.CharField(max_length=100, blank=True, editable=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    @property
+    def image_url(self):
+        from django.templatetags.static import static
+
+        if self.image:
+            return self.image.url
+        return static(self.bundled_image or 'website/img/logo.png')
+
+    @property
+    def image_name(self):
+        return self.image.name or self.bundled_image.rsplit('/', 1)[-1]
+
+    class Meta:
+        ordering = ['-created_at', '-pk']
+
+
+class AppRelease(models.Model):
+    APP_TYPE_CHOICES = [
+        ('customer', 'Customer Mobile App'),
+        ('admin', 'Admin Mobile App'),
+    ]
+
+    app_type = models.CharField(max_length=20, choices=APP_TYPE_CHOICES, default='customer')
+    version_name = models.CharField(max_length=30, help_text='e.g., 1.0.1 or 2.0.0')
+    version_code = models.PositiveIntegerField(help_text='e.g., 2, 3')
+    min_supported_version_code = models.PositiveIntegerField(default=1, help_text='Minimum version required to run')
+    apk_file = models.FileField(upload_to='app_releases/', blank=True, null=True)
+    file_size_bytes = models.BigIntegerField(default=0)
+    release_notes = models.TextField(blank=True, default='')
+    is_active = models.BooleanField(default=True, help_text='Active release served to clients')
+    is_mandatory_update = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-version_code', '-created_at']
+
+    def __str__(self):
+        return f'{self.get_app_type_display()} v{self.version_name} ({self.version_code})'
+
+    def save(self, *args, **kwargs):
+        if self.apk_file and hasattr(self.apk_file, 'size') and self.apk_file.size:
+            self.file_size_bytes = self.apk_file.size
+        super().save(*args, **kwargs)
+        if self.is_active:
+            AppRelease.objects.filter(app_type=self.app_type, is_active=True).exclude(pk=self.pk).update(is_active=False)
+

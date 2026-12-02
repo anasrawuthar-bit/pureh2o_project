@@ -88,11 +88,18 @@ body.client-shell a {
     text-underline-offset: 3px;
 }
 
-body.admin-shell .content-area > *,
-body.client-shell .main-content > *,
+body.admin-shell .content-area > :not(.modal):not([id$="Modals"]):not(.app-message-stack):not(script):not(style),
+body.client-shell .main-content > :not(.modal):not([id$="Modals"]):not(.app-message-stack):not(script):not(style),
 body.admin-shell .catalog-shell,
 body.client-shell .client-dash {
     animation: h2o-rise 0.42s ease both;
+}
+
+body.admin-shell #clientMaintenanceHistoryModals,
+body.admin-shell .content-area > .modal,
+body.client-shell .main-content > .modal {
+    animation: none !important;
+    transform: none !important;
 }
 
 @keyframes h2o-rise {
@@ -103,14 +110,15 @@ body.client-shell .client-dash {
 
     to {
         opacity: 1;
-        transform: translateY(0);
+        transform: none;
     }
 }
 
 body.admin-shell .sidebar {
     left: -280px;
-    width: 280px;
-    padding: 1rem;
+    width: 232px;
+    padding: 0.75rem;
+    overflow-y: auto;
     background:
         radial-gradient(circle at 20% 0%, rgba(45, 212, 191, 0.36), transparent 34%),
         linear-gradient(160deg, #082b3c 0%, #0b5061 54%, #102a47 100%);
@@ -123,8 +131,8 @@ body.admin-shell .sidebar.active {
 }
 
 body.admin-shell .sidebar .logo {
-    margin-bottom: 1.1rem;
-    padding: 1rem;
+    margin-bottom: 0.65rem;
+    padding: 0.7rem;
     border: 1px solid rgba(255, 255, 255, 0.14);
     border-radius: 24px;
     background: rgba(255, 255, 255, 0.1);
@@ -154,16 +162,16 @@ body.admin-shell .sidebar .logo small {
 }
 
 body.admin-shell .sidebar .nav {
-    gap: 0.28rem;
+    gap: 0.18rem;
 }
 
 body.admin-shell .sidebar .nav-link {
     position: relative;
     display: flex;
     align-items: center;
-    min-height: 46px;
+    min-height: 44px;
     margin: 0.1rem 0;
-    padding: 0.72rem 0.82rem;
+    padding: 0.4rem 0.65rem;
     border-radius: 16px;
     color: rgba(255, 255, 255, 0.76);
     font-weight: 700;
@@ -207,7 +215,8 @@ body.admin-shell .top-header {
     position: sticky;
     top: 0;
     z-index: 120;
-    margin-bottom: 1.1rem;
+    margin-bottom: 0.6rem;
+    padding: 0.65rem clamp(0.85rem, 1.6vw, 1.5rem);
     border-bottom: 1px solid rgba(24, 88, 112, 0.12);
     background: rgba(248, 253, 255, 0.78);
     box-shadow: 0 10px 30px rgba(7, 39, 60, 0.07);
@@ -241,8 +250,9 @@ body.admin-shell.sidebar-collapsed .mobile-menu-btn i {
 }
 
 body.admin-shell .content-area {
-    max-width: 1520px;
+    max-width: 1680px;
     margin: 0 auto;
+    padding: 0.5rem clamp(0.85rem, 1.6vw, 1.5rem) 1.5rem;
 }
 
 body.admin-shell .page-title {
@@ -465,11 +475,14 @@ body.client-shell .alert {
 body.admin-shell .app-message-stack,
 body.client-shell .app-message-stack {
     display: grid;
-    gap: 0.7rem;
+    gap: 0.65rem;
+    justify-items: end;
     position: fixed;
-    top: 5.85rem;
-    right: 1.5rem;
-    width: min(420px, calc(100vw - 2rem));
+    top: auto;
+    bottom: 1.35rem;
+    right: 1.35rem;
+    width: auto;
+    max-width: min(400px, calc(100vw - 2.7rem));
     margin: 0;
     z-index: 1085;
     pointer-events: none;
@@ -478,16 +491,19 @@ body.client-shell .app-message-stack {
 body.admin-shell .app-message,
 body.client-shell .app-message {
     display: grid;
-    grid-template-columns: auto 1fr auto;
-    align-items: start;
-    gap: 0.75rem;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0.7rem;
+    width: fit-content;
+    max-width: 100%;
     min-height: auto;
     margin: 0;
-    padding: 0.78rem 0.9rem;
-    border-radius: 14px;
+    padding: 0.7rem 0.85rem 0.7rem 0.85rem;
+    border-radius: 16px;
     color: #173142;
-    background: rgba(255, 255, 255, 0.94);
-    box-shadow: 0 10px 24px rgba(7, 39, 60, 0.1);
+    background: rgba(255, 255, 255, 0.96);
+    box-shadow: 0 14px 32px rgba(7, 39, 60, 0.14);
+    backdrop-filter: blur(14px);
     pointer-events: auto;
 }
 
@@ -498,7 +514,6 @@ body.client-shell .app-message-icon {
     display: grid;
     place-items: center;
     border-radius: 999px;
-    margin-top: 0.05rem;
     font-size: 0.78rem;
     background: rgba(14, 116, 144, 0.12);
     color: #0e7490;
@@ -508,23 +523,38 @@ body.client-shell .app-message-icon {
 body.admin-shell .app-message-text,
 body.client-shell .app-message-text {
     min-width: 0;
-    font-size: 0.92rem;
-    line-height: 1.4;
+    font-size: 0.9rem;
+    line-height: 1.42;
     font-weight: 650;
+    overflow-wrap: anywhere;
+    word-break: break-word;
 }
 
 body.admin-shell .app-message .btn-close,
 body.client-shell .app-message .btn-close {
-    width: 0.8rem;
-    height: 0.8rem;
-    padding: 0.35rem;
+    position: static;
+    box-sizing: content-box;
+    width: 0.75rem;
+    height: 0.75rem;
+    padding: 0.4rem;
     margin: 0;
-    opacity: 0.55;
+    border-radius: 999px;
+    flex-shrink: 0;
+    align-self: center;
+    opacity: 0.58;
+    transition: opacity 0.16s ease, background-color 0.16s ease;
+}
+
+body.admin-shell .app-message .btn-close:hover,
+body.client-shell .app-message .btn-close:hover {
+    opacity: 0.95;
+    background-color: rgba(15, 32, 51, 0.08);
 }
 
 body.admin-shell .app-message-success,
 body.client-shell .app-message-success {
-    border-color: rgba(25, 135, 84, 0.24);
+    border: 1px solid rgba(25, 135, 84, 0.24);
+    border-left: 4px solid #198754;
 }
 
 body.admin-shell .app-message-success .app-message-icon,
@@ -535,7 +565,8 @@ body.client-shell .app-message-success .app-message-icon {
 
 body.admin-shell .app-message-warning,
 body.client-shell .app-message-warning {
-    border-color: rgba(217, 119, 6, 0.25);
+    border: 1px solid rgba(217, 119, 6, 0.26);
+    border-left: 4px solid #d97706;
 }
 
 body.admin-shell .app-message-warning .app-message-icon,
@@ -548,7 +579,8 @@ body.admin-shell .app-message-error,
 body.admin-shell .app-message-danger,
 body.client-shell .app-message-error,
 body.client-shell .app-message-danger {
-    border-color: rgba(220, 53, 69, 0.24);
+    border: 1px solid rgba(220, 53, 69, 0.26);
+    border-left: 4px solid #dc3545;
 }
 
 body.admin-shell .app-message-error .app-message-icon,
@@ -562,15 +594,19 @@ body.client-shell .app-message-danger .app-message-icon {
 @media (max-width: 767.98px) {
     body.admin-shell .app-message-stack,
     body.client-shell .app-message-stack {
-        top: 4.8rem;
+        top: auto;
+        bottom: 1rem;
         right: 0.75rem;
         left: 0.75rem;
         width: auto;
+        max-width: none;
+        justify-items: stretch;
     }
 
     body.admin-shell .app-message,
     body.client-shell .app-message {
-        grid-template-columns: auto 1fr auto;
+        width: 100%;
+        grid-template-columns: auto minmax(0, 1fr) auto;
         padding: 0.72rem 0.78rem;
     }
 }
@@ -744,7 +780,7 @@ body.admin-shell *::-webkit-scrollbar-track {
     }
 
     body.admin-shell .main-content {
-        margin-left: 280px;
+        margin-left: 232px;
     }
 
     body.admin-shell.sidebar-collapsed .sidebar {
@@ -768,6 +804,9 @@ body.admin-shell *::-webkit-scrollbar-track {
 
     body.admin-shell.sidebar-collapsed .sidebar .logo img {
         margin-right: 0 !important;
+        width: 38px !important;
+        height: 38px !important;
+        object-fit: contain;
     }
 
     body.admin-shell.sidebar-collapsed .sidebar .logo h5,
@@ -793,8 +832,24 @@ body.admin-shell *::-webkit-scrollbar-track {
         font-size: 1rem;
     }
 
+    body.admin-shell.sidebar-collapsed .sidebar .nav-link .fa-chevron-down,
+    body.admin-shell.sidebar-collapsed .sidebar .nav-link .fa-chevron-right,
+    body.admin-shell.sidebar-collapsed .sidebar .nav-link .ms-auto,
+    body.admin-shell.sidebar-collapsed .sidebar .collapse,
+    body.admin-shell.sidebar-collapsed .sidebar .collapsing {
+        display: none !important;
+    }
+
     body.admin-shell.sidebar-collapsed .sidebar .nav-link .badge {
         display: none;
+    }
+
+    body.admin-shell .modal-dialog-scrollable form {
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+        flex: 1 1 auto;
+        overflow: hidden;
     }
 
     body.admin-shell.sidebar-collapsed .sidebar hr {
@@ -805,6 +860,94 @@ body.admin-shell *::-webkit-scrollbar-track {
     body.admin-shell.sidebar-collapsed .sidebar .nav-link:hover,
     body.admin-shell.sidebar-collapsed .sidebar .nav-link.active {
         transform: translateX(0);
+    }
+
+    body.admin-shell.sidebar-collapsed .sidebar .sidebar-group-toggle::after {
+        content: "";
+        position: absolute;
+        top: 10px;
+        right: 11px;
+        width: 6px;
+        height: 6px;
+        border-radius: 999px;
+        background: var(--h2o-aqua);
+        box-shadow: 0 0 0 2px rgba(8, 43, 60, 0.72);
+    }
+
+    body.admin-shell.sidebar-collapsed .sidebar .sidebar-group-toggle.flyout-open {
+        color: #ffffff;
+        background: rgba(255, 255, 255, 0.18);
+    }
+
+    .sidebar-collapsed-flyout {
+        position: fixed;
+        z-index: 1060;
+        min-width: 224px;
+        max-width: 268px;
+        padding: 0.65rem;
+        border: 1px solid rgba(255, 255, 255, 0.18);
+        border-radius: 18px;
+        background:
+            radial-gradient(circle at 20% 0%, rgba(45, 212, 191, 0.28), transparent 45%),
+            linear-gradient(160deg, #082b3c 0%, #0b5061 58%, #102a47 100%);
+        box-shadow: 0 20px 48px rgba(7, 39, 60, 0.34);
+        backdrop-filter: blur(16px);
+        color: #ffffff;
+    }
+
+    .sidebar-collapsed-flyout-header {
+        padding: 0.25rem 0.65rem 0.5rem;
+        margin-bottom: 0.35rem;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+        font-size: 0.72rem;
+        font-weight: 800;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: rgba(255, 255, 255, 0.72);
+    }
+
+    .sidebar-collapsed-flyout-list {
+        display: flex;
+        flex-direction: column;
+        gap: 0.25rem;
+    }
+
+    .sidebar-flyout-link {
+        display: flex;
+        align-items: center;
+        gap: 0.65rem;
+        padding: 0.56rem 0.75rem;
+        border-radius: 12px;
+        color: rgba(255, 255, 255, 0.86);
+        font-size: 0.88rem;
+        font-weight: 650;
+        text-decoration: none;
+        transition: background 0.18s ease, color 0.18s ease, transform 0.18s ease;
+    }
+
+    .sidebar-flyout-link i {
+        width: 18px;
+        text-align: center;
+        color: var(--h2o-aqua);
+        flex-shrink: 0;
+    }
+
+    .sidebar-flyout-link:hover,
+    .sidebar-flyout-link.is-active {
+        color: #ffffff;
+        background: rgba(255, 255, 255, 0.16);
+        transform: translateX(2px);
+    }
+
+    .sidebar-flyout-link.is-active {
+        box-shadow: inset 3px 0 0 var(--h2o-aqua);
+    }
+
+    html.sidebar-preload body.admin-shell .sidebar,
+    html.sidebar-preload body.admin-shell .sidebar *,
+    html.sidebar-preload body.admin-shell .main-content,
+    html.sidebar-preload body.admin-shell .mobile-menu-btn i {
+        transition: none !important;
     }
 }
 

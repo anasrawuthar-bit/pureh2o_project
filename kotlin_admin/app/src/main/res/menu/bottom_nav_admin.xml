@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <item
+        android:id="@+id/nav_dashboard"
+        android:icon="@android:drawable/ic_menu_agenda"
+        android:title="Dashboard" />
+    <item
+        android:id="@+id/nav_services"
+        android:icon="@android:drawable/ic_menu_manage"
+        android:title="Services" />
+    <item
+        android:id="@+id/nav_technicians"
+        android:icon="@android:drawable/ic_menu_myplaces"
+        android:title="Technicians" />
+    <item
+        android:id="@+id/nav_admin_panel"
+        android:icon="@android:drawable/ic_menu_view"
+        android:title="Admin Panel" />
+</menu>

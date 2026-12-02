@@ -117,11 +117,11 @@
                                                             class="btn btn-success btn-sm dashboard-approve-replacement"
                                                             data-action-url="{% url 'web_respond_spare' alert.client_product_id alert.spare_id %}"
                                                             data-spare-name="{{ alert.spare_name }}"
-                                                            data-note="{{ alert.response_note|default:'Approved from dashboard'|escapejs }}"
+                                                            data-note="{{ alert.response_note|default:'Replaced from dashboard'|escapejs }}"
                                                             data-due-date="{{ alert.due_date|date:'Y-m-d' }}"
-                                                            title="Approve replacement request"
+                                                            title="Confirm replacement"
                                                         >
-                                                            <i class="fas fa-check-circle me-1"></i>Approve
+                                                            <i class="fas fa-check-circle me-1"></i>Mark Replaced
                                                         </button>
                                                     {% else %}
                                                         <span class="badge bg-light text-dark">Available within 30 days</span>
@@ -305,11 +305,11 @@ document.addEventListener('DOMContentLoaded', function () {
                 dueDate: button.dataset.dueDate || '',
             };
             if (!approvalModal || !approvalNoteInput || !approvalDateInput) {
-                if (window.confirm('Approve replacement for ' + spareName + '?')) {
+                if (window.confirm('Mark ' + spareName + ' as replaced?')) {
                     postSpareAction(
                         pendingDashboardAction.actionUrl,
                         'accept',
-                        pendingDashboardAction.note || 'Approved from dashboard',
+                        pendingDashboardAction.note || 'Replaced from dashboard',
                         currentLocalDateValue(),
                     );
                 }

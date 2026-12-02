@@ -1,0 +1,141 @@
+{% extends 'website/base_site.html' %}
+{% load static %}
+
+{% block title %}Contact & Locations - Pure H2O{% endblock %}
+
+{% block content %}
+<section class="site-page-hero">
+    <div class="container">
+        <span class="section-eyebrow mb-2">Get In Touch</span>
+        <h1 class="fw-bold mb-2">Contact &amp; Shop Locations</h1>
+        <p class="text-muted mb-0">Visit our stores in Chennai &amp; Pattambi or message our founders directly on WhatsApp.</p>
+    </div>
+</section>
+
+<section class="py-5">
+    <div class="container">
+        <div class="row g-4 mb-5">
+            <div class="col-md-6">
+                <div class="site-card p-4 h-100">
+                    <h4 class="fw-bold mb-2"><i class="fas fa-map-marker-alt text-primary me-2"></i>Chennai, Tamil Nadu</h4>
+                    <p class="text-muted small">Complete water purification solutions across Chennai and surrounding areas.</p>
+                    <ul class="list-unstyled small text-muted mb-0 d-grid gap-1">
+                        <li><i class="fas fa-check text-success me-2"></i>Home Installation</li>
+                        <li><i class="fas fa-check text-success me-2"></i>Maintenance Service</li>
+                        <li><i class="fas fa-check text-success me-2"></i>Emergency Repairs</li>
+                    </ul>
+                </div>
+            </div>
+            <div class="col-md-6">
+                <div class="site-card p-4 h-100">
+                    <h4 class="fw-bold mb-2"><i class="fas fa-map-marker-alt text-primary me-2"></i>Pattambi, Kerala</h4>
+                    <p class="text-muted small">Serving Pattambi and nearby areas with quality water filtration systems.</p>
+                    <ul class="list-unstyled small text-muted mb-0 d-grid gap-1">
+                        <li><i class="fas fa-check text-success me-2"></i>Home Installation</li>
+                        <li><i class="fas fa-check text-success me-2"></i>Maintenance Service</li>
+                        <li><i class="fas fa-check text-success me-2"></i>Emergency Repairs</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+
+        <div class="row g-4">
+            <div class="col-lg-5">
+                <div class="site-card p-4 h-100">
+                    <h4 class="fw-bold mb-3">Direct Contacts</h4>
+                    <div class="d-flex align-items-center gap-3 mb-3 p-3 rounded-3 bg-light">
+                        <img src="{% static 'website/img/owner.png' %}" alt="Ashif" class="rounded-circle" style="width: 56px; height: 56px; object-fit: cover;">
+                        <div>
+                            <div class="fw-bold">Ashif <span class="text-muted small fw-normal">(Founder &amp; CEO)</span></div>
+                            <a href="tel:+919087495253" class="text-decoration-none fw-semibold">{{ site_phone_ashif }}</a>
+                        </div>
+                    </div>
+                    <div class="d-flex align-items-center gap-3 mb-3 p-3 rounded-3 bg-light">
+                        <img src="{% static 'website/img/arif.png' %}" alt="Arif" class="rounded-circle" style="width: 56px; height: 56px; object-fit: cover;">
+                        <div>
+                            <div class="fw-bold">Arif <span class="text-muted small fw-normal">(Co-Founder &amp; Tech Specialist)</span></div>
+                            <a href="tel:+918943125734" class="text-decoration-none fw-semibold">{{ site_phone_arif }}</a>
+                        </div>
+                    </div>
+                    <div class="p-3 rounded-3 bg-light">
+                        <div class="small text-muted">Email</div>
+                        <a href="mailto:{{ site_email }}" class="fw-bold text-decoration-none">{{ site_email }}</a>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-lg-7">
+                <div class="site-card p-4 h-100">
+                    <h4 class="fw-bold mb-3">Send Enquiry via WhatsApp</h4>
+                    <form id="waContactForm">
+                        <div class="row g-3">
+                            <div class="col-md-6">
+                                <label class="form-label small fw-bold" for="waName">Your Name</label>
+                                <input type="text" id="waName" class="form-control" placeholder="Enter your name" required>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label small fw-bold" for="waPhone">Mobile Number</label>
+                                <input type="tel" id="waPhone" class="form-control" placeholder="e.g. 9876543210" required>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label small fw-bold" for="waLocation">Location</label>
+                                <select id="waLocation" class="form-select">
+                                    <option value="Pattambi, Kerala">Pattambi, Kerala</option>
+                                    <option value="Chennai, Tamil Nadu">Chennai, Tamil Nadu</option>
+                                    <option value="Other">Other</option>
+                                </select>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label small fw-bold" for="waNeed">Requirement</label>
+                                <select id="waNeed" class="form-select">
+                                    <option value="New Purifier Purchase">New Purifier Purchase</option>
+                                    <option value="Filter Service / Maintenance">Filter Service / Maintenance</option>
+                                    <option value="Commercial / Industrial RO">Commercial / Industrial RO</option>
+                                    <option value="Water Softener">Water Softener</option>
+                                </select>
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label small fw-bold" for="waMsg">Message</label>
+                                <textarea id="waMsg" rows="3" class="form-control" placeholder="Share any details or questions..."></textarea>
+                            </div>
+                            <div class="col-12">
+                                <button type="submit" class="btn btn-success btn-lg w-100 rounded-3">
+                                    <i class="fab fa-whatsapp me-2"></i>Send via WhatsApp
+                                </button>
+                            </div>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.getElementById('waContactForm').addEventListener('submit', function(e) {
+    e.preventDefault();
+    const name = document.getElementById('waName').value.trim();
+    const phone = document.getElementById('waPhone').value.trim();
+    const loc = document.getElementById('waLocation').value;
+    const need = document.getElementById('waNeed').value;
+    const msg = document.getElementById('waMsg').value.trim();
+    const lines = [
+        'Hi Pure H2O,',
+        `Name: ${name}`,
+        `Phone: ${phone}`,
+        `Location: ${loc}`,
+        `Requirement: ${need}`,
+    ];
+    if (msg) {
+        lines.push(`Message: ${msg}`);
+    }
+    const url = `https://wa.me/{{ site_whatsapp }}?text=${encodeURIComponent(lines.join('\n'))}`;
+    const popup = window.open(url, '_blank', 'noopener,noreferrer');
+    if (!popup) {
+        window.location.href = url;
+    }
+});
+</script>
+{% endblock %}

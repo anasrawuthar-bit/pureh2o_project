@@ -103,10 +103,10 @@
     <div class="card-body py-2 px-3">
         <div class="d-flex flex-wrap align-items-center gap-2">
             <div class="d-flex gap-1 flex-wrap" id="clientFilterTabs">
-                <button class="filter-tab active" data-filter="all">All <span class="badge bg-secondary ms-1" id="countAll">{{ clients|length }}</span></button>
+                <button class="filter-tab active" data-filter="pending">Pending <span class="badge bg-warning text-dark ms-1" id="countPending">0</span></button>
                 <button class="filter-tab" data-filter="assigned">Assigned <span class="badge bg-success ms-1" id="countAssigned">0</span></button>
-                <button class="filter-tab" data-filter="pending">Pending <span class="badge bg-warning text-dark ms-1" id="countPending">0</span></button>
                 <button class="filter-tab" data-filter="inactive">Inactive <span class="badge bg-danger ms-1" id="countInactive">0</span></button>
+                <button class="filter-tab" data-filter="all">All <span class="badge bg-secondary ms-1" id="countAll">{{ clients|length }}</span></button>
             </div>
             <div class="ms-auto">
                 <input type="text" class="form-control form-control-sm" id="clientSearchInput" placeholder="Search name / email / phone…" style="min-width:220px;">
@@ -243,23 +243,22 @@
 <!-- No results row (hidden by default) -->
 <div id="noResultsMsg" class="text-center py-5 d-none">
     <i class="fas fa-search fa-2x text-muted mb-2"></i>
-    <p class="text-muted mb-0">No clients match your filter.</p>
+    <p class="text-muted mb-0" id="noResultsText">No clients match your filter.</p>
 </div>
 
 
 <!-- ── Add Client Modal ─────────────────────────────────────────────── -->
 <div class="modal fade" id="addClientModal" tabindex="-1" aria-labelledby="addClientModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-scrollable">
-        <div class="modal-content">
+        <form method="post" action="{% url 'manage_users' %}" class="modal-content">
+            {% csrf_token %}
             <div class="modal-header modal-header-gradient">
                 <h5 class="modal-title text-white" id="addClientModalLabel">
                     <i class="fas fa-user-plus me-2"></i>Add New Client
                 </h5>
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
-            <form method="post" action="{% url 'manage_users' %}">
-                {% csrf_token %}
-                <div class="modal-body">
+            <div class="modal-body">
 
                     {% if add_client_errors %}
                     <div class="alert alert-danger py-2">
@@ -287,19 +286,10 @@
                                 value="{{ add_client_form.email|default:'' }}" placeholder="e.g. ashif@example.com">
                         </div>
                         <div class="col-md-6">
-                            <label for="ac_password" class="form-label fw-semibold">Password <span class="text-danger">*</span></label>
-                            <div class="input-group">
-                                <input type="password" class="form-control" id="ac_password" name="password"
-                                    placeholder="Set a strong password" required>
-                                <button class="btn btn-outline-secondary" type="button" id="toggleAcPassword" tabindex="-1">
-                                    <i class="fas fa-eye" id="toggleAcPasswordIcon"></i>
-                                </button>
-                            </div>
-                        </div>
-                        <div class="col-md-6">
-                            <label for="ac_phone" class="form-label fw-semibold">Phone</label>
+                            <label for="ac_phone" class="form-label fw-semibold">Mobile Number <span class="text-danger">*</span></label>
                             <input type="tel" class="form-control" id="ac_phone" name="phone"
-                                value="{{ add_client_form.phone|default:'' }}" placeholder="">
+                                value="{{ add_client_form.phone|default:'' }}" placeholder="e.g. 9876543210" required>
+                            <div class="form-text small text-muted">Client signs in using this mobile number without password.</div>
                         </div>
                         <div class="col-12">
                             <label for="ac_address" class="form-label fw-semibold">Address</label>
@@ -320,12 +310,11 @@
                     <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">
                         <i class="fas fa-times me-1"></i>Cancel
                     </button>
-                    <button type="submit" class="btn btn-primary">
-                        <i class="fas fa-user-plus me-1"></i>Create Client
-                    </button>
-                </div>
-            </form>
-        </div>
+                <button type="submit" class="btn btn-primary">
+                    <i class="fas fa-user-plus me-1"></i>Create Client
+                </button>
+            </div>
+        </form>
     </div>
 </div>
 {% endblock %}
@@ -338,19 +327,6 @@
     var addModal = new bootstrap.Modal(document.getElementById('addClientModal'));
     addModal.show();
     {% endif %}
-
-    // ── Password visibility toggle
-    var toggleBtn = document.getElementById('toggleAcPassword');
-    var pwInput   = document.getElementById('ac_password');
-    var pwIcon    = document.getElementById('toggleAcPasswordIcon');
-    if (toggleBtn && pwInput) {
-        toggleBtn.addEventListener('click', function () {
-            var hidden = pwInput.type === 'password';
-            pwInput.type = hidden ? 'text' : 'password';
-            pwIcon.classList.toggle('fa-eye', !hidden);
-            pwIcon.classList.toggle('fa-eye-slash', hidden);
-        });
-    }
 
     // ── Clickable rows
     document.querySelectorAll('.clickable-row').forEach(function (row) {
@@ -377,9 +353,9 @@
             a++;
             var approved = r.dataset.approved === 'true';
             var active   = r.dataset.active   === 'true';
-            if (approved && active && r.dataset.assigned === 'true') assigned++;
-            else if (!approved)      pending++;
-            else                     inactive++;
+            if (r.dataset.assigned === 'true') assigned++;
+            if (!approved) pending++;
+            if (!active) inactive++;
         });
         if (countAll)      countAll.textContent      = a;
         if (countAssigned) countAssigned.textContent = assigned;
@@ -390,8 +366,18 @@
     // Init counts from all rows
     updateCounts(rows);
 
-    var activeFilter = 'all';
+    var params = new URLSearchParams(window.location.search);
+    var requestedFilter = params.get('filter');
+    var allowedFilters = ['pending', 'assigned', 'inactive', 'all'];
+    var activeFilter = allowedFilters.indexOf(requestedFilter) !== -1 ? requestedFilter : 'pending';
     var searchTerm   = '';
+    var noMsgText    = document.getElementById('noResultsText');
+
+    function syncActiveTab() {
+        document.querySelectorAll('.filter-tab').forEach(function (tab) {
+            tab.classList.toggle('active', tab.dataset.filter === activeFilter);
+        });
+    }
 
     function applyFilters() {
         var visible = [];
@@ -416,6 +402,11 @@
         // Toggle empty state
         if (noMsg && cardTable) {
             if (visible.length === 0 && rows.length > 0) {
+                if (noMsgText) {
+                    noMsgText.textContent = (!searchTerm && activeFilter === 'pending')
+                        ? 'No pending clients.'
+                        : 'No clients match your filter.';
+                }
                 noMsg.classList.remove('d-none');
                 cardTable.classList.add('d-none');
             } else {
@@ -427,12 +418,14 @@
 
     document.querySelectorAll('.filter-tab').forEach(function (tab) {
         tab.addEventListener('click', function () {
-            document.querySelectorAll('.filter-tab').forEach(function (t) { t.classList.remove('active'); });
-            this.classList.add('active');
             activeFilter = this.dataset.filter;
+            syncActiveTab();
             applyFilters();
         });
     });
+
+    syncActiveTab();
+    applyFilters();
 
     if (searchInput) {
         searchInput.addEventListener('input', function () {

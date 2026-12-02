@@ -4,91 +4,22 @@
 
 {% block content %}
 <div class="client-dash">
-    <section class="dash-hero mb-4">
-        <div class="row g-4 align-items-center position-relative">
-            <div class="col-lg-8">
-                <p class="dash-kicker mb-2">Welcome back, {{ user.username }}</p>
-                <h1 class="dash-title mb-3">Good to see you, {{ user.username }}.</h1>
-                <p class="dash-subtitle mb-0">
-                    Track your assigned systems, stay ahead of spare replacement dates, and contact support from one screen.
-                </p>
+    <section class="dash-hero mb-3">
+        <div class="dashboard-heading position-relative z-1">
+            <div>
+            <h1 class="dash-title mb-2">My Dashboard</h1>
+            <p class="dash-subtitle mb-0">Welcome, {{ user.get_full_name|default:user.username }}.</p>
             </div>
-            <div class="col-lg-4">
-                <div class="hero-metrics">
-                    <div class="hero-metric">
-                        <span class="metric-label">Active Systems</span>
-                        <span class="metric-value">{{ products|length }}</span>
-                    </div>
-                    <div class="hero-metric">
-                        <span class="metric-label">Open Alerts</span>
-                        <span class="metric-value">{{ spare_alerts|length }}</span>
-                    </div>
-                    <div class="hero-metric">
-                        <span class="metric-label">Next Due Date</span>
-                        <span class="metric-value">
-                            {% if spare_alerts %}
-                                {{ spare_alerts.0.due_date|date:"M d" }}
-                            {% else %}
-                                None
-                            {% endif %}
-                        </span>
-                    </div>
-                    <div class="hero-metric">
-                        <span class="metric-label">Support Line</span>
-                        <span class="metric-value">{{ support_phone }}</span>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </section>
-
-    <section class="row g-3 mb-4 dash-fade-row">
-        <div class="col-sm-6 col-xl-3">
-            <article class="stat-tile">
-                <div class="stat-icon stat-icon-primary">
-                    <i class="fas fa-cube"></i>
-                </div>
-                <p class="stat-label mb-1">Assigned Products</p>
-                <h2 class="stat-value mb-0">{{ products|length }}</h2>
-            </article>
-        </div>
-        <div class="col-sm-6 col-xl-3">
-            <article class="stat-tile">
-                <div class="stat-icon stat-icon-warning">
-                    <i class="fas fa-bell"></i>
-                </div>
-                <p class="stat-label mb-1">Maintenance Alerts</p>
-                <h2 class="stat-value mb-0">{{ spare_alerts|length }}</h2>
-            </article>
-        </div>
-        <div class="col-sm-6 col-xl-3">
-            <article class="stat-tile">
-                <div class="stat-icon stat-icon-success">
-                    <i class="fas fa-calendar-check"></i>
-                </div>
-                <p class="stat-label mb-1">Closest Alert</p>
-                <h2 class="stat-value mb-0">
-                    {% if spare_alerts %}
-                        {{ spare_alerts.0.days_left }}d
-                    {% else %}
-                        0d
-                    {% endif %}
-                </h2>
-            </article>
-        </div>
-        <div class="col-sm-6 col-xl-3">
-            <article class="stat-tile">
-                <div class="stat-icon stat-icon-info">
-                    <i class="fas fa-headset"></i>
-                </div>
-                <p class="stat-label mb-1">Support Contact</p>
-                <h2 class="stat-value mb-0">{{ support_phone }}</h2>
-            </article>
+            <nav class="d-flex flex-wrap gap-2" aria-label="Dashboard sections">
+                {% if spare_alerts %}<a class="btn btn-light btn-sm" href="#maintenance-alerts">Maintenance alerts</a>{% endif %}
+                <a class="btn btn-outline-light btn-sm" href="#assigned-products">My systems</a>
+                <a class="btn btn-outline-light btn-sm" href="#dashboard-support">Support</a>
+            </nav>
         </div>
     </section>
 
     {% if spare_alerts %}
-        <section class="dash-panel mb-4">
+        <section class="dash-panel mb-3" id="maintenance-alerts">
             <div class="panel-head">
                 <div>
                     <h2 class="panel-title mb-1">Maintenance Alerts</h2>
@@ -96,9 +27,6 @@
                         Upcoming and overdue spare changes for your active systems.
                     </p>
                 </div>
-                <a href="{% url 'notifications_list' %}" class="btn btn-outline-primary btn-sm panel-link">
-                    <i class="fas fa-list me-1"></i>All Alerts
-                </a>
             </div>
             <div class="row g-3 dash-fade-row">
                 {% for alert in spare_alerts|slice:":8" %}
@@ -156,7 +84,7 @@
     {% endif %}
 
     {% if products %}
-        <section class="dash-panel mb-4">
+        <section class="dash-panel mb-3" id="assigned-products">
             <div class="panel-head">
                 <div>
                     <h2 class="panel-title mb-1">Assigned Products</h2>
@@ -179,24 +107,14 @@
                                 {% else %}
                                     <img src="{{ company_logo }}" alt="{{ client_product.product_display_name }}" style="object-fit: contain; background: #fff;">
                                 {% endif %}
-                                <span class="product-status">
-                                    <i class="fas fa-circle"></i>Active
-                                </span>
                             </div>
                             <div class="product-body">
                                 <h3 class="product-title mb-1">{{ client_product.assignment_display_name }}</h3>
-                                {% if client_product.variant_id %}
-                                    <div class="small text-muted mb-2">{{ client_product.variant.name }}</div>
-                                {% endif %}
                                 {% if client_product.serial_number %}
                                     <div class="small text-muted mb-2">Serial: {{ client_product.serial_number }}</div>
                                 {% endif %}
-                                <p class="product-description mb-0">
-                                    {{ client_product.product.description|default:"No description available."|truncatechars:140 }}
-                                </p>
                                 <div class="product-meta">
-                                    <span><i class="fas fa-calendar-plus me-1"></i>{{ client_product.assigned_date|date:"M d, Y" }}</span>
-                                    <span><i class="fas fa-clock me-1"></i>{{ client_product.assigned_date|timesince }}</span>
+                                    <span><i class="fas fa-calendar-plus me-1" aria-hidden="true"></i>Assigned {{ client_product.assigned_date|date:"M d, Y" }}</span>
                                 </div>
                                 {% if client_product.has_warranty %}
                                     <div class="product-warranty {% if not client_product.is_warranty_active %}product-warranty-expired{% endif %}">
@@ -208,8 +126,7 @@
                                             <strong>{{ client_product.warranty_period_label }}</strong>
                                         </div>
                                         <div class="warranty-dates">
-                                            <span>From {{ client_product.warranty_start_date|date:"M d, Y" }}</span>
-                                            <span>Until {{ client_product.warranty_end_date|date:"M d, Y" }}</span>
+                                            {% if client_product.warranty_end_date %}<span>Until {{ client_product.warranty_end_date|date:"M d, Y" }}</span>{% endif %}
                                         </div>
                                     </div>
                                 {% endif %}
@@ -223,96 +140,34 @@
             </div>
         </section>
     {% else %}
-        <section class="dash-panel mb-4 empty-panel">
+        <section class="dash-panel mb-3 empty-panel" id="assigned-products">
             <div class="text-center">
                 <div class="empty-icon mx-auto mb-3">
                     <img src="{{ company_logo }}" alt="PureH2O">
                 </div>
                 <h2 class="panel-title mb-2">No Product Assigned Yet</h2>
-                <p class="panel-subtitle mb-4">
-                    Your profile is ready. An admin will assign your water system soon.
+                <p class="panel-subtitle mb-0">
+                    Your water system will appear here once it’s linked to your account.
                 </p>
-                <div class="row g-3 mb-4 text-start">
-                    <div class="col-md-4">
-                        <div class="empty-step">
-                            <h3>1. Account Ready</h3>
-                            <p>Your profile and contact details are active.</p>
-                        </div>
-                    </div>
-                    <div class="col-md-4">
-                        <div class="empty-step">
-                            <h3>2. Waiting Assignment</h3>
-                            <p>An admin links your purifier to this account.</p>
-                        </div>
-                    </div>
-                    <div class="col-md-4">
-                        <div class="empty-step">
-                            <h3>3. Maintenance Live</h3>
-                            <p>Dashboard updates with schedule and reminders.</p>
-                        </div>
-                    </div>
-                </div>
-                <a href="{% url 'contact_us' %}" class="btn btn-primary">
-                    <i class="fas fa-phone me-1"></i>Contact Support
-                </a>
             </div>
         </section>
     {% endif %}
 
-    <section class="dash-panel mb-2">
-        <div class="panel-head">
-            <div>
-                <h2 class="panel-title mb-1">Quick Support Actions</h2>
-                <p class="panel-subtitle mb-0">Need help now? Reach the support team in one click.</p>
-            </div>
-        </div>
-        <div class="row g-3 dash-fade-row">
-            <div class="col-md-6 col-xl-3">
-                <div class="action-card">
-                    <div class="action-icon action-icon-call"><i class="fas fa-phone"></i></div>
-                    <h3>Call Support</h3>
-                    <p>Immediate help from the service team.</p>
-                    <button type="button" class="btn btn-success w-100" onclick="callSupport('{{ support_phone|escapejs }}', 'client_dashboard')">
-                        <i class="fas fa-phone me-1"></i>Call {{ support_phone }}
-                    </button>
-                </div>
-            </div>
-            <div class="col-md-6 col-xl-3">
-                <div class="action-card">
-                    <div class="action-icon action-icon-contact"><i class="fab fa-android"></i></div>
-                    <h3>Android App</h3>
-                    <p>Install the mobile app on your Android phone.</p>
-                    {% if android_apk_available %}
-                        <a href="{% url 'android_app_download' %}" class="btn btn-primary w-100">
-                            <i class="fas fa-download me-1"></i>Download APK
-                        </a>
-                    {% else %}
-                        <button type="button" class="btn btn-outline-secondary w-100" disabled>
-                            <i class="fas fa-download me-1"></i>App Not Uploaded
-                        </button>
-                    {% endif %}
-                </div>
-            </div>
-            <div class="col-md-6 col-xl-3">
-                <div class="action-card">
-                    <div class="action-icon action-icon-contact"><i class="fas fa-envelope"></i></div>
-                    <h3>Email Support</h3>
-                    <p>Send a detailed issue report to the support team.</p>
-                    <a href="mailto:{{ support_email }}" class="btn btn-outline-secondary w-100">
-                        <i class="fas fa-envelope me-1"></i>Email {{ support_email }}
-                    </a>
-                </div>
-            </div>
-            <div class="col-md-6 col-xl-3">
-                <div class="action-card">
-                    <div class="action-icon action-icon-contact"><i class="fas fa-envelope-open-text"></i></div>
-                    <h3>Open Contact Page</h3>
-                    <p>See all support channels and office details.</p>
-                    <a href="{% url 'contact_us' %}" class="btn btn-outline-primary w-100">
-                        <i class="fas fa-arrow-up-right-from-square me-1"></i>Contact Us
-                    </a>
-                </div>
-            </div>
+    <section class="dash-panel mb-2" id="dashboard-support" aria-labelledby="dashboard-support-title">
+        <h2 class="panel-title mb-3" id="dashboard-support-title">Support &amp; Android app</h2>
+        <div class="d-flex flex-wrap gap-2">
+            <button type="button" class="btn btn-success" onclick="callSupport('{{ support_phone|escapejs }}', 'client_dashboard')">
+                <i class="fas fa-phone me-1" aria-hidden="true"></i>Call support
+            </button>
+            <a href="mailto:{{ support_email }}" class="btn btn-outline-secondary">Email support</a>
+            <a href="{% url 'contact_us' %}" class="btn btn-outline-primary">Contact details</a>
+            {% if android_apk_available %}
+                <a href="{% url 'android_app_download' %}" class="btn btn-outline-primary">
+                    <i class="fas fa-download me-1" aria-hidden="true"></i>Download Android app
+                </a>
+            {% else %}
+                <span class="small text-muted align-self-center">Android download unavailable</span>
+            {% endif %}
         </div>
     </section>
 </div>
@@ -385,7 +240,7 @@ function callSupport(phoneNumber, sourceScreen) {
     position: relative;
     overflow: hidden;
     border-radius: 26px;
-    padding: 2rem;
+    padding: clamp(1.25rem, 3vw, 2rem);
     background:
         radial-gradient(circle at 12% 20%, rgba(255, 255, 255, 0.2), transparent 42%),
         radial-gradient(circle at 80% 20%, rgba(255, 255, 255, 0.14), transparent 40%),
@@ -393,6 +248,8 @@ function callSupport(phoneNumber, sourceScreen) {
     color: #fff;
     box-shadow: var(--dash-shadow);
 }
+
+.client-dash section[id] { scroll-margin-top: 6rem; }
 
 .dash-hero::after {
     content: '';
@@ -405,13 +262,6 @@ function callSupport(phoneNumber, sourceScreen) {
     background: rgba(255, 255, 255, 0.12);
 }
 
-.dash-kicker {
-    text-transform: uppercase;
-    letter-spacing: 0.12em;
-    font-size: 0.75rem;
-    font-weight: 700;
-    opacity: 0.85;
-}
 
 .dash-title {
     font-size: clamp(1.6rem, 3.3vw, 2.4rem);
@@ -424,35 +274,9 @@ function callSupport(phoneNumber, sourceScreen) {
     opacity: 0.95;
 }
 
-.hero-metrics {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.7rem;
-    position: relative;
-    z-index: 2;
-}
 
-.hero-metric {
-    background: rgba(255, 255, 255, 0.16);
-    border: 1px solid rgba(255, 255, 255, 0.28);
-    border-radius: 14px;
-    padding: 0.7rem 0.75rem;
-    backdrop-filter: blur(2px);
-}
 
-.metric-label {
-    display: block;
-    font-size: 0.72rem;
-    opacity: 0.85;
-    margin-bottom: 0.2rem;
-}
 
-.metric-value {
-    display: block;
-    font-size: 1.02rem;
-    font-weight: 700;
-    word-break: break-word;
-}
 
 .stat-tile {
     height: 100%;
@@ -685,24 +509,7 @@ function callSupport(phoneNumber, sourceScreen) {
     object-fit: cover;
 }
 
-.product-status {
-    position: absolute;
-    top: 10px;
-    right: 10px;
-    display: inline-flex;
-    align-items: center;
-    gap: 0.35rem;
-    padding: 0.35rem 0.65rem;
-    border-radius: 999px;
-    background: rgba(8, 133, 81, 0.95);
-    color: #fff;
-    font-size: 0.74rem;
-    font-weight: 700;
-}
 
-.product-status i {
-    font-size: 0.4rem;
-}
 
 .product-body {
     flex: 1;
@@ -717,12 +524,6 @@ function callSupport(phoneNumber, sourceScreen) {
     color: var(--dash-ink);
 }
 
-.product-description {
-    color: var(--dash-muted);
-    font-size: 0.9rem;
-    line-height: 1.45;
-    min-height: 2.7rem;
-}
 
 .product-meta {
     display: flex;
@@ -790,64 +591,14 @@ function callSupport(phoneNumber, sourceScreen) {
     object-fit: contain;
 }
 
-.empty-step {
-    height: 100%;
-    border: 1px solid var(--dash-border);
-    border-radius: 14px;
-    padding: 0.9rem;
-    background: #fff;
-}
 
-.empty-step h3 {
-    font-size: 0.98rem;
-    margin-bottom: 0.45rem;
-}
 
-.empty-step p {
-    margin: 0;
-    color: var(--dash-muted);
-    font-size: 0.85rem;
-}
 
-.action-card {
-    height: 100%;
-    border: 1px solid var(--dash-border);
-    border-radius: 16px;
-    padding: 1rem;
-    background: #fbfdff;
-}
 
-.action-card h3 {
-    font-size: 1.05rem;
-    margin-bottom: 0.35rem;
-}
 
-.action-card p {
-    color: var(--dash-muted);
-    margin-bottom: 0.9rem;
-    font-size: 0.88rem;
-}
 
-.action-icon {
-    width: 2.4rem;
-    height: 2.4rem;
-    border-radius: 11px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    margin-bottom: 0.8rem;
-    font-size: 1rem;
-}
 
-.action-icon-call {
-    background: rgba(31, 157, 106, 0.16);
-    color: var(--dash-success);
-}
 
-.action-icon-contact {
-    background: rgba(14, 116, 144, 0.16);
-    color: var(--dash-primary);
-}
 
 .dash-fade-row > * {
     opacity: 0;
@@ -895,9 +646,6 @@ function callSupport(phoneNumber, sourceScreen) {
         padding: 1.4rem;
     }
 
-    .hero-metrics {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
 }
 
 @media (max-width: 767.98px) {
@@ -919,9 +667,6 @@ function callSupport(phoneNumber, sourceScreen) {
         font-size: 1.7rem;
     }
 
-    .hero-metrics {
-        grid-template-columns: 1fr;
-    }
 
     .stat-value {
         font-size: 1.3rem;

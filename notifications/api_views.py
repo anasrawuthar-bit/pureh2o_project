@@ -11,7 +11,8 @@ class NotificationViewSet(viewsets.ModelViewSet):
     permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
-        sync_spare_notifications_for_user(self.request.user)
+        # Avoid re-blasting FCM push notifications while the user is actively viewing/polling the API.
+        sync_spare_notifications_for_user(self.request.user, dispatch_push=False)
         return Notification.objects.filter(user=self.request.user).order_by('-created_at')
 
     @action(detail=True, methods=['post'])

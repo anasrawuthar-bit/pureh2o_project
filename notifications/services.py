@@ -226,7 +226,7 @@ def _send_due_whatsapp_reminders(alerts, lead_days, notifications_by_key):
         delivery.save()
 
 
-def sync_spare_notifications_for_user(user, due_soon_days=None):
+def sync_spare_notifications_for_user(user, due_soon_days=None, *, dispatch_push=True):
     if not getattr(user, 'is_authenticated', False):
         return
 
@@ -246,7 +246,7 @@ def sync_spare_notifications_for_user(user, due_soon_days=None):
         Notification.objects.filter(user=recipient, dedupe_key__startswith='spare:')
         .values_list('dedupe_key', flat=True)
     )
-    new_notifications = []
+    created_ids = []
 
     for alert in alerts:
         if alert['status'] == 'upcoming':
@@ -270,31 +270,28 @@ def sync_spare_notifications_for_user(user, due_soon_days=None):
             ).update(redirect_url=redirect_url)
             continue
         existing_keys.add(dedupe_key)
-        new_notifications.append(
-            Notification(
-                user=recipient,
-                dedupe_key=dedupe_key,
-                title=title,
-                message=message,
-                notification_type='spare_change',
-                redirect_url=redirect_url,
-            )
+        notif, was_created = Notification.objects.get_or_create(
+            user=recipient,
+            dedupe_key=dedupe_key,
+            defaults={
+                'title': title,
+                'message': message,
+                'notification_type': 'spare_change',
+                'redirect_url': redirect_url,
+            },
         )
+        if was_created:
+            created_ids.append(notif.id)
 
-    if new_notifications:
-        Notification.objects.bulk_create(new_notifications)
-        if not is_admin:
-            from .push import deliver_pending_push_notifications, prepare_push_deliveries
+    if created_ids and not is_admin:
+        from .push import deliver_pending_push_notifications, prepare_push_deliveries
 
-            created_notifications = list(
-                Notification.objects.select_related('user').filter(
-                    user=recipient,
-                    dedupe_key__in=[item.dedupe_key for item in new_notifications],
-                )
-            )
-            created_push_count = prepare_push_deliveries(created_notifications)
-            if created_push_count:
-                deliver_pending_push_notifications()
+        created_notifications = list(
+            Notification.objects.select_related('user').filter(id__in=created_ids)
+        )
+        created_push_count = prepare_push_deliveries(created_notifications)
+        if created_push_count and dispatch_push:
+            deliver_pending_push_notifications(include_failed=False)
 
     if not is_admin:
         notifications_by_key = {

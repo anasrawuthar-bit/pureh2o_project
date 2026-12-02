@@ -1,5 +1,4 @@
 from django.db.utils import OperationalError, ProgrammingError
-from django.urls import reverse
 from .support_utils import get_support_contact_data
 
 
@@ -12,7 +11,7 @@ def support_contact(request):
             'support_phone_optional': '',
             'support_email': 'support@pureh2o.com',
             'support_address': 'Address not available.',
-            'company_logo': 'https://image.gihostings.com/i/9f90630640536383.png',
+            'company_logo': '/static/website/img/logo.png',
             'company_name': 'Pure H2O',
             'support_admin_username': 'Admin Support',
             'support_admin_phone': '0000000000',
@@ -28,11 +27,10 @@ def support_contact(request):
             from notifications.services import sync_spare_notifications_for_user
             from .models import User
 
-            sync_spare_notifications_for_user(request.user)
+            sync_spare_notifications_for_user(request.user, dispatch_push=False)
             notification_qs = Notification.objects.filter(user=request.user).order_by('-created_at')
             unread_notification_count = notification_qs.filter(is_read=False).count()
-            header_notifications = list(notification_qs[:5])
-            notifications_list_url = reverse('notifications_list')
+            header_notifications = list(notification_qs[:25])
             notifications_to_update = []
             company_name = support_data.get('company_name', 'Pure H2O')
             for notification in header_notifications:
@@ -41,9 +39,9 @@ def support_contact(request):
                     getattr(notification, 'resolved_redirect_url', '') or ''
                 ).strip()
                 if (
-                    not notification.redirect_url
+                    (not notification.redirect_url or notification.redirect_url == '/app/notifications/')
                     and resolved_redirect_url
-                    and resolved_redirect_url != notifications_list_url
+                    and resolved_redirect_url != '/app/notifications/'
                 ):
                     notification.redirect_url = resolved_redirect_url
                     notifications_to_update.append(notification)

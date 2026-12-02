@@ -1,6 +1,9 @@
 from datetime import date, timedelta
 import json
+from unittest.mock import patch
 
+import requests
+from django.contrib.messages import get_messages
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.http import QueryDict
 from django.test import Client as DjangoClient
@@ -10,7 +13,7 @@ from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 from rest_framework.test import APIClient
 
-from accounts.models import User
+from accounts.models import SupportSettings, User
 from notifications.models import Notification
 from notifications.redirects import (
     build_admin_edit_client_url,
@@ -620,34 +623,31 @@ class SpareScheduleApiTests(TestCase):
             format='json',
         )
         self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.data['message'],
+            'Spare marked as replaced. Next due date moved forward.',
+        )
 
         schedule = ClientSpareSchedule.objects.get(
             client_product=self.assignment,
             spare=self.spare,
         )
-        self.assertIsNone(schedule.next_due_date)
-        self.assertEqual(schedule.client_response, 'accepted')
-        self.assertEqual(schedule.response_note, 'Technician/Company')
-        self.assertIsNotNone(schedule.responded_at)
+        expected_due = timezone.now().date() + timedelta(days=self.spare.duration_days)
+        self.assertEqual(schedule.next_due_date, expected_due)
+        self.assertEqual(schedule.client_response, 'pending')
 
         self.assertTrue(
             SpareHistory.objects.filter(
                 client_product=self.assignment,
                 spare=self.spare,
-                action='pending',
-            ).exists()
-        )
-        self.assertTrue(
-            Notification.objects.filter(
-                user=self.admin,
-                notification_type='spare_change',
-                title='Spare Replacement Approval Needed',
+                action='accepted',
+                note='Technician/Company',
             ).exists()
         )
         admin_notification = Notification.objects.filter(
             user=self.admin,
             notification_type='spare_change',
-            title='Spare Replacement Approval Needed',
+            title='Spare Replaced by Customer',
         ).first()
         self.assertIsNotNone(admin_notification)
         self.assertEqual(
@@ -655,8 +655,13 @@ class SpareScheduleApiTests(TestCase):
             build_admin_edit_client_url(
                 client_id=self.client_user.id,
                 assignment_id=self.assignment.id,
-                maintenance_filter='approval_pending',
             ),
+        )
+        self.assertFalse(
+            Notification.objects.filter(
+                user=self.client_user,
+                notification_type='spare_change',
+            ).exists()
         )
 
     def test_client_redo_updates_existing_approval_request(self):
@@ -676,38 +681,22 @@ class SpareScheduleApiTests(TestCase):
         self.assertEqual(second_response.status_code, 200)
         self.assertEqual(
             second_response.data['message'],
-            'Replacement request updated. Awaiting admin approval.',
+            'Spare marked as replaced. Next due date moved forward.',
         )
 
         schedule = ClientSpareSchedule.objects.get(
             client_product=self.assignment,
             spare=self.spare,
         )
-        self.assertEqual(schedule.client_response, 'accepted')
-        self.assertEqual(schedule.response_note, 'Updated technician note')
+        self.assertEqual(schedule.client_response, 'pending')
         self.assertEqual(
             SpareHistory.objects.filter(
                 client_product=self.assignment,
                 spare=self.spare,
-                action='pending',
+                action='accepted',
             ).count(),
-            1,
+            2,
         )
-        self.assertEqual(
-            SpareHistory.objects.get(
-                client_product=self.assignment,
-                spare=self.spare,
-                action='pending',
-            ).note,
-            'Updated technician note',
-        )
-        notifications = Notification.objects.filter(
-            user=self.admin,
-            notification_type='spare_change',
-            title='Spare Replacement Approval Needed',
-        )
-        self.assertEqual(notifications.count(), 1)
-        self.assertIn('Updated technician note', notifications.get().message)
 
     def test_admin_api_accept_requires_technician_name(self):
         self.api_client.force_authenticate(user=self.admin)
@@ -739,8 +728,24 @@ class SpareScheduleApiTests(TestCase):
             client_product=self.assignment,
             spare=self.spare,
         )
-        self.assertEqual(schedule.client_response, 'accepted')
-        self.assertIsNone(schedule.next_due_date)
+        self.assertEqual(schedule.client_response, 'pending')
+        self.assertEqual(
+            schedule.next_due_date,
+            timezone.now().date() + timedelta(days=self.spare.duration_days),
+        )
+        self.assertFalse(
+            Notification.objects.filter(
+                user=self.client_user,
+                notification_type='spare_change',
+            ).exists()
+        )
+        self.assertTrue(
+            Notification.objects.filter(
+                user=self.admin,
+                notification_type='spare_change',
+                title='Spare Replaced by Customer',
+            ).exists()
+        )
 
     def test_client_web_redo_updates_existing_approval_request(self):
         url = f'/products/client-product/{self.assignment.id}/spare/{self.spare.id}/respond/'
@@ -760,23 +765,22 @@ class SpareScheduleApiTests(TestCase):
             client_product=self.assignment,
             spare=self.spare,
         )
-        self.assertEqual(schedule.client_response, 'accepted')
-        self.assertEqual(schedule.response_note, 'Updated technician note')
+        self.assertEqual(schedule.client_response, 'pending')
         self.assertEqual(
             SpareHistory.objects.filter(
                 client_product=self.assignment,
                 spare=self.spare,
-                action='pending',
+                action='accepted',
             ).count(),
-            1,
+            2,
         )
         notifications = Notification.objects.filter(
             user=self.admin,
             notification_type='spare_change',
-            title='Spare Replacement Approval Needed',
+            title='Spare Replaced by Customer',
         )
-        self.assertEqual(notifications.count(), 1)
-        self.assertIn('Updated technician note', notifications.get().message)
+        self.assertEqual(notifications.count(), 2)
+        self.assertIn('Updated technician note', notifications.order_by('-created_at').first().message)
 
     def test_client_api_accept_requires_technician_or_company_name(self):
         self.api_client.force_authenticate(user=self.client_user)
@@ -849,13 +853,13 @@ class SpareScheduleApiTests(TestCase):
             Notification.objects.filter(
                 user=self.client_user,
                 notification_type='spare_change',
-                title='Spare Replacement Approved',
+                title='Spare Replaced',
             ).exists()
         )
         client_notification = Notification.objects.filter(
             user=self.client_user,
             notification_type='spare_change',
-            title='Spare Replacement Approved',
+            title='Spare Replaced',
         ).first()
         self.assertIsNotNone(client_notification)
         self.assertEqual(
@@ -915,6 +919,73 @@ class SpareScheduleApiTests(TestCase):
             ).exists()
         )
 
+    @patch('accounts.whatsapp_bridge.ensure_bridge_running', return_value=False)
+    @patch(
+        'accounts.whatsapp_bridge.requests.request',
+        side_effect=requests.ConnectionError(
+            "HTTPConnectionPool(host='127.0.0.1', port=3001): Max retries exceeded "
+            "(Caused by NewConnectionError('[WinError 10061] Connection refused'))"
+        ),
+    )
+    def test_client_web_mark_replaced_hides_whatsapp_bridge_errors(self, mock_request, mock_autostart):
+        self.client_user.phone = '+919876543210'
+        self.client_user.save(update_fields=['phone'])
+        SupportSettings.objects.update_or_create(
+            id=1,
+            defaults={
+                'whatsapp_messages_enabled': True,
+                'whatsapp_replacement_messages_enabled': True,
+            },
+        )
+
+        response = self.web_client.post(
+            f'/products/client-product/{self.assignment.id}/spare/{self.spare.id}/respond/',
+            {'action': 'accept', 'note': 'Technician: Self'},
+            follow=True,
+        )
+
+        self.assertEqual(response.status_code, 200)
+        queued_messages = list(get_messages(response.wsgi_request))
+        self.assertEqual([msg.message for msg in queued_messages], [f'{self.spare.name} marked as replaced.'])
+        self.assertEqual(len(mock_request.call_args_list), 1)
+        for forbidden in ('WhatsApp', '127.0.0.1', 'HTTPConnectionPool', 'npm start', 'WinError', 'was not sent'):
+            self.assertNotContains(response, forbidden)
+
+    @patch('accounts.whatsapp_bridge.ensure_bridge_running', return_value=False)
+    @patch(
+        'accounts.whatsapp_bridge.requests.request',
+        side_effect=requests.ConnectionError(
+            "HTTPConnectionPool(host='127.0.0.1', port=3001): Max retries exceeded "
+            "(Caused by NewConnectionError('[WinError 10061] Connection refused'))"
+        ),
+    )
+    def test_admin_web_mark_replaced_shows_clean_whatsapp_warning_reason(self, mock_request, mock_autostart):
+        self.client_user.phone = '+919876543210'
+        self.client_user.save(update_fields=['phone'])
+        SupportSettings.objects.update_or_create(
+            id=1,
+            defaults={
+                'whatsapp_messages_enabled': True,
+                'whatsapp_replacement_messages_enabled': True,
+            },
+        )
+
+        response = self.admin_web_client.post(
+            f'/products/client-product/{self.assignment.id}/spare/{self.spare.id}/respond/',
+            {'action': 'accept', 'note': 'Technician: ashif'},
+            follow=True,
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, f'{self.spare.name} marked as replaced.')
+        self.assertContains(
+            response,
+            f'{self.spare.name} replacement was saved, but the WhatsApp notification could not be sent. '
+            'Reason: WhatsApp service is offline or unreachable. Open WhatsApp Hub to reconnect it.',
+        )
+        for forbidden in ('127.0.0.1', 'HTTPConnectionPool', 'cd whatsapp_bridge', 'npm start', 'WinError'):
+            self.assertNotContains(response, forbidden)
+
     def test_client_api_mark_replaced_within_replacement_window_is_allowed(self):
         ClientSpareSchedule.objects.create(
             client_product=self.assignment,
@@ -934,7 +1005,11 @@ class SpareScheduleApiTests(TestCase):
             client_product=self.assignment,
             spare=self.spare,
         )
-        self.assertEqual(schedule.client_response, 'accepted')
+        self.assertEqual(schedule.client_response, 'pending')
+        self.assertEqual(
+            schedule.next_due_date,
+            timezone.now().date() + timedelta(days=self.spare.duration_days),
+        )
 
     def test_client_api_mark_replaced_before_replacement_window_is_blocked(self):
         ClientSpareSchedule.objects.create(
@@ -1059,12 +1134,12 @@ class ProductSpareLibraryTests(TestCase):
         self.assertEqual(template.duration_days, 45)
 
     def test_all_products_page_uses_consistent_english_helper_copy(self):
-        response = self.web_client.get('/products/all/')
+        response = self.web_client.get('/products/all/?tab=spares')
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(
             response,
-            'Create reusable spare items in the admin panel, then attach them while adding or editing purifier machines.',
+            'Create Reusable Spare Items',
         )
         self.assertContains(
             response,
@@ -1200,7 +1275,7 @@ class ProductSpareLibraryTests(TestCase):
             duration_days=30,
         )
 
-        response = self.web_client.get('/products/all/')
+        response = self.web_client.get('/products/all/?tab=spares')
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(
@@ -1228,27 +1303,74 @@ class ProductSpareLibraryTests(TestCase):
         self.assertFalse(SpareTemplate.objects.filter(id=template.id).exists())
         self.assertContains(response, 'Unused Filter deleted from the spare library.')
 
-    def test_add_product_page_uses_consistent_english_helper_copy(self):
+    def test_add_product_page_uses_compact_roadmap_wizard(self):
         response = self.web_client.get('/products/add/')
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(
+        self.assertContains(response, 'Preliminary Info')
+        self.assertContains(response, 'Spares')
+        self.assertContains(response, 'Machine Photos')
+        self.assertContains(response, 'Covered Parts')
+        self.assertContains(response, 'data-step-panel="0"', html=False)
+        self.assertContains(response, 'data-step-panel="1" class="d-none" hidden', html=False)
+        self.assertContains(response, 'data-step-panel="2" class="d-none" hidden', html=False)
+        self.assertContains(response, 'data-step-panel="3" class="d-none" hidden', html=False)
+        self.assertNotContains(response, 'Admin side-il machine details save')
+        self.assertNotContains(
             response,
             'Save machine details, choose reusable spare items from the library, and create new spares on this same screen when needed.',
         )
-        self.assertContains(
-            response,
-            'Save the machine model name and a short description. Photos are added below in Color / Photo cards.',
+
+    def test_add_product_opens_variant_step_when_variant_photo_missing(self):
+        response = self.web_client.post(
+            '/products/add/',
+            {
+                'name': 'Missing Photo Purifier',
+                'description': 'Variant error should land on step 3',
+                'variant_key': ['white-row'],
+                'variant_name': ['White'],
+                'variant_is_active': ['white-row'],
+            },
         )
-        self.assertContains(
-            response,
-            'Create spare items with a number and unit, or select any existing library item',
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'showStep(2, true);')
+        self.assertContains(response, 'Add a photo for &quot;White&quot;.')
+
+    def test_add_product_page_lists_previously_added_covered_parts(self):
+        older = Product.objects.create(name='Older Machine', description='Old model')
+        newer = Product.objects.create(name='Newer Machine', description='New model')
+        ProductWarrantyComponent.objects.create(
+            product=older,
+            name='Booster Pump',
+            warranty_period_value=1,
+            warranty_period_unit='years',
+            include_by_default=True,
         )
-        self.assertContains(
-            response,
-            'The spare library is empty. Add a spare name and duration above to create your first reusable spare.',
+        ProductWarrantyComponent.objects.create(
+            product=newer,
+            name='Booster Pump',
+            warranty_period_value=18,
+            warranty_period_unit='months',
+            include_by_default=False,
         )
-        self.assertNotContains(response, 'Admin side-il machine details save')
+        ProductWarrantyComponent.objects.create(
+            product=newer,
+            name='UV Lamp',
+            warranty_period_value=2,
+            warranty_period_unit='years',
+            include_by_default=True,
+        )
+
+        response = self.web_client.get('/products/add/')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'id="warrantyPresetPool"', html=False)
+        self.assertContains(response, 'data-part-name="Booster Pump"', html=False)
+        self.assertContains(response, 'data-period-value="18"', html=False)
+        self.assertContains(response, 'data-period-unit="months"', html=False)
+        self.assertContains(response, 'data-part-name="UV Lamp"', html=False)
+        self.assertEqual(len(response.context['reusable_warranty_components']), 2)
 
     def test_add_product_page_starts_with_one_blank_variant_and_add_card(self):
         response = self.web_client.get('/products/add/')
@@ -1257,6 +1379,8 @@ class ProductSpareLibraryTests(TestCase):
         self.assertContains(response, 'name="variant_key" value="new-1"', html=False)
         self.assertContains(response, 'product-variant-add-card')
         self.assertContains(response, 'Add another color')
+        self.assertContains(response, 'variant-photo-edit-btn')
+        self.assertContains(response, 'fa-pen')
         self.assertNotContains(response, 'data-variant-image-input required', html=False)
 
     def test_add_product_attaches_selected_and_new_spares(self):
@@ -1488,7 +1612,7 @@ class ProductSpareLibraryTests(TestCase):
             'A purifier machine named &quot;PureH2O Prime&quot; already exists.',
         )
 
-    def test_edit_product_page_uses_consistent_history_copy(self):
+    def test_edit_product_page_shows_roadmap_and_history_note(self):
         product = Product.objects.create(
             name='Edit Ready Product',
             description='For edit screen',
@@ -1498,14 +1622,9 @@ class ProductSpareLibraryTests(TestCase):
         response = self.web_client.get(f'/products/edit/{product.id}/')
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(
-            response,
-            'When you save edits, the selected library items stay synced with this product.',
-        )
-        self.assertContains(
-            response,
-            'If a spare has maintenance history, the system preserves it safely even after you unselect it.',
-        )
+        self.assertContains(response, 'Preliminary Info')
+        self.assertContains(response, 'Save Changes')
+        self.assertContains(response, 'History-backed spares stay preserved automatically.')
         self.assertNotContains(response, 'Edit save à´šàµ†à´¯àµà´¤')
 
     def test_delete_product_blocks_when_active_client_assignments_exist(self):

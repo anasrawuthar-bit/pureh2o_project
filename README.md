@@ -89,10 +89,12 @@ The same admin profile screen now also controls automatic WhatsApp spare-expiry 
 5. Receive notifications for spare changes
 
 ### Maintenance Notifications:
-Run this command daily to check for due maintenance:
+Schedule this command on the Django server so reminders are generated even when every phone is closed:
 ```bash
 python manage.py check_maintenance
 ```
+
+The command also retries pending and failed FCM deliveries even when there are no new reminders.
 
 ### WhatsApp Spare Expiry Setup
 1. Add Meta Cloud API credentials to `.env`:

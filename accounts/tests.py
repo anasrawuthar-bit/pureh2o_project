@@ -2,6 +2,7 @@ from datetime import date, timedelta
 import json
 from unittest.mock import Mock, patch
 
+import requests
 from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import IntegrityError
@@ -12,6 +13,7 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from accounts.models import (
+    AppRelease,
     ProfileChangeHistory,
     SupportCallLog,
     SupportSettings,
@@ -33,6 +35,8 @@ from products.models import (
     ProductWarrantyComponent,
     Spare,
     SpareHistory,
+    Technician,
+    ServiceRecord,
 )
 
 
@@ -303,6 +307,27 @@ class NotificationRedirectFlowTests(TestCase):
             ),
         )
 
+    def test_notifications_page_removed_and_header_bell_used_instead(self):
+        self.user.phone = '+915551112233'
+        self.user.address = 'Bell Dropdown Street'
+        self.user.save(update_fields=['phone', 'address'])
+        Notification.objects.create(
+            user=self.user,
+            title='Header Bell Alert',
+            message='Rendered inside the navbar bell dropdown.',
+            notification_type='support',
+        )
+
+        legacy_response = self.web_client.get('/app/notifications/')
+        self.assertEqual(legacy_response.status_code, 302)
+        self.assertEqual(legacy_response.url, reverse('dashboard'))
+
+        dashboard_response = self.web_client.get(reverse('client_dashboard'))
+        self.assertEqual(dashboard_response.status_code, 200)
+        self.assertContains(dashboard_response, 'Header Bell Alert')
+        self.assertNotContains(dashboard_response, 'View all notifications')
+        self.assertNotContains(dashboard_response, 'href="/app/notifications/"', html=False)
+
 
 class SignupPageTests(TestCase):
     def test_root_register_and_signup_alias_redirect_to_app_signup(self):
@@ -373,10 +398,11 @@ class PasswordResetFlowTests(TestCase):
         self.assertContains(response, '91XXXXXXXXXX')
         self.assertNotContains(response, '5554442233')
 
-    def test_login_page_hides_quick_reset_panel(self):
-        response = self.client.get('/login/')
+    def test_admin_login_page_hides_forgot_password_and_quick_reset(self):
+        response = self.client.get('/admin-login/')
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, 'Forgot password?')
+        self.assertNotContains(response, 'Forgot password?')
+        self.assertNotContains(response, '/password-reset/')
         self.assertNotContains(response, 'Need quick reset?')
 
 
@@ -454,7 +480,7 @@ class MobileLoginAndPhoneUniquenessTests(TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertEqual(response.url, '/dashboard/')
 
-    def test_api_login_rejects_mobile_number(self):
+    def test_api_login_accepts_mobile_number(self):
         response = self.api_client.post(
             '/api/auth/login/',
             {
@@ -463,8 +489,35 @@ class MobileLoginAndPhoneUniquenessTests(TestCase):
             },
             format='json',
         )
-        self.assertEqual(response.status_code, 400)
-        self.assertIn('username', response.data)
+        self.assertEqual(response.status_code, 200)
+
+    def test_api_customer_login_passwordless(self):
+        # Test passwordless login via /api/auth/customer-login/
+        response = self.api_client.post(
+            '/api/auth/customer-login/',
+            {'phone': '5551112222'},
+            format='json',
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('token', response.data)
+        self.assertEqual(response.data['user']['role'], 'client')
+
+        # Test passwordless login via legacy /api/auth/login/ with blank password
+        response2 = self.api_client.post(
+            '/api/auth/login/',
+            {'username': '5551112222', 'password': ''},
+            format='json',
+        )
+        self.assertEqual(response2.status_code, 200)
+        self.assertIn('token', response2.data)
+
+        # Test with phone field in /api/auth/login/
+        response3 = self.api_client.post(
+            '/api/auth/login/',
+            {'phone': '+1 (555) 111-2222'},
+            format='json',
+        )
+        self.assertEqual(response3.status_code, 200)
 
     def test_api_register_allows_client_without_email(self):
         response = self.api_client.post(
@@ -529,18 +582,22 @@ class MobileLoginAndPhoneUniquenessTests(TestCase):
         response = self.web_client.post(
             '/login/',
             {
-                'username': 'missing_user_123',
-                'password': 'testpass123',
+                'username': '9998887777',
             },
         )
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, 'Username, email, or mobile number was not found.')
+        self.assertContains(response, 'Customer mobile number was not found.')
 
-    def test_web_login_shows_password_incorrect_error(self):
+    def test_admin_web_login_shows_password_incorrect_error(self):
+        admin = User.objects.create_user(
+            username='admin_pass_test',
+            password='RealPassword#123',
+            role='admin',
+        )
         response = self.web_client.post(
-            '/login/',
+            '/admin-login/',
             {
-                'username': self.phone_owner.username,
+                'username': admin.username,
                 'password': 'wrong-password',
             },
         )
@@ -582,6 +639,7 @@ class LoginRateLimitSecurityTests(TestCase):
             email='rate_limit_user@example.com',
             password='SafePass#1234',
             role='client',
+            phone='+1 (555) 333-4444',
         )
         self.web_client = DjangoClient()
         self.api_client = APIClient()
@@ -618,8 +676,7 @@ class LoginRateLimitSecurityTests(TestCase):
             response = self.web_client.post(
                 '/login/',
                 {
-                    'username': self.user.username,
-                    'password': 'wrong-password',
+                    'username': '9990001111',
                 },
             )
             self.assertEqual(response.status_code, 200)
@@ -627,8 +684,7 @@ class LoginRateLimitSecurityTests(TestCase):
         locked_response = self.web_client.post(
             '/login/',
             {
-                'username': self.user.username,
-                'password': 'wrong-password',
+                'username': '9990001111',
             },
         )
         self.assertEqual(locked_response.status_code, 429)
@@ -641,8 +697,7 @@ class LoginRateLimitSecurityTests(TestCase):
         first_fail = self.web_client.post(
             '/login/',
             {
-                'username': self.user.username,
-                'password': 'wrong-password',
+                'username': '9990001111',
             },
         )
         self.assertEqual(first_fail.status_code, 200)
@@ -650,8 +705,7 @@ class LoginRateLimitSecurityTests(TestCase):
         success = self.web_client.post(
             '/login/',
             {
-                'username': self.user.username,
-                'password': 'SafePass#1234',
+                'username': '5553334444',
             },
         )
         self.assertEqual(success.status_code, 302)
@@ -660,8 +714,7 @@ class LoginRateLimitSecurityTests(TestCase):
         post_success_fail = self.web_client.post(
             '/login/',
             {
-                'username': self.user.username,
-                'password': 'wrong-password',
+                'username': '9990001111',
             },
         )
         self.assertEqual(post_success_fail.status_code, 200)
@@ -1005,6 +1058,74 @@ class WhatsAppBridgeAdminTests(TestCase):
             replacement_template,
         )
 
+    @override_settings(WHATSAPP_BRIDGE_URL='http://bridge.test')
+    @patch('accounts.whatsapp_bridge.ensure_bridge_running', return_value=False)
+    @patch(
+        'accounts.whatsapp_bridge.requests.request',
+        side_effect=requests.ConnectionError(
+            "HTTPConnectionPool(host='127.0.0.1', port=3001): Max retries exceeded "
+            "(Caused by NewConnectionError('[WinError 10061] Connection refused'))"
+        ),
+    )
+    def test_whatsapp_offline_status_sanitizes_internal_connection_errors(self, mock_request, mock_autostart):
+        self.web_client.force_login(self.admin_user)
+        response = self.web_client.get('/app/whatsapp-integration/status/')
+
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertFalse(payload['ok'])
+        self.assertEqual(payload['status'], 'offline')
+        self.assertEqual(
+            payload['lastError'],
+            'WhatsApp service is offline or unreachable. Open WhatsApp Hub to reconnect it.',
+        )
+        for forbidden in ('127.0.0.1', 'HTTPConnectionPool', 'npm start', 'WinError'):
+            self.assertNotIn(forbidden, payload['lastError'])
+
+    @override_settings(WHATSAPP_BRIDGE_URL='http://bridge.test')
+    @patch('accounts.whatsapp_bridge.ensure_bridge_running', return_value=False)
+    @patch(
+        'accounts.whatsapp_bridge.requests.request',
+        side_effect=requests.ConnectionError(
+            "HTTPConnectionPool(host='127.0.0.1', port=3001): [WinError 10061] Connection refused"
+        ),
+    )
+    def test_restart_failure_shows_professional_reason_without_technical_leak(self, mock_request, mock_autostart):
+        self.web_client.force_login(self.admin_user)
+        response = self.web_client.post('/app/whatsapp-integration/restart/', follow=True)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(
+            response,
+            'Could not restart WhatsApp service. Reason: '
+            'WhatsApp service is offline or unreachable. Open WhatsApp Hub to reconnect it.',
+        )
+        for forbidden in ('127.0.0.1', 'HTTPConnectionPool', 'cd whatsapp_bridge', 'npm start', 'WinError'):
+            self.assertNotContains(response, forbidden)
+
+    def test_format_whatsapp_error_reason_maps_known_failure_modes(self):
+        from accounts.whatsapp_messages import format_whatsapp_error_reason
+
+        self.assertIn(
+            'not registered on WhatsApp',
+            format_whatsapp_error_reason('No LID for user: number is not registered on WhatsApp'),
+        )
+        self.assertIn(
+            'scan the QR code',
+            format_whatsapp_error_reason('WhatsApp client is not connected yet'),
+        )
+        self.assertIn(
+            'timed out while sending',
+            format_whatsapp_error_reason('Send confirmation timed out. Check chat.'),
+        )
+        self.assertIn(
+            'disabled in WhatsApp Hub',
+            format_whatsapp_error_reason('', reason='disabled'),
+        )
+        raw_leak = format_whatsapp_error_reason('Traceback https://internal.local:8080/api/secret {error}')
+        self.assertNotIn('https://', raw_leak)
+        self.assertNotIn('Traceback', raw_leak)
+
 
 class ProfilePhoneCountryCodeTests(TestCase):
     def setUp(self):
@@ -1120,7 +1241,7 @@ class AdminClientDetailsPageTests(TestCase):
     def test_admin_client_page_has_maintenance_filter_and_replace_button(self):
         response = self.web_client.get(f'/app/edit-client/{self.client_user.id}/')
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, 'Client Workspace')
+        self.assertContains(response, 'Client Details')
         self.assertContains(response, 'Maintenance Schedule & Details')
         self.assertContains(response, 'Filter Maintenance')
         self.assertContains(response, 'Reset Password')
@@ -1301,7 +1422,7 @@ class ReportsStatsTests(TestCase):
             duration_days=30,
         )
         assignment = ClientProduct.objects.create(
-            client=self.client_one,
+            client=self.client_user,
             product=product,
             is_active=True,
         )
@@ -1339,39 +1460,26 @@ class ReportsStatsTests(TestCase):
         self.api_client = APIClient()
         self.api_client.force_authenticate(user=self.admin_user)
 
-    def test_web_reports_contains_parts_sales_metrics(self):
+    def test_web_reports_shows_assignments_without_parts_sales(self):
         response = self.web_client.get('/app/reports/')
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.context['parts_sales_total'], 2)
-        self.assertEqual(response.context['parts_sales_selected_range'], 1)
-        self.assertEqual(response.context['parts_denied_selected_range'], 1)
-        self.assertEqual(response.context['parts_acceptance_rate'], 67)
-        self.assertEqual(response.context['parts_acceptance_rate_range'], 50)
-        self.assertEqual(response.context['top_parts_sales'][0]['total_sold'], 1)
-        self.assertContains(response, 'Report Information')
-        self.assertContains(response, 'What this report is telling you')
-        self.assertContains(response, 'Parts Sales Overview')
         self.assertContains(response, 'Product Assignment Report')
-        self.assertNotContains(response, 'Acceptance')
-        self.assertNotContains(response, 'Accepted')
-        self.assertNotContains(response, 'Sales Quality')
-        self.assertNotContains(response, 'Total Clients')
-        self.assertNotContains(response, 'Sold (90 days)')
+        self.assertContains(response, 'Assigned Products Details')
+        self.assertNotContains(response, 'Parts Sales Overview')
+        self.assertNotContains(response, 'Top Selling Parts')
+        self.assertNotContains(response, 'reports-hero')
         self.assertNotContains(response, 'View as Client')
 
-    def test_web_reports_applies_custom_date_range(self):
+    def test_web_reports_applies_assignment_filters(self):
         response = self.web_client.get(
             '/app/reports/',
             {
-                'sales_start': (timezone.now() - timedelta(days=60)).date().isoformat(),
-                'sales_end': (timezone.now() - timedelta(days=40)).date().isoformat(),
+                'status': 'active',
+                'q': 'client_reports',
             },
         )
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.context['parts_sales_selected_range'], 1)
-        self.assertEqual(response.context['parts_denied_selected_range'], 0)
-        self.assertEqual(response.context['parts_acceptance_rate_range'], 100)
-        self.assertEqual(response.context['top_parts_sales'][0]['total_sold'], 1)
+        self.assertEqual(response.context['filtered_count'], 1)
 
     def test_admin_reports_api_returns_parts_sales_metrics(self):
         response = self.api_client.get('/api/auth/admin/reports/')
@@ -1514,6 +1622,23 @@ class AdminListsAndBadgesTests(TestCase):
         self.assertNotContains(response, 'Assigned Products &amp; Spares')
         self.assertNotContains(response, 'client-spare-chip')
         self.assertContains(response, 'data-assigned="true"', html=False)
+
+    def test_manage_users_defaults_to_pending_first_and_all_last(self):
+        response = self.web_client.get('/app/clients/')
+        self.assertEqual(response.status_code, 200)
+        html = response.content.decode()
+        pending_pos = html.index('data-filter="pending"')
+        assigned_pos = html.index('data-filter="assigned"')
+        inactive_pos = html.index('data-filter="inactive"')
+        all_pos = html.index('data-filter="all"')
+        self.assertLess(pending_pos, assigned_pos)
+        self.assertLess(assigned_pos, inactive_pos)
+        self.assertLess(inactive_pos, all_pos)
+        self.assertContains(
+            response,
+            '<button class="filter-tab active" data-filter="pending">',
+            html=False,
+        )
 
     def test_admin_clients_api_includes_client_workspace_assignments(self):
         response = self.api_client.get('/api/auth/admin/clients/')
@@ -1665,6 +1790,7 @@ class AdminListsAndBadgesTests(TestCase):
         self.assertContains(response, 'data-maintenance-history-target="mhModal', html=False)
         self.assertContains(response, 'id="mhModal', html=False)
         self.assertContains(response, '#clientMaintenanceHistoryModals')
+        self.assertContains(response, 'animation: none !important;')
         self.assertContains(response, 'transform: none !important;')
         self.assertContains(response, 'Sediment Filter')
         self.assertContains(response, 'UV Filter')
@@ -1697,6 +1823,32 @@ class AdminListsAndBadgesTests(TestCase):
         self.assertContains(response, 'Select from 107 available product(s).')
         self.assertContains(response, 'data-product-name="Assigned Product"', html=False)
         self.assertNotContains(response, '<select class="form-select form-select-sm" id="product_id"', html=False)
+
+    def test_edit_client_renders_spacious_add_assignment_modal(self):
+        response = self.web_client.get(f'/app/edit-client/{self.client_one.id}/')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'id="openAddAssignmentModalBtn"', html=False)
+        self.assertContains(response, 'id="addAssignmentModal"', html=False)
+        self.assertContains(response, 'id="addAssignmentForm"', html=False)
+        self.assertContains(response, 'data-usage-chip="Home"', html=False)
+        self.assertContains(response, 'id="warrantyFieldsBody"', html=False)
+        self.assertNotContains(response, '<details class="mb-3"', html=False)
+
+    def test_admin_shell_applies_pre_paint_collapsed_sidebar_state(self):
+        response = self.web_client.get('/app/admin-dashboard/')
+
+        self.assertEqual(response.status_code, 200)
+        html = response.content.decode('utf-8')
+        head_section, body_section = html.split('</head>', 1)
+        self.assertIn('pureh2o.adminSidebarCollapsed', head_section)
+        self.assertIn("classList.add('sidebar-collapsed', 'sidebar-preload')", head_section)
+        self.assertIn('html.sidebar-preload body.admin-shell .sidebar', head_section)
+        sidebar_index = body_section.index('<div class="sidebar"')
+        early_sync_index = body_section.index("document.body.classList.add('sidebar-collapsed')")
+        self.assertLess(early_sync_index, sidebar_index)
+        self.assertContains(response, 'id="sidebarCollapsedFlyout"', html=False)
+        self.assertContains(response, 'id="sidebarCollapsedFlyoutList"', html=False)
 
     def test_assign_product_page_uses_searchable_picker(self):
         response = self.web_client.get(f'/products/assign/{self.pending_client.id}/')
@@ -2366,6 +2518,33 @@ class DjangoAdminAccessTests(TestCase):
     def setUp(self):
         self.web_client = DjangoClient()
 
+    def test_admin_route_redirects_unauthenticated_to_admin_login(self):
+        response = self.web_client.get('/admin/')
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.url, '/admin-login/?next=/admin/')
+
+    def test_admin_route_redirects_admin_to_admin_dashboard(self):
+        admin_user = User.objects.create_user(
+            username='admin_panel_test',
+            email='admin_panel_test@example.com',
+            password='SafePass#1234',
+            role='admin',
+        )
+        self.web_client.force_login(admin_user)
+        response = self.web_client.get('/admin/')
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.url, '/app/admin-dashboard/')
+
+    def test_admin_subpath_redirects_to_admin_panel(self):
+        response = self.web_client.get('/admin/legacy-path/')
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.url, '/admin-login/?next=/admin/')
+
+    def test_node_route_redirects_unauthenticated_to_django_admin_login(self):
+        response = self.web_client.get('/node/')
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.url, '/node/login/?next=/node/')
+
     def test_admin_role_user_is_created_with_django_admin_flags(self):
         admin_user = User.objects.create_user(
             username='django_admin_user',
@@ -2386,7 +2565,7 @@ class DjangoAdminAccessTests(TestCase):
         )
 
         response = self.web_client.post(
-            '/admin/login/?next=/admin/',
+            '/node/login/?next=/node/',
             {
                 'username': 'django_admin_login',
                 'password': 'SafePass#1234',
@@ -2394,7 +2573,7 @@ class DjangoAdminAccessTests(TestCase):
         )
 
         self.assertEqual(response.status_code, 302)
-        self.assertEqual(response.url, '/admin/')
+        self.assertEqual(response.url, '/node/')
 
     def test_admin_group_changelist_page_loads(self):
         admin_user = User.objects.create_user(
@@ -2405,7 +2584,7 @@ class DjangoAdminAccessTests(TestCase):
         )
         self.web_client.force_login(admin_user)
 
-        response = self.web_client.get('/admin/auth/group/')
+        response = self.web_client.get('/node/auth/group/')
 
         self.assertEqual(response.status_code, 200)
 
@@ -2424,13 +2603,13 @@ class DjangoAdminAccessTests(TestCase):
         )
         self.web_client.force_login(admin_user)
 
-        change_response = self.web_client.get(f'/admin/accounts/user/{client_user.id}/change/')
+        change_response = self.web_client.get(f'/node/accounts/user/{client_user.id}/change/')
         self.assertEqual(change_response.status_code, 200)
-        self.assertContains(change_response, f'../../{client_user.id}/password/', html=False)
+        self.assertContains(change_response, '../password/', html=False)
 
         new_password = 'NewSafePass#5678'
         reset_response = self.web_client.post(
-            f'/admin/accounts/user/{client_user.id}/password/',
+            f'/node/accounts/user/{client_user.id}/password/',
             {
                 'password1': new_password,
                 'password2': new_password,
@@ -2440,3 +2619,568 @@ class DjangoAdminAccessTests(TestCase):
         self.assertEqual(reset_response.status_code, 302)
         client_user.refresh_from_db()
         self.assertTrue(client_user.check_password(new_password))
+
+
+class ServicesAndTechniciansTests(TestCase):
+    def setUp(self):
+        self.web_client = DjangoClient()
+        self.api_client = APIClient()
+        self.admin = User.objects.create_user(
+            username='service_admin',
+            email='service_admin@example.com',
+            password='SafePass#1234',
+            role='admin',
+        )
+        self.client_user = User.objects.create_user(
+            username='water_client',
+            email='water_client@example.com',
+            password='SafePass#1234',
+            role='client',
+            phone='+919876543210',
+            is_approved=True,
+        )
+
+    def test_admin_can_access_services_dashboard(self):
+        self.web_client.force_login(self.admin)
+        response = self.web_client.get('/app/services/')
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Water Purifier Services')
+
+    def test_technician_creation_and_service_logging(self):
+        self.web_client.force_login(self.admin)
+        # Create technician
+        create_tech_res = self.web_client.post('/app/technicians/create/', {
+            'name': 'Ramesh Kumar',
+            'phone': '+919988776655',
+            'email': 'ramesh@example.com',
+            'skills': 'RO Membrane Specialist',
+        })
+        self.assertEqual(create_tech_res.status_code, 302)
+        tech = Technician.objects.get(phone='+919988776655')
+        self.assertEqual(tech.name, 'Ramesh Kumar')
+
+        # Create service job
+        create_svc_res = self.web_client.post('/app/services/create/', {
+            'client_id': self.client_user.id,
+            'technician_id': tech.id,
+            'service_type': 'filter_change',
+            'status': 'in_progress',
+            'amount': '850.00',
+            'payment_method': 'upi',
+            'payment_status': 'paid',
+            'work_notes': 'Sediment and pre-carbon filter changed. TDS reading 45 ppm.',
+            'scheduled_date': '2026-11-24',
+        })
+        self.assertEqual(create_svc_res.status_code, 302)
+        svc = ServiceRecord.objects.get(client=self.client_user)
+        self.assertEqual(float(svc.amount), 850.00)
+        self.assertEqual(svc.payment_status, 'paid')
+        self.assertEqual(svc.technician, tech)
+
+    def test_services_and_technicians_api(self):
+        self.api_client.force_authenticate(user=self.admin)
+        # Create tech via API
+        tech_res = self.api_client.post('/api/technicians/', {
+            'name': 'API Tech',
+            'phone': '+919112233445',
+            'skills': 'Water Filter Specialist',
+        }, format='json')
+        self.assertEqual(tech_res.status_code, 201)
+        tech_id = tech_res.data['id']
+
+        # Create service record via API
+        svc_res = self.api_client.post('/api/services/', {
+            'client': self.client_user.id,
+            'technician': tech_id,
+            'service_type': 'ro_membrane',
+            'status': 'completed',
+            'amount': '1200.00',
+            'payment_method': 'cash',
+            'payment_status': 'paid',
+            'work_notes': 'RO membrane replaced.',
+        }, format='json')
+        self.assertEqual(svc_res.status_code, 201)
+        self.assertEqual(float(svc_res.data['amount']), 1200.00)
+
+    def test_service_types_quick_client_and_service_report(self):
+        from products.models import ServiceType
+        self.web_client.force_login(self.admin)
+        # Quick client creation from services
+        qc_res = self.web_client.post('/app/services/quick-client/', {
+            'username': 'Quick Walkin Client',
+            'phone': '9876501234',
+            'address': 'Main Road',
+        })
+        self.assertEqual(qc_res.status_code, 201)
+        qc_data = qc_res.json()
+        self.assertEqual(qc_data['username'], 'Quick Walkin Client')
+
+        # Create and delete custom ServiceType
+        st_res = self.web_client.post('/app/service-types/create/', {'name': 'UV Lamp Replacement'})
+        self.assertEqual(st_res.status_code, 302)
+        st = ServiceType.objects.get(name='UV Lamp Replacement')
+
+        # Create technician and multi-service-type job with typed machine_name
+        tech = Technician.objects.create(name='Arun Tech', phone='+919800112233')
+        today = timezone.localdate()
+        svc_res = self.web_client.post('/app/services/create/', {
+            'client_id': qc_data['id'],
+            'machine_name': 'Kent Grand Plus RO',
+            'technician_id': tech.id,
+            'service_types_json': json.dumps(['UV Lamp Replacement', 'TDS Check']),
+            'status': 'completed',
+            'amount': '1500.00',
+            'payment_method': 'upi',
+            'payment_status': 'paid',
+            'scheduled_date': today.isoformat(),
+        })
+        self.assertEqual(svc_res.status_code, 302)
+        svc = ServiceRecord.objects.get(client_id=qc_data['id'])
+        self.assertEqual(svc.machine_name, 'Kent Grand Plus RO')
+        self.assertEqual(svc.service_types, ['UV Lamp Replacement', 'TDS Check'])
+
+        # Check Service & Technician Report
+        rep_res = self.web_client.get('/app/reports/services/', {'preset': 'this_month'})
+        self.assertEqual(rep_res.status_code, 200)
+        self.assertContains(rep_res, 'Arun Tech')
+        self.assertContains(rep_res, '1500')
+        self.assertEqual(rep_res.context['month_completed'], 1)
+        self.assertEqual(float(rep_res.context['month_revenue']), 1500.0)
+
+        # Delete custom ServiceType
+        del_res = self.web_client.post(f'/app/service-types/{st.id}/delete/')
+        self.assertEqual(del_res.status_code, 302)
+        self.assertFalse(ServiceType.objects.filter(id=st.id).exists())
+
+    def test_services_page_includes_assigned_client_purifiers_and_validates_ownership(self):
+        product = Product.objects.create(name='PureH2O RO', description='RO System')
+        assignment = ClientProduct.objects.create(
+            client=self.client_user,
+            product=product,
+            installation_label='Home',
+            is_active=True,
+        )
+        other_client = User.objects.create_user(
+            username='other_service_client',
+            email='other@example.com',
+            password='SafePass#1234',
+            role='client',
+            phone='+919876543219',
+            is_approved=True,
+        )
+        self.web_client.force_login(self.admin)
+
+        response = self.web_client.get('/app/services/')
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'id="clientAssignmentsData"', html=False)
+        self.assertContains(response, 'PureH2O RO - Home')
+        self.assertContains(response, 'id="svcQuickTypePills"', html=False)
+
+        # Creating service with mismatched client_product_id ignores foreign assignment safely
+        res = self.web_client.post('/app/services/create/', {
+            'client_id': other_client.id,
+            'client_product_id': assignment.id,
+            'machine_name': 'Kent Grand',
+            'service_types_json': json.dumps(['TDS Check']),
+            'status': 'pending',
+            'amount': '500.00',
+        })
+        self.assertEqual(res.status_code, 302)
+        created = ServiceRecord.objects.get(client=other_client)
+        self.assertIsNone(created.client_product)
+        self.assertEqual(created.machine_name, 'Kent Grand')
+
+    def test_service_record_api_blocks_client_mutations(self):
+        service = ServiceRecord.objects.create(
+            client=self.client_user,
+            machine_name='PureH2O RO',
+            service_type='Filter Change',
+            status='pending',
+            amount=500,
+        )
+        self.api_client.force_authenticate(user=self.client_user)
+        patch_res = self.api_client.patch(f'/api/services/{service.id}/', {'status': 'completed'})
+        del_res = self.api_client.delete(f'/api/services/{service.id}/')
+        self.assertEqual(patch_res.status_code, 403)
+        self.assertEqual(del_res.status_code, 403)
+        service.refresh_from_db()
+        self.assertEqual(service.status, 'pending')
+
+
+class AppReleaseAndVersionManagerTests(TestCase):
+    def setUp(self):
+        self.web_client = DjangoClient()
+        self.api_client = APIClient()
+        self.admin = User.objects.create_user(
+            username='release_admin',
+            email='release_admin@example.com',
+            password='SafePass#1234',
+            role='admin',
+        )
+
+    def test_app_version_api_returns_dynamic_versions(self):
+        AppRelease.objects.create(
+            app_type='customer',
+            version_name='2.1.0',
+            version_code=5,
+            min_supported_version_code=2,
+            release_notes='New customer features',
+            is_active=True,
+        )
+        AppRelease.objects.create(
+            app_type='admin',
+            version_name='1.5.0',
+            version_code=3,
+            min_supported_version_code=1,
+            release_notes='Technician assignment update',
+            is_active=True,
+        )
+
+        response = self.api_client.get('/api/auth/app/version/')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data['customer_app']['latest_version'], '2.1.0')
+        self.assertEqual(response.data['customer_app']['latest_version_code'], 5)
+        self.assertEqual(response.data['admin_app']['latest_version'], '1.5.0')
+        self.assertEqual(response.data['admin_app']['latest_version_code'], 3)
+
+
+class UnifiedWhatsAppHubTests(TestCase):
+    def setUp(self):
+        self.web_client = DjangoClient()
+        self.admin = User.objects.create_user(
+            username='wa_admin',
+            email='wa_admin@example.com',
+            password='SafePass#1234',
+            role='admin',
+        )
+
+    def test_whatsapp_hub_renders_unified_tabs(self):
+        self.web_client.force_login(self.admin)
+        response = self.web_client.get('/app/whatsapp-integration/')
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'WhatsApp Hub')
+        self.assertContains(response, 'Live Chats')
+        self.assertContains(response, 'QR Code & Scanner')
+        self.assertContains(response, 'Message Settings & Pacing')
+
+    def test_whatsapp_chats_redirects_to_unified_hub(self):
+        self.web_client.force_login(self.admin)
+        response = self.web_client.get('/app/whatsapp-chats/')
+        self.assertEqual(response.status_code, 302)
+        self.assertIn('/app/whatsapp-integration/?tab=chats', response.url)
+
+
+class ErrorHandlingTests(TestCase):
+    def setUp(self):
+        self.web_client = DjangoClient()
+        self.api_client = APIClient()
+
+    def test_api_404_returns_json_error(self):
+        response = self.api_client.get('/api/non-existent-endpoint/')
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response['content-type'], 'application/json')
+        data = response.json()
+        self.assertIn('error', data)
+        self.assertEqual(data['error'], 'Not Found')
+
+    def test_web_404_returns_html_error(self):
+        response = self.web_client.get('/non-existent-page/')
+        self.assertEqual(response.status_code, 404)
+        self.assertIn('text/html', response['content-type'])
+
+
+class PublicWebsitePagesTests(TestCase):
+    def setUp(self):
+        self.client = DjangoClient()
+
+    def test_all_public_website_pages_render_with_pureh2o_details(self):
+        pages = [
+            ('/', 'Better water.'),
+            ('/about/', 'Ashif'),
+            ('/our-products/', 'Aqua V5 RO Water Purifier'),
+            ('/solutions/', 'Solutions for Every Need'),
+            ('/gallery/', '@_pure_h2o'),
+            ('/contact/', 'pureh2opattambi@gmail.com'),
+        ]
+        for url, expected_text in pages:
+            response = self.client.get(url)
+            self.assertEqual(response.status_code, 200, f'Failed on {url}')
+            self.assertContains(response, expected_text)
+            self.assertContains(response, '/login/')
+            self.assertContains(response, 'wa.me/919087495253')
+
+
+class MediaCleanupTests(TestCase):
+    def _dummy_png(self, name='sample.png'):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        # Minimal valid 1x1 PNG bytes
+        png_bytes = (
+            b'\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01'
+            b'\x08\x06\x00\x00\x00\x1f\x15c4\x00\x00\x00\rIDATx\x9cc`\x00\x00\x00'
+            b'\x02\x00\x01\xe2!\xbc3\x00\x00\x00\x00IEND\xaeB`\x82'
+        )
+        return SimpleUploadedFile(name, png_bytes, content_type='image/png')
+
+    def test_gallery_photo_replace_and_delete_removes_files_from_storage(self):
+        import os
+        import tempfile
+        from django.test import override_settings
+        from accounts.models import GalleryPhoto
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            with override_settings(MEDIA_ROOT=tmpdir):
+                photo = GalleryPhoto.objects.create(
+                    title='Install 1',
+                    image=self._dummy_png('first.png'),
+                )
+                first_path = photo.image.path
+                self.assertTrue(os.path.exists(first_path))
+
+                photo.image = self._dummy_png('second.png')
+                photo.save()
+                second_path = photo.image.path
+                self.assertFalse(os.path.exists(first_path))
+                self.assertTrue(os.path.exists(second_path))
+
+                photo.delete()
+                self.assertFalse(os.path.exists(second_path))
+
+    def test_product_delete_removes_image_from_storage(self):
+        import os
+        import tempfile
+        from django.test import override_settings
+        from products.models import Product
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            with override_settings(MEDIA_ROOT=tmpdir):
+                product = Product.objects.create(
+                    name='RO Unit',
+                    description='Test',
+                    image=self._dummy_png('ro.png'),
+                )
+                img_path = product.image.path
+                self.assertTrue(os.path.exists(img_path))
+
+                product.delete()
+                self.assertFalse(os.path.exists(img_path))
+
+
+class MobileAdminParityApiTests(TestCase):
+    def _dummy_png(self, name='sample.png'):
+        import io
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from PIL import Image
+
+        buf = io.BytesIO()
+        Image.new('RGB', (40, 40), (14, 116, 144)).save(buf, format='PNG')
+        return SimpleUploadedFile(name, buf.getvalue(), content_type='image/png')
+
+    def setUp(self):
+        self.admin = User.objects.create_user(
+            username='mob_admin',
+            email='mob_admin@example.com',
+            password='SafePass#1234',
+            role='admin',
+            is_approved=True,
+        )
+        self.client_user = User.objects.create_user(
+            username='mob_client',
+            email='mob_client@example.com',
+            password='SafePass#1234',
+            role='client',
+            phone='+919876543288',
+            address='Pattambi',
+            is_approved=False,
+        )
+        self.api_client = APIClient()
+        self.api_client.force_authenticate(user=self.admin)
+
+    def test_product_variants_warranty_presets_and_approve_assign_flow(self):
+        import json
+        import tempfile
+        from django.test import override_settings
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            with override_settings(MEDIA_ROOT=tmpdir):
+                create_res = self.api_client.post(
+                    '/api/products/',
+                    {
+                        'name': 'Pure Elite Max',
+                        'description': 'UV + RO purifier',
+                        'spares_json': json.dumps([
+                            {'name': 'Sediment Filter', 'duration': '3 Months', 'duration_days': 90},
+                        ]),
+                        'warranty_components_json': json.dumps([
+                            {'name': 'Pump', 'warranty_period_value': 1, 'warranty_period_unit': 'years', 'include_by_default': True},
+                        ]),
+                    },
+                )
+                self.assertEqual(create_res.status_code, 201)
+                product_id = create_res.data['id']
+
+                var_res = self.api_client.post(
+                    f'/api/products/{product_id}/variants/',
+                    {
+                        'name': 'Cobalt Blue',
+                        'color_code': '#1D4ED8',
+                        'image': self._dummy_png('blue.png'),
+                    },
+                )
+                self.assertEqual(var_res.status_code, 201)
+                variant_id = var_res.data['id']
+
+                list_res = self.api_client.get('/api/products/')
+                self.assertEqual(list_res.status_code, 200)
+                created_prod = next(item for item in list_res.data if item['id'] == product_id)
+                self.assertTrue(created_prod['primary_image_url'])
+                self.assertEqual(len(created_prod['variants']), 1)
+                self.assertEqual(len(created_prod['warranty_components']), 1)
+
+                presets_res = self.api_client.get('/api/products/warranty-presets/')
+                self.assertEqual(presets_res.status_code, 200)
+                self.assertEqual(presets_res.data[0]['name'], 'Pump')
+
+                # Approve & Assign in one step (auto-approves pending client without serial_number)
+                assign_res = self.api_client.post(
+                    f'/api/auth/admin/clients/{self.client_user.id}/assign-product/',
+                    {
+                        'product_id': product_id,
+                        'variant_id': variant_id,
+                        'installation_label': 'Kitchen',
+                        'warranty_enabled': True,
+                        'warranty_start_date': '2026-12-01',
+                        'warranty_period_value': 1,
+                        'warranty_period_unit': 'years',
+                    },
+                    format='json',
+                )
+                self.assertEqual(assign_res.status_code, 200)
+                self.assertTrue(assign_res.data['client_is_approved'])
+                self.assertTrue(assign_res.data['assignment']['product_image'])
+                self.client_user.refresh_from_db()
+                self.assertTrue(self.client_user.is_approved)
+
+                # Test warranty replacement API
+                cp_id = assign_res.data['assignment']['client_product_id']
+                w_item_id = assign_res.data['assignment']['warranty_items'][0]['id']
+                rep_res = self.api_client.post(
+                    f'/api/client-products/{cp_id}/warranty/{w_item_id}/replace/',
+                    {
+                        'replacement_date': '2026-12-01',
+                        'replacement_type': 'under_warranty',
+                        'warranty_policy': 'remaining',
+                        'note': 'Pump replaced cleanly',
+                    },
+                    format='json',
+                )
+                self.assertEqual(rep_res.status_code, 200)
+
+    def test_service_reports_gallery_website_products_and_support_settings_apis(self):
+        import tempfile
+        from django.test import override_settings
+
+        tech = Technician.objects.create(name='Arun', phone='+919876500001', is_active=True)
+        ServiceRecord.objects.create(
+            client=self.client_user,
+            technician=tech,
+            machine_name='Aqua V5',
+            service_type='Membrane Check',
+            status='completed',
+            amount=850,
+            payment_status='paid',
+        )
+
+        # Service & Technician Report API
+        srv_res = self.api_client.get('/api/auth/admin/reports/services/', {'preset': 'all'})
+        self.assertEqual(srv_res.status_code, 200)
+        self.assertEqual(srv_res.data['overview']['total_jobs'], 1)
+        self.assertEqual(srv_res.data['overview']['paid_revenue'], 850.0)
+        self.assertEqual(srv_res.data['technician_metrics'][0]['name'], 'Arun')
+
+        # Assignment Report API with detailed list
+        rep_res = self.api_client.get('/api/auth/admin/reports/', {'status': 'all'})
+        self.assertEqual(rep_res.status_code, 200)
+        self.assertIn('assignments', rep_res.data)
+        self.assertIn('filtered_summary', rep_res.data)
+
+        # SpareTemplate & ServiceType APIs under /api/
+        st_res = self.api_client.post('/api/service-types/', {'name': 'RO Sanitizing'}, format='json')
+        self.assertEqual(st_res.status_code, 201)
+        tmpl_res = self.api_client.get('/api/spare-templates/')
+        self.assertEqual(tmpl_res.status_code, 200)
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            with override_settings(MEDIA_ROOT=tmpdir):
+                # Gallery API
+                gal_post = self.api_client.post(
+                    '/api/auth/admin/gallery/',
+                    {'title': 'Kochi Site', 'image': self._dummy_png('gal.png')},
+                )
+                self.assertEqual(gal_post.status_code, 201)
+                gal_id = gal_post.data['id']
+                self.assertEqual(self.api_client.patch(f'/api/auth/admin/gallery/{gal_id}/', {'title': 'Kochi Updated'}).status_code, 200)
+                self.assertEqual(self.api_client.delete(f'/api/auth/admin/gallery/{gal_id}/').status_code, 204)
+
+                # Website Products API
+                wp_post = self.api_client.post(
+                    '/api/auth/admin/website-products/',
+                    {
+                        'title': 'PureHome Gold',
+                        'description': 'Alkaline RO',
+                        'position': 1,
+                        'is_published': 'true',
+                        'is_homepage_featured': 'true',
+                        'image': self._dummy_png('wp.png'),
+                    },
+                )
+                self.assertEqual(wp_post.status_code, 201)
+                self.assertTrue(wp_post.data['is_homepage_featured'])
+                self.assertEqual(self.api_client.delete(f"/api/auth/admin/website-products/{wp_post.data['id']}/").status_code, 204)
+
+        # Password reset & Support settings & non-admin blocks
+        self.assertEqual(
+            self.api_client.post(
+                f'/api/auth/admin/clients/{self.client_user.id}/reset-password/',
+                {'new_password': 'NewPass#9876'},
+                format='json',
+            ).status_code,
+            200,
+        )
+        self.assertEqual(
+            self.api_client.put(
+                '/api/auth/admin/support-settings/',
+                {'company_name': 'Pure H2O Care', 'support_phone': '+919087495253'},
+                format='json',
+            ).status_code,
+            200,
+        )
+        self.api_client.force_authenticate(user=self.client_user)
+        self.assertEqual(self.api_client.get('/api/auth/admin/reports/services/').status_code, 403)
+        self.assertEqual(self.api_client.get('/api/auth/admin/gallery/').status_code, 403)
+        self.assertEqual(self.api_client.get('/api/auth/admin/website-products/').status_code, 403)
+
+    def test_privacy_policy_and_account_deletion_endpoints(self):
+        client = DjangoClient()
+        pp = client.get('/privacy-policy/')
+        self.assertEqual(pp.status_code, 200)
+        self.assertContains(pp, 'Privacy Policy')
+        self.assertContains(pp, '/delete-account/')
+
+        da = client.get('/delete-account/')
+        self.assertEqual(da.status_code, 200)
+        self.assertContains(da, 'Delete Account')
+
+        # API self-delete works for client user, blocked for admin
+        self.api_client.force_authenticate(user=self.admin)
+        self.assertEqual(self.api_client.post('/api/auth/account/delete/').status_code, 400)
+
+        self.api_client.force_authenticate(user=self.client_user)
+        del_res = self.api_client.post('/api/auth/account/delete/')
+        self.assertEqual(del_res.status_code, 200)
+        self.assertFalse(User.objects.filter(id=self.client_user.id).exists())
+
+
+
+
+

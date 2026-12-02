@@ -1,4 +1,6 @@
+import logging
 import os
+import re
 import socket
 import subprocess
 import time
@@ -8,6 +10,9 @@ from urllib.parse import urlparse
 
 import requests
 from django.conf import settings
+from django.db import DatabaseError
+
+logger = logging.getLogger(__name__)
 
 
 class WhatsAppBridgeError(Exception):
@@ -147,6 +152,9 @@ def ensure_bridge_running():
 def _request(method, path, payload=None, *, retry_autostart=True):
     base_url = get_bridge_base_url()
     timeout = getattr(settings, 'WHATSAPP_BRIDGE_REQUEST_TIMEOUT', 4)
+    sending = path == '/api/messages/send'
+    if sending:
+        timeout = max(timeout, 30 + (payload.get('delaySeconds') or 6) + (payload.get('jitterSeconds') or 0))
     url = f'{base_url}/{path.lstrip("/")}'
 
     try:
@@ -157,12 +165,21 @@ def _request(method, path, payload=None, *, retry_autostart=True):
             timeout=timeout,
         )
     except requests.RequestException as exc:
-        if retry_autostart and ensure_bridge_running():
+        if retry_autostart and (not sending or isinstance(exc, requests.ConnectTimeout)) and ensure_bridge_running():
             return _request(method, path, payload, retry_autostart=False)
+        logger.warning(
+            'WhatsApp bridge request failed (%s %s at %s): %s',
+            method,
+            path,
+            base_url,
+            exc,
+        )
+        if sending and isinstance(exc, requests.ReadTimeout):
+            raise WhatsAppBridgeError(
+                'WhatsApp service timed out while sending. Check the chat in WhatsApp Hub before retrying.'
+            ) from exc
         raise WhatsAppBridgeError(
-            f'WhatsApp bridge is not reachable at {base_url}. '
-            'Start it with "cd whatsapp_bridge" then "npm start". '
-            f'Details: {exc}'
+            'WhatsApp service is offline or unreachable. Open WhatsApp Hub to reconnect it.'
         ) from exc
 
     try:
@@ -171,17 +188,26 @@ def _request(method, path, payload=None, *, retry_autostart=True):
         response_payload = {}
 
     if not response.ok:
-        message = ''
+        from .whatsapp_messages import format_whatsapp_error_reason
+
+        raw_message = ''
         if isinstance(response_payload, dict):
-            message = (
+            raw_message = (
                 response_payload.get('message')
                 or response_payload.get('lastError')
                 or response_payload.get('detail')
                 or ''
             )
-        if not message:
-            message = response.text[:300] or f'Bridge returned HTTP {response.status_code}.'
-        raise WhatsAppBridgeError(message)
+        if not raw_message:
+            raw_message = response.text[:300] or f'Bridge returned HTTP {response.status_code}.'
+        logger.warning(
+            'WhatsApp bridge HTTP %s (%s %s): %s',
+            response.status_code,
+            method,
+            path,
+            raw_message,
+        )
+        raise WhatsAppBridgeError(format_whatsapp_error_reason(raw_message))
 
     if not isinstance(response_payload, dict):
         return {}
@@ -191,6 +217,8 @@ def _request(method, path, payload=None, *, retry_autostart=True):
 
 
 def _offline_status(error):
+    from .whatsapp_messages import format_whatsapp_error_reason
+
     return {
         'ok': False,
         'bridgeUrl': get_bridge_base_url(),
@@ -203,13 +231,18 @@ def _offline_status(error):
         'qrAvailable': False,
         'qrDataUrl': '',
         'linkCode': '',
-        'lastError': str(error),
+        'lastError': format_whatsapp_error_reason(error),
     }
 
 
 def get_session_status():
     try:
-        return _request('GET', '/api/session/status')
+        payload = _request('GET', '/api/session/status')
+        if isinstance(payload, dict) and payload.get('lastError'):
+            from .whatsapp_messages import format_whatsapp_error_reason
+
+            payload['lastError'] = format_whatsapp_error_reason(payload['lastError'])
+        return payload
     except WhatsAppBridgeError as exc:
         return _offline_status(exc)
 
@@ -222,12 +255,43 @@ def logout_session():
     return _request('POST', '/api/session/logout')
 
 
-def send_text_message(to, message):
-    return _request(
+def send_text_message(to, message, delaySeconds=None, jitterSeconds=None):
+    payload = {'to': to, 'message': message}
+    if delaySeconds is not None:
+        payload['delaySeconds'] = delaySeconds
+    if jitterSeconds is not None:
+        payload['jitterSeconds'] = jitterSeconds
+    result = _request(
         'POST',
         '/api/messages/send',
-        {
-            'to': to,
-            'message': message,
-        },
+        payload,
     )
+    if result.get('ok'):
+        from .models import WhatsAppOutboundMessage
+
+        recipient = str(to).strip()
+        phone = result.get('phone') or ''
+        if not phone:
+            match = re.fullmatch(r'(\+?[0-9]{5,15})(?:@c\.us)?', recipient)
+            if match:
+                phone = '+' + match[1].lstrip('+')
+        try:
+            WhatsAppOutboundMessage.objects.create(
+                recipient_id=recipient[:64],
+                recipient_phone=phone[:32],
+                body=message,
+                bridge_message_id=(result.get('id') or result.get('messageId') or '')[:255],
+            )
+        except DatabaseError:
+            logger.exception('WhatsApp accepted a message but its outbox record could not be saved.')
+    return result
+
+
+def get_conversations():
+    return _request('GET', '/api/conversations')
+
+
+def get_conversation_messages(chat_id):
+    from urllib.parse import quote
+
+    return _request('GET', f'/api/conversations/{quote(chat_id, safe="")}/messages')

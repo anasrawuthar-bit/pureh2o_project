@@ -1,0 +1,76 @@
+{% extends 'website/base_site.html' %}
+
+{% block title %}Delete Account &amp; Data - Pure H2O{% endblock %}
+
+{% block content %}
+<section class="site-page-hero">
+    <div class="container">
+        <span class="section-eyebrow mb-2">Account Controls</span>
+        <h1 class="fw-bold mb-2">Delete Account &amp; Data</h1>
+        <p class="text-muted mb-0">Permanently delete your Pure H2O account, personal profile details, saved location, and purifier maintenance records.</p>
+    </div>
+</section>
+
+<section class="py-5">
+    <div class="container">
+        <div class="row g-4">
+            <div class="col-lg-7">
+                <div class="site-card p-4 p-md-5 h-100">
+                    {% if deleted %}
+                        <div class="alert alert-success mb-0">
+                            <h2 class="h5 fw-bold mb-2">Account Deleted</h2>
+                            <p class="mb-0 small">Your Pure H2O account and associated personal data have been permanently deleted.</p>
+                        </div>
+                    {% else %}
+                        {% if messages %}
+                            {% for message in messages %}
+                                <div class="alert alert-danger py-2 px-3 small mb-3">{{ message }}</div>
+                            {% endfor %}
+                        {% endif %}
+                        <h2 class="h5 fw-bold mb-3">Permanent Self-Service Deletion</h2>
+                        <p class="small text-muted mb-3">
+                            Deleting your account removes your user profile, phone number, email, address, saved GPS location, uploaded profile photo, notification tokens, assigned product schedules, and service records from Pure H2O. This action cannot be undone.
+                        </p>
+                        {% if user.is_authenticated %}
+                            <div class="p-3 rounded-3 bg-light mb-3 small">
+                                Signed in as <strong>{{ user.username }}</strong>{% if user.phone %} ({{ user.phone }}){% endif %}
+                            </div>
+                            <form method="post">
+                                {% csrf_token %}
+                                <div class="form-check mb-3">
+                                    <input class="form-check-input" type="checkbox" id="confirmDeleteCheck" name="confirm_delete" required>
+                                    <label class="form-check-label small fw-semibold" for="confirmDeleteCheck">
+                                        I understand this permanently deletes my account and all associated data.
+                                    </label>
+                                </div>
+                                <button type="submit" class="btn btn-danger rounded-pill px-4">
+                                    <i class="fas fa-trash-alt me-2"></i>Permanently Delete My Account
+                                </button>
+                            </form>
+                        {% else %}
+                            <p class="small text-muted mb-3">
+                                Sign in with your registered Pure H2O mobile number to confirm and delete your account immediately:
+                            </p>
+                            <a href="{% url 'login' %}?next={% url 'website_delete_account' %}" class="btn btn-ocean rounded-pill px-4">
+                                <i class="fas fa-sign-in-alt me-2"></i>Sign In &amp; Delete Account
+                            </a>
+                        {% endif %}
+                    {% endif %}
+                </div>
+            </div>
+            <div class="col-lg-5">
+                <div class="site-card p-4 h-100">
+                    <h2 class="h6 fw-bold mb-3">Other Ways to Request Deletion</h2>
+                    <ul class="small text-muted ps-3 d-grid gap-2 mb-3">
+                        <li><strong>Inside the Android App:</strong> Open <em>Profile &rarr; Delete Account</em> and confirm deletion.</li>
+                        <li><strong>Direct Support Request:</strong> Email <a href="mailto:{{ site_email }}">{{ site_email }}</a> or message us on WhatsApp with your registered phone number and we will erase your account within 48 hours.</li>
+                    </ul>
+                    <a href="{% url 'website_privacy_policy' %}" class="btn btn-outline-primary btn-sm rounded-pill px-3">
+                        Read Privacy Policy
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+{% endblock %}

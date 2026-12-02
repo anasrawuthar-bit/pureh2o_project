@@ -1,16 +1,16 @@
 {% extends 'base.html' %}
 
-{% block title %}Login - PureH2O{% endblock %}
+{% block title %}Customer Login - PureH2O{% endblock %}
 
 {% block content %}
 <div class="row justify-content-center">
     <div class="col-md-5">
-        <div class="card">
-            <div class="card-body p-5">
+        <div class="card portal-auth-card">
+            <div class="card-body p-4 p-md-5">
                 <div class="text-center mb-4">
-                    <img src="{{ company_logo }}" alt="PureH2O" style="height: 60px; margin-bottom: 1rem; object-fit: contain;">
-                    <h2 class="fw-bold text-primary">Welcome Back</h2>
-                    <p class="text-muted">Sign in to your PureH2O account</p>
+                    <a href="{% url 'home' %}" aria-label="Pure H2O homepage"><img src="{{ company_logo }}" alt="PureH2O" style="height: 60px; margin-bottom: 1rem; object-fit: contain;"></a>
+                    <h1 class="h2 portal-auth-title">Customer Login</h1>
+                    <p class="text-muted">Enter your registered mobile number to continue</p>
                 </div>
 
                 <form method="post">
@@ -23,14 +23,15 @@
                         </div>
                     {% endif %}
                     <div class="mb-3">
-                        <label for="username" class="form-label">Username</label>
+                        <label for="username" class="form-label">Mobile Number</label>
                         <input
                             type="text"
                             class="form-control{% if form.username.errors %} is-invalid{% endif %}"
                             id="username"
                             name="username"
-                            placeholder="Enter Username"
-                            autocomplete="username"
+                            placeholder="Enter registered mobile number"
+                            autocomplete="tel"
+                            inputmode="tel"
                             value="{{ form.username.value|default_if_none:'' }}"
                             required
                         >
@@ -42,28 +43,9 @@
                             </div>
                         {% endif %}
                     </div>
-                    <div class="mb-3">
-                        <label for="password" class="form-label">Password</label>
-                        <input type="password" class="form-control{% if form.password.errors %} is-invalid{% endif %}" id="password" name="password" placeholder="Enter Password" autocomplete="current-password" required>
-                        {% if form.password.errors %}
-                            <div class="invalid-feedback d-block">
-                                {% for error in form.password.errors %}
-                                    <div>{{ error }}</div>
-                                {% endfor %}
-                            </div>
-                        {% endif %}
-                    </div>
-                    <div class="text-end mb-3">
-                        <a
-                            href="{% url 'password_reset' %}"
-                            class="text-decoration-none small"
-                            onclick="return handleForgotPassword(event, '{{ support_admin_username|escapejs }}', '{{ support_admin_phone|escapejs }}')"
-                        >
-                            Forgot password?
-                        </a>
-                    </div>
+                    {{ form.password }}
                     <button type="submit" class="btn btn-primary w-100 mb-3">
-                        <i class="fas fa-sign-in-alt me-2"></i>Sign In
+                        <i class="fas fa-sign-in-alt me-2"></i>Continue
                     </button>
                 </form>
 
@@ -73,48 +55,10 @@
                         <a href="{% url 'signup' %}" class="text-primary text-decoration-none fw-bold">Sign up</a>
                     </p>
                 </div>
+
             </div>
         </div>
     </div>
 </div>
 
-<script>
-function normalizePhoneForWhatsApp(phoneNumber) {
-    const digits = (phoneNumber || '').replace(/\D/g, '');
-    if (!digits || /^0+$/.test(digits)) {
-        return '';
-    }
-    return digits;
-}
-
-function handleForgotPassword(event, adminUsername, adminPhone) {
-    event.preventDefault();
-    const adminName = adminUsername || 'Admin Support';
-    const whatsappNumber = normalizePhoneForWhatsApp(adminPhone);
-    if (!whatsappNumber) {
-        window.location.href = '{% url "password_reset" %}';
-        return false;
-    }
-
-    const accountHint = prompt(
-        'Request password reset from ' + adminName + ' (' + (adminPhone || 'N/A') + ').\nEnter your username or mobile:',
-        ''
-    );
-    if (accountHint === null) {
-        return false;
-    }
-
-    const messageLines = [
-        'Hello ' + adminName + ', I forgot my PureH2O password and need reset help.',
-    ];
-    const hintValue = (accountHint || '').trim();
-    if (hintValue) {
-        messageLines.push('Account reference: ' + hintValue);
-    }
-    const message = encodeURIComponent(messageLines.join('\n'));
-    const whatsappUrl = 'https://wa.me/' + whatsappNumber + '?text=' + message;
-    window.open(whatsappUrl, '_blank', 'noopener');
-    return false;
-}
-</script>
 {% endblock %}

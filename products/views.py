@@ -16,6 +16,7 @@ from django.utils.dateparse import parse_date
 from accounts.models import User
 from accounts.support_utils import get_support_contact_data
 from accounts.whatsapp_messages import (
+    add_admin_whatsapp_warning,
     render_whatsapp_assignment_message,
     render_whatsapp_replacement_message,
     send_whatsapp_message_if_enabled,
@@ -28,6 +29,7 @@ from notifications.redirects import (
 )
 
 from .assignment_utils import parse_assignment_datetime, parse_warranty_payload
+from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import permissions, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
@@ -45,14 +47,23 @@ from .models import (
     Spare,
     SpareHistory,
     SpareTemplate,
+    Technician,
+    ServiceRecord,
+    ServiceType,
     add_warranty_period,
 )
 from .serializers import (
     ClientProductSerializer,
+    ClientProductWarrantyItemSerializer,
     ClientSpareScheduleSerializer,
     ProductSerializer,
+    ProductVariantSerializer,
+    ProductWarrantyComponentSerializer,
     SpareHistorySerializer,
     SpareTemplateSerializer,
+    TechnicianSerializer,
+    ServiceRecordSerializer,
+    ServiceTypeSerializer,
 )
 from .spare_utils import REPLACEMENT_WINDOW_DAYS, resolve_spare_schedule
 
@@ -133,14 +144,6 @@ def _send_spare_replacement_whatsapp(
         message_type='replacement',
         message=message,
     )
-
-
-def _show_whatsapp_send_warning(request, result, label):
-    if result.get('reason') == 'bridge_error':
-        messages.warning(
-            request,
-            f'{label} saved, but WhatsApp message was not sent: {result.get("error")}',
-        )
 
 
 def _replacement_date_validation_error(*, replacement_date, due_date, today):
@@ -336,7 +339,7 @@ def _format_name_preview(names, limit=3):
 
 
 def _redirect_to_all_products_spare_library():
-    return redirect(f"{reverse('all_products')}#spare-library")
+    return redirect(f"{reverse('all_products')}?tab=spares")
 
 
 def _get_spare_duration_key(duration, duration_days):
@@ -1237,7 +1240,28 @@ def _build_product_form_state(request, product=None):
     }
 
 
-def _build_product_form_context(request, product=None):
+def _reusable_warranty_component_presets():
+    presets = []
+    seen_names = set()
+    for component in ProductWarrantyComponent.objects.order_by('-id'):
+        name = component.name.strip()
+        key = name.casefold()
+        if not key or key in seen_names:
+            continue
+        seen_names.add(key)
+        presets.append(
+            {
+                'name': name,
+                'warranty_period_value': str(component.warranty_period_value),
+                'warranty_period_unit': component.warranty_period_unit,
+                'include_by_default': component.include_by_default,
+            }
+        )
+    presets.sort(key=lambda item: item['name'].casefold())
+    return presets
+
+
+def _build_product_form_context(request, product=None, initial_step=0):
     form_state = _build_product_form_state(request, product=product)
     selected_count = len(form_state['selected_template_ids']) + len(form_state['draft_spares'])
     attached_spares = (
@@ -1255,10 +1279,26 @@ def _build_product_form_context(request, product=None):
         'selected_spare_count': selected_count,
         'attached_spares': attached_spares,
         'warranty_component_rows': form_state['warranty_component_rows'],
+        'reusable_warranty_components': _reusable_warranty_component_presets(),
         'variant_rows': form_state['variant_rows'],
         'spare_templates': SpareTemplate.objects.all(),
         'spare_duration_presets': SPARE_DURATION_PRESETS,
+        'initial_step': initial_step,
     }
+
+
+def _step_index_for_product_validation_error(exc):
+    detail = getattr(exc, 'detail', None)
+    if isinstance(detail, dict):
+        if 'product' in detail:
+            return 0
+        if 'spares' in detail or 'spare' in detail:
+            return 1
+        if 'variants' in detail:
+            return 2
+        if 'warranty_components' in detail:
+            return 3
+    return 0
 
 
 def _validate_unique_product_name(name, product=None):
@@ -1368,9 +1408,7 @@ def _build_all_products_context(request, editing_spare=None):
         'search_query': search_query,
         'spare_templates': spare_templates,
         'spare_duration_presets': SPARE_DURATION_PRESETS,
-        'product_count': Product.objects.count(),
-        'spare_library_count': len(spare_templates),
-        'configured_product_count': Product.objects.filter(spares__isnull=False).distinct().count(),
+        'spare_tab': request.method == 'POST' or bool(editing_spare) or request.GET.get('tab') == 'spares',
         'editing_spare': editing_spare,
         'spare_form_name': (
             (request.POST.get('spare_name') or '').strip()
@@ -1550,6 +1588,109 @@ class SpareTemplateViewSet(viewsets.ModelViewSet):
         return super().destroy(request, *args, **kwargs)
 
 
+class TechnicianViewSet(viewsets.ModelViewSet):
+    serializer_class = TechnicianSerializer
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get_queryset(self):
+        queryset = Technician.objects.all().order_by('name')
+        if getattr(self.request.user, 'role', None) != 'admin':
+            queryset = queryset.filter(is_active=True)
+        return queryset
+
+    def create(self, request, *args, **kwargs):
+        if getattr(request.user, 'role', None) != 'admin':
+            return Response({'detail': 'Only admin can add technicians.'}, status=status.HTTP_403_FORBIDDEN)
+        return super().create(request, *args, **kwargs)
+
+    def update(self, request, *args, **kwargs):
+        if getattr(request.user, 'role', None) != 'admin':
+            return Response({'detail': 'Only admin can edit technicians.'}, status=status.HTTP_403_FORBIDDEN)
+        return super().update(request, *args, **kwargs)
+
+    def destroy(self, request, *args, **kwargs):
+        if getattr(request.user, 'role', None) != 'admin':
+            return Response({'detail': 'Only admin can delete technicians.'}, status=status.HTTP_403_FORBIDDEN)
+        return super().destroy(request, *args, **kwargs)
+
+
+class ServiceRecordViewSet(viewsets.ModelViewSet):
+    serializer_class = ServiceRecordSerializer
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get_queryset(self):
+        queryset = ServiceRecord.objects.select_related('client', 'client_product__product', 'technician').order_by('-scheduled_date', '-created_at')
+        if getattr(self.request.user, 'role', None) == 'admin':
+            client_id = self.request.query_params.get('client_id')
+            if client_id:
+                queryset = queryset.filter(client_id=client_id)
+            technician_id = self.request.query_params.get('technician_id')
+            if technician_id:
+                queryset = queryset.filter(technician_id=technician_id)
+            status_param = self.request.query_params.get('status')
+            if status_param:
+                queryset = queryset.filter(status=status_param)
+            return queryset
+        return queryset.filter(client=self.request.user)
+
+    def perform_create(self, serializer):
+        if getattr(self.request.user, 'role', None) != 'admin':
+            serializer.save(client=self.request.user, status='pending', payment_status='pending')
+        else:
+            serializer.save()
+
+    def update(self, request, *args, **kwargs):
+        if getattr(request.user, 'role', None) != 'admin':
+            return Response({'detail': 'Only admin can update service records.'}, status=status.HTTP_403_FORBIDDEN)
+        return super().update(request, *args, **kwargs)
+
+    def partial_update(self, request, *args, **kwargs):
+        if getattr(request.user, 'role', None) != 'admin':
+            return Response({'detail': 'Only admin can update service records.'}, status=status.HTTP_403_FORBIDDEN)
+        return super().partial_update(request, *args, **kwargs)
+
+    def destroy(self, request, *args, **kwargs):
+        if getattr(request.user, 'role', None) != 'admin':
+            return Response({'detail': 'Only admin can delete service records.'}, status=status.HTTP_403_FORBIDDEN)
+        return super().destroy(request, *args, **kwargs)
+
+
+class ServiceTypeViewSet(viewsets.ModelViewSet):
+    queryset = ServiceType.objects.all().order_by('name')
+    serializer_class = ServiceTypeSerializer
+    permission_classes = [permissions.IsAuthenticated]
+
+    def _deny_if_not_admin(self, request):
+        if getattr(request.user, 'role', None) == 'admin':
+            return None
+        return Response({'detail': 'Only admin users can manage service types.'}, status=status.HTTP_403_FORBIDDEN)
+
+    def create(self, request, *args, **kwargs):
+        denied = self._deny_if_not_admin(request)
+        if denied:
+            return denied
+        name = str(request.data.get('name') or '').strip()
+        if not name:
+            return Response({'name': ['Service type name is required.']}, status=status.HTTP_400_BAD_REQUEST)
+        obj, created = ServiceType.objects.get_or_create(name__iexact=name, defaults={'name': name})
+        return Response(
+            {**self.get_serializer(obj).data, 'created': created},
+            status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
+        )
+
+    def update(self, request, *args, **kwargs):
+        denied = self._deny_if_not_admin(request)
+        if denied:
+            return denied
+        return super().update(request, *args, **kwargs)
+
+    def destroy(self, request, *args, **kwargs):
+        denied = self._deny_if_not_admin(request)
+        if denied:
+            return denied
+        return super().destroy(request, *args, **kwargs)
+
+
 class ProductViewSet(viewsets.ModelViewSet):
     queryset = (
         Product.objects.all()
@@ -1634,6 +1775,49 @@ class ProductViewSet(viewsets.ModelViewSet):
 
         return selected_templates
 
+    def _normalize_warranty_component_api_rows(self, raw_rows):
+        rows = []
+        seen_names = set()
+        for entry in raw_rows:
+            if not isinstance(entry, dict):
+                raise ValidationError({'warranty_components': ['Invalid component item format.']})
+            name = str(entry.get('name') or '').strip()
+            if not name:
+                continue
+            key = name.lower()
+            if key in seen_names:
+                raise ValidationError({'warranty_components': [f'Duplicate covered part: {name}.']})
+            seen_names.add(key)
+            try:
+                period_value = int(entry.get('warranty_period_value') or 0)
+            except (TypeError, ValueError):
+                period_value = 0
+            if period_value < 1 or period_value > 120:
+                raise ValidationError({'warranty_components': [f'Period for {name} must be between 1 and 120.']})
+            period_unit = str(entry.get('warranty_period_unit') or 'years').strip().lower()
+            if period_unit not in {'months', 'years'}:
+                raise ValidationError({'warranty_components': [f'Unit for {name} must be months or years.']})
+            raw_id = entry.get('id')
+            parsed_id = int(raw_id) if str(raw_id or '').isdigit() else None
+            rows.append({
+                'id': parsed_id,
+                'name': name,
+                'warranty_period_value': period_value,
+                'warranty_period_unit': period_unit,
+                'include_by_default': bool(entry.get('include_by_default', True)),
+            })
+        return rows
+
+    def _warranty_components_from_request(self, request, partial=False):
+        raw_components = None
+        if isinstance(request.data.get('warranty_components'), list):
+            raw_components = request.data.get('warranty_components')
+        else:
+            raw_components = self._json_array_field(request, 'warranty_components_json')
+        if raw_components is None:
+            return None if partial else []
+        return self._normalize_warranty_component_api_rows(raw_components)
+
     def _build_payload(self, request, partial=False):
         payload = {}
 
@@ -1644,7 +1828,11 @@ class ProductViewSet(viewsets.ModelViewSet):
         if 'image' in request.FILES:
             payload['image'] = request.FILES['image']
 
-        return payload, self._selected_templates_from_request(request, partial=partial)
+        return (
+            payload,
+            self._selected_templates_from_request(request, partial=partial),
+            self._warranty_components_from_request(request, partial=partial),
+        )
 
     def create(self, request, *args, **kwargs):
         if not self._is_admin(request):
@@ -1653,12 +1841,14 @@ class ProductViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_403_FORBIDDEN,
             )
 
-        payload, selected_templates = self._build_payload(request, partial=False)
+        payload, selected_templates, component_rows = self._build_payload(request, partial=False)
         serializer = self.get_serializer(data=payload)
         serializer.is_valid(raise_exception=True)
         self.perform_create(serializer)
         if selected_templates is not None:
             _sync_product_spares_from_templates(serializer.instance, selected_templates)
+        if component_rows is not None:
+            _sync_product_warranty_components(serializer.instance, component_rows)
         response_data = self.get_serializer(serializer.instance).data
         headers = self.get_success_headers(response_data)
         return Response(response_data, status=status.HTTP_201_CREATED, headers=headers)
@@ -1672,21 +1862,32 @@ class ProductViewSet(viewsets.ModelViewSet):
 
         partial = kwargs.pop('partial', False)
         instance = self.get_object()
-        payload, selected_templates = self._build_payload(request, partial=partial)
+        payload, selected_templates, component_rows = self._build_payload(request, partial=partial)
         serializer = self.get_serializer(instance, data=payload, partial=partial)
         serializer.is_valid(raise_exception=True)
         self.perform_update(serializer)
         blocked_removals = []
+        blocked_component_removals = []
         if selected_templates is not None:
             blocked_removals = _sync_product_spares_from_templates(
                 serializer.instance,
                 selected_templates,
+            )
+        if component_rows is not None:
+            blocked_component_removals = _sync_product_warranty_components(
+                serializer.instance,
+                component_rows,
             )
         response_data = self.get_serializer(serializer.instance).data
         if blocked_removals:
             response_data['spare_removal_warning'] = (
                 'These spare items still have client maintenance history and were kept: '
                 + ', '.join(dict.fromkeys(blocked_removals))
+            )
+        if blocked_component_removals:
+            response_data['warranty_removal_warning'] = (
+                'These covered warranty parts are used in active client records and were kept: '
+                + ', '.join(dict.fromkeys(blocked_component_removals))
             )
         return Response(response_data)
 
@@ -1703,6 +1904,88 @@ class ProductViewSet(viewsets.ModelViewSet):
 
         return super().destroy(request, *args, **kwargs)
 
+    @action(detail=False, methods=['get'], url_path='warranty-presets')
+    def warranty_presets(self, request):
+        if not self._is_admin(request):
+            return Response({'detail': 'Forbidden.'}, status=status.HTTP_403_FORBIDDEN)
+        return Response(_reusable_warranty_component_presets())
+
+    @action(detail=True, methods=['get', 'post'], url_path='variants')
+    def variants(self, request, pk=None):
+        product = self.get_object()
+        if request.method == 'GET':
+            return Response(ProductVariantSerializer(product.variants.all(), many=True).data)
+        if not self._is_admin(request):
+            return Response({'detail': 'Only admin users can manage variants.'}, status=status.HTTP_403_FORBIDDEN)
+
+        name = str(request.data.get('name') or '').strip()
+        if not name:
+            return Response({'name': ['Color / variant name is required.']}, status=status.HTTP_400_BAD_REQUEST)
+        if product.variants.filter(name__iexact=name).exists():
+            return Response({'name': [f'Variant "{name}" already exists for this product.']}, status=status.HTTP_400_BAD_REQUEST)
+
+        raw_active = str(request.data.get('is_active', 'true')).strip().lower()
+        is_active = raw_active not in {'false', '0', 'no'}
+        color_code = _normalize_variant_color_code(request.data.get('color_code'))
+        variant = ProductVariant.objects.create(
+            product=product,
+            name=name,
+            color_code=color_code,
+            sku=str(request.data.get('sku') or '').strip(),
+            image=request.FILES.get('image'),
+            is_active=is_active,
+        )
+        return Response(ProductVariantSerializer(variant).data, status=status.HTTP_201_CREATED)
+
+    @action(detail=True, methods=['patch', 'put', 'delete'], url_path=r'variants/(?P<variant_id>\d+)')
+    def variant_detail(self, request, pk=None, variant_id=None):
+        product = self.get_object()
+        if not self._is_admin(request):
+            return Response({'detail': 'Only admin users can manage variants.'}, status=status.HTTP_403_FORBIDDEN)
+        variant = get_object_or_404(ProductVariant, id=variant_id, product=product)
+
+        if request.method == 'DELETE':
+            if ClientProduct.objects.filter(variant=variant).exists():
+                return Response(
+                    {'detail': 'This color variant is linked to existing client installations and cannot be deleted.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            variant.delete()
+            return Response(status=status.HTTP_204_NO_CONTENT)
+
+        if 'name' in request.data:
+            new_name = str(request.data.get('name') or '').strip()
+            if not new_name:
+                return Response({'name': ['Color / variant name is required.']}, status=status.HTTP_400_BAD_REQUEST)
+            if product.variants.filter(name__iexact=new_name).exclude(id=variant.id).exists():
+                return Response({'name': [f'Variant "{new_name}" already exists for this product.']}, status=status.HTTP_400_BAD_REQUEST)
+            variant.name = new_name
+        if 'color_code' in request.data:
+            variant.color_code = _normalize_variant_color_code(request.data.get('color_code'))
+        if 'sku' in request.data:
+            variant.sku = str(request.data.get('sku') or '').strip()
+        if 'is_active' in request.data:
+            raw_active = str(request.data.get('is_active')).strip().lower()
+            variant.is_active = raw_active not in {'false', '0', 'no'}
+        if 'image' in request.FILES:
+            variant.image = request.FILES['image']
+        variant.save()
+        return Response(ProductVariantSerializer(variant).data)
+
+    @action(detail=True, methods=['get', 'post', 'put'], url_path='warranty-components')
+    def warranty_components(self, request, pk=None):
+        product = self.get_object()
+        if request.method == 'GET':
+            return Response(ProductWarrantyComponentSerializer(product.warranty_components.all(), many=True).data)
+        if not self._is_admin(request):
+            return Response({'detail': 'Only admin users can manage covered warranty parts.'}, status=status.HTTP_403_FORBIDDEN)
+        rows = self._warranty_components_from_request(request, partial=False) or []
+        blocked = _sync_product_warranty_components(product, rows)
+        return Response({
+            'warranty_components': ProductWarrantyComponentSerializer(product.warranty_components.all(), many=True).data,
+            'blocked_removals': blocked,
+        })
+
 class ClientProductViewSet(viewsets.ModelViewSet):
     serializer_class = ClientProductSerializer
     permission_classes = [permissions.IsAuthenticated]
@@ -1714,6 +1997,9 @@ class ClientProductViewSet(viewsets.ModelViewSet):
             .order_by('-assigned_date')
         )
         if self.request.user.role == 'admin':
+            client_id = self.request.query_params.get('client_id')
+            if client_id and str(client_id).isdigit():
+                queryset = queryset.filter(client_id=int(client_id))
             return queryset
         return queryset.filter(client=self.request.user, is_active=True)
 
@@ -1808,8 +2094,42 @@ class ClientProductViewSet(viewsets.ModelViewSet):
                 'product': ProductSerializer(product).data,
                 'assigned_date': client_product.assigned_date,
                 'spare_info': spare_info,
+                'warranty_items': ClientProductWarrantyItemSerializer(
+                    client_product.warranty_items.filter(replaced_at__isnull=True),
+                    many=True,
+                ).data,
             }
         )
+
+    @action(
+        detail=True,
+        methods=['post'],
+        url_path=r'warranty/(?P<item_id>\d+)/replace',
+    )
+    def replace_warranty_item(self, request, pk=None, item_id=None):
+        denied = self._deny_if_not_admin(request)
+        if denied:
+            return denied
+        client_product = self.get_object()
+        item = get_object_or_404(
+            ClientProductWarrantyItem,
+            id=item_id,
+            client_product=client_product,
+            replaced_at__isnull=True,
+        )
+        try:
+            replacement = _replace_warranty_item(
+                item=item,
+                actor=request.user,
+                data=request.data,
+            )
+        except DjangoValidationError as exc:
+            error_payload = exc.message_dict if hasattr(exc, 'message_dict') else {'detail': exc.messages}
+            return Response(error_payload, status=status.HTTP_400_BAD_REQUEST)
+        return Response({
+            'message': f'{item.name} warranty replacement recorded. New status: {replacement.new_item.warranty_status_label}.',
+            'new_item': ClientProductWarrantyItemSerializer(replacement.new_item).data,
+        })
 
     @action(
         detail=True,
@@ -1939,7 +2259,7 @@ class ClientProductViewSet(viewsets.ModelViewSet):
             )
         if response_action == 'deny' and not is_admin_actor:
             return Response(
-                {'action': ['Deny is disabled for clients.']},
+                {'action': ['Only administrators can decline a spare replacement.']},
                 status=status.HTTP_400_BAD_REQUEST,
             )
         if response_action == 'accept' and not note:
@@ -1948,7 +2268,7 @@ class ClientProductViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
         replacement_date = timezone.now().date()
-        if is_admin_actor and response_action == 'accept' and replacement_date_raw:
+        if response_action == 'accept' and replacement_date_raw:
             replacement_date = parse_date(replacement_date_raw)
             if replacement_date is None:
                 return Response(
@@ -1990,20 +2310,13 @@ class ClientProductViewSet(viewsets.ModelViewSet):
 
         with transaction.atomic():
             if response_action == 'accept':
-                if is_admin_actor:
-                    cycle_days = current_state['cycle_days']
-                    schedule.next_due_date = replacement_date + timedelta(days=cycle_days)
-                    schedule.client_response = 'pending'
-                    schedule.response_note = ''
-                    schedule.responded_at = None
-                    history_action = 'accepted'
-                    message = 'Replacement approved. Next due date moved forward.'
-                else:
-                    schedule.client_response = 'accepted'
-                    schedule.response_note = note
-                    schedule.responded_at = timezone.now()
-                    history_action = 'pending'
-                    message = 'Replacement request submitted. Awaiting admin approval.'
+                cycle_days = current_state['cycle_days']
+                schedule.next_due_date = replacement_date + timedelta(days=cycle_days)
+                schedule.client_response = 'pending'
+                schedule.response_note = ''
+                schedule.responded_at = None
+                history_action = 'accepted'
+                message = 'Spare marked as replaced. Next due date moved forward.'
             elif response_action == 'deny':
                 schedule.client_response = 'denied'
                 schedule.response_note = note
@@ -2051,11 +2364,11 @@ class ClientProductViewSet(viewsets.ModelViewSet):
                     ]
                 )
                 if is_admin_actor and response_action == 'accept':
-                    message = 'Replacement approved. Next due date moved forward.'
+                    message = 'Spare marked as replaced. Next due date moved forward.'
                 elif is_admin_actor and response_action == 'deny':
                     message = 'Replacement denied. This stays visible until resolved.'
                 else:
-                    message = 'Replacement request updated. Awaiting admin approval.'
+                    message = 'Spare marked as replaced. Next due date moved forward.'
             else:
                 SpareHistory.objects.create(
                     client_product=client_product,
@@ -2072,10 +2385,9 @@ class ClientProductViewSet(viewsets.ModelViewSet):
         if response_action in {'accept', 'deny'}:
             if is_admin_actor:
                 if response_action == 'accept':
-                    title = 'Spare Replacement Approved'
+                    title = 'Spare Replaced'
                     body = (
-                        f'Admin approved replacement for {spare.name} '
-                        f'({client_product.product.name}).'
+                        f'{spare.name} ({client_product.product.name}) was marked as replaced.'
                         + (f' {note}' if note else '')
                     )
                 else:
@@ -2095,12 +2407,24 @@ class ClientProductViewSet(viewsets.ModelViewSet):
             else:
                 admin_users = User.objects.filter(role='admin', is_active=True)
                 if response_action == 'accept':
-                    title = 'Spare Replacement Approval Needed'
-                    body = (
-                        f'{client_product.client.username} requested approval for '
+                    admin_title = 'Spare Replaced by Customer'
+                    admin_body = (
+                        f'{client_product.client.username} replaced '
                         f'{spare.name} ({client_product.product.name}).'
                         + (f' {note}' if note else '')
                     )
+                    admin_redirect = build_admin_edit_client_url(
+                        client_id=client_product.client_id,
+                        assignment_id=client_product.id,
+                    )
+                    for admin in admin_users:
+                        Notification.objects.create(
+                            user=admin,
+                            title=admin_title,
+                            message=admin_body,
+                            notification_type='spare_change',
+                            redirect_url=admin_redirect,
+                        )
                 else:
                     title = 'Spare Replacement Denied'
                     body = (
@@ -2108,71 +2432,21 @@ class ClientProductViewSet(viewsets.ModelViewSet):
                         f'{spare.name} ({client_product.product.name}).'
                         + (f' {note}' if note else '')
                     )
-                redirect_url = build_admin_edit_client_url(
-                    client_id=client_product.client_id,
-                    assignment_id=client_product.id,
-                    maintenance_filter=(
-                        'approval_pending'
-                        if response_action == 'accept'
-                        else 'denied'
-                    ),
-                )
-                if response_action == 'accept':
-                    dedupe_key = f'spare-approval:{client_product.id}:{spare.id}'
-                    for admin in admin_users:
-                        notification = (
-                            Notification.objects.filter(user=admin, dedupe_key=dedupe_key)
-                            .first()
-                            or Notification.objects.filter(
-                                user=admin,
-                                title=title,
-                                notification_type='spare_change',
-                                redirect_url=redirect_url,
-                            )
-                            .order_by('-created_at')
-                            .first()
-                        )
-                        if notification is None:
-                            Notification.objects.create(
-                                user=admin,
-                                title=title,
-                                message=body,
-                                notification_type='spare_change',
-                                redirect_url=redirect_url,
-                                dedupe_key=dedupe_key,
-                            )
-                        else:
-                            notification.title = title
-                            notification.message = body
-                            notification.notification_type = 'spare_change'
-                            notification.redirect_url = redirect_url
-                            notification.dedupe_key = dedupe_key
-                            notification.is_read = False
-                            notification.save(
-                                update_fields=[
-                                    'title',
-                                    'message',
-                                    'notification_type',
-                                    'redirect_url',
-                                    'dedupe_key',
-                                    'is_read',
-                                ]
-                            )
-                else:
-                    Notification.objects.bulk_create(
-                        [
-                            Notification(
-                                user=admin,
-                                title=title,
-                                message=body,
-                                notification_type='spare_change',
-                                redirect_url=redirect_url,
-                            )
-                            for admin in admin_users
-                        ]
+                    redirect_url = build_admin_edit_client_url(
+                        client_id=client_product.client_id,
+                        assignment_id=client_product.id,
+                        maintenance_filter='denied',
                     )
+                    for admin in admin_users:
+                        Notification.objects.create(
+                            user=admin,
+                            title=title,
+                            message=body,
+                            notification_type='spare_change',
+                            redirect_url=redirect_url,
+                        )
 
-        if is_admin_actor and response_action == 'accept':
+        if response_action == 'accept':
             _send_spare_replacement_whatsapp(
                 client_product=client_product,
                 spare=spare,
@@ -2222,7 +2496,10 @@ def add_product(request):
             return render(
                 request,
                 'admin/product_form.html',
-                _build_product_form_context(request),
+                _build_product_form_context(
+                    request,
+                    initial_step=_step_index_for_product_validation_error(exc),
+                ),
             )
 
         product = Product.objects.create(
@@ -2266,7 +2543,11 @@ def edit_product(request, product_id):
             return render(
                 request,
                 'admin/product_form.html',
-                _build_product_form_context(request, product=product),
+                _build_product_form_context(
+                    request,
+                    product=product,
+                    initial_step=_step_index_for_product_validation_error(exc),
+                ),
             )
 
         product.name = payload['name']
@@ -2526,7 +2807,7 @@ def assign_product(request, client_id):
                 client.save(update_fields=['is_approved'])
 
             whatsapp_result = _send_product_assignment_whatsapp(request, new_assignment)
-            _show_whatsapp_send_warning(
+            add_admin_whatsapp_warning(
                 request,
                 whatsapp_result,
                 f'{new_assignment.assignment_display_name} assignment',
@@ -2649,7 +2930,7 @@ def change_client_product(request, client_id):
             redirect_url=build_client_product_detail_url(new_assignment.id),
         )
         whatsapp_result = _send_product_assignment_whatsapp(request, new_assignment)
-        _show_whatsapp_send_warning(
+        add_admin_whatsapp_warning(
             request,
             whatsapp_result,
             f'{new_assignment.assignment_display_name} assignment',
@@ -2843,7 +3124,7 @@ def web_respond_spare(request, client_product_id, spare_id):
         messages.error(request, 'Invalid spare action.')
         return _redirect_after_web_spare_action(request, client_product)
     if action == 'deny' and not is_admin_actor:
-        messages.error(request, 'Deny is disabled for clients.')
+        messages.error(request, 'Only administrators can decline a spare replacement.')
         return _redirect_after_web_spare_action(request, client_product)
     if action == 'accept' and not note:
         messages.error(request, 'Technician or company name is required before marking replaced.')
@@ -2886,23 +3167,14 @@ def web_respond_spare(request, client_product_id, spare_id):
 
     with transaction.atomic():
         if action == 'accept':
-            if is_admin_actor:
-                schedule.next_due_date = replacement_date + timedelta(
-                    days=current_state['cycle_days']
-                )
-                schedule.client_response = 'pending'
-                schedule.response_note = ''
-                schedule.responded_at = None
-                history_action = 'accepted'
-                success_message = f'{spare.name} approved and marked as replaced.'
-            else:
-                schedule.client_response = 'accepted'
-                schedule.response_note = note
-                schedule.responded_at = timezone.now()
-                history_action = 'pending'
-                success_message = (
-                    f'{spare.name} replacement request sent for admin approval.'
-                )
+            schedule.next_due_date = replacement_date + timedelta(
+                days=current_state['cycle_days']
+            )
+            schedule.client_response = 'pending'
+            schedule.response_note = ''
+            schedule.responded_at = None
+            history_action = 'accepted'
+            success_message = f'{spare.name} marked as replaced.'
         elif action == 'deny':
             schedule.client_response = 'denied'
             schedule.response_note = note
@@ -2948,12 +3220,12 @@ def web_respond_spare(request, client_product_id, spare_id):
                     'note',
                 ]
             )
-            if is_admin_actor and action == 'accept':
-                success_message = f'{spare.name} approved and marked as replaced.'
+            if action == 'accept':
+                success_message = f'{spare.name} marked as replaced.'
             elif is_admin_actor and action == 'deny':
                 success_message = f'{spare.name} marked as denied.'
             else:
-                success_message = f'{spare.name} replacement request updated for admin approval.'
+                success_message = f'{spare.name} marked as replaced.'
         else:
             SpareHistory.objects.create(
                 client_product=client_product,
@@ -2972,11 +3244,10 @@ def web_respond_spare(request, client_product_id, spare_id):
             redirect_url = build_client_product_detail_url(client_product.id)
             Notification.objects.create(
                 user=client_product.client,
-                title='Spare Replacement Approved' if action == 'accept' else 'Spare Replacement Denied',
+                title='Spare Replaced' if action == 'accept' else 'Spare Replacement Denied',
                 message=(
                     (
-                        f'Admin approved replacement for {spare.name} '
-                        f'({client_product.product.name}).'
+                        f'{spare.name} ({client_product.product.name}) was marked as replaced.'
                     )
                     if action == 'accept'
                     else (
@@ -2990,14 +3261,14 @@ def web_respond_spare(request, client_product_id, spare_id):
         else:
             admin_users = User.objects.filter(role='admin', is_active=True)
             title = (
-                'Spare Replacement Approval Needed'
+                'Spare Replaced by Customer'
                 if action == 'accept'
                 else 'Spare Replacement Denied'
             )
             body = (
                 f'{client_product.client.username} '
                 + (
-                    f'requested approval for {spare.name} ({client_product.product.name}).'
+                    f'replaced {spare.name} ({client_product.product.name}).'
                     if action == 'accept'
                     else f'denied replacement for {spare.name} ({client_product.product.name}).'
                 )
@@ -3005,75 +3276,25 @@ def web_respond_spare(request, client_product_id, spare_id):
             redirect_url = build_admin_edit_client_url(
                 client_id=client_product.client_id,
                 assignment_id=client_product.id,
-                maintenance_filter=(
-                    'approval_pending'
-                    if action == 'accept'
-                    else 'denied'
-                ),
+                maintenance_filter=('' if action == 'accept' else 'denied'),
             )
-            if action == 'accept':
-                dedupe_key = f'spare-approval:{client_product.id}:{spare.id}'
-                for admin in admin_users:
-                    notification = (
-                        Notification.objects.filter(user=admin, dedupe_key=dedupe_key)
-                        .first()
-                        or Notification.objects.filter(
-                            user=admin,
-                            title=title,
-                            notification_type='spare_change',
-                            redirect_url=redirect_url,
-                        )
-                        .order_by('-created_at')
-                        .first()
-                    )
-                    if notification is None:
-                        Notification.objects.create(
-                            user=admin,
-                            title=title,
-                            message=body,
-                            notification_type='spare_change',
-                            redirect_url=redirect_url,
-                            dedupe_key=dedupe_key,
-                        )
-                    else:
-                        notification.title = title
-                        notification.message = body
-                        notification.notification_type = 'spare_change'
-                        notification.redirect_url = redirect_url
-                        notification.dedupe_key = dedupe_key
-                        notification.is_read = False
-                        notification.save(
-                            update_fields=[
-                                'title',
-                                'message',
-                                'notification_type',
-                                'redirect_url',
-                                'dedupe_key',
-                                'is_read',
-                            ]
-                        )
-            else:
-                Notification.objects.bulk_create(
-                    [
-                        Notification(
-                            user=admin,
-                            title=title,
-                            message=body,
-                            notification_type='spare_change',
-                            redirect_url=redirect_url,
-                        )
-                        for admin in admin_users
-                    ]
+            for admin in admin_users:
+                Notification.objects.create(
+                    user=admin,
+                    title=title,
+                    message=body,
+                    notification_type='spare_change',
+                    redirect_url=redirect_url,
                 )
 
-    if is_admin_actor and action == 'accept':
+    if action == 'accept':
         whatsapp_result = _send_spare_replacement_whatsapp(
             client_product=client_product,
             spare=spare,
             replacement_date=replacement_date,
             next_due_date=updated_state['due_date'],
         )
-        _show_whatsapp_send_warning(
+        add_admin_whatsapp_warning(
             request,
             whatsapp_result,
             f'{spare.name} replacement',
@@ -3199,7 +3420,7 @@ def all_products(request):
                         request,
                         f'{template.name} is already available in the spare library.',
                     )
-        return redirect('all_products')
+        return redirect(f"{reverse('all_products')}?tab=spares")
 
     return render(
         request,

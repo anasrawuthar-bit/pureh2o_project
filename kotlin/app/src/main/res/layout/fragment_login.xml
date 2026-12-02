@@ -78,32 +78,44 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Use your username and password."
+                    android:text="Enter your registered mobile number to continue."
                     android:textSize="14sp"
                     android:textColor="@color/h2o_on_surface"
                     android:alpha="0.6"
                     android:layout_marginTop="4dp" />
 
+                <Button
+                    android:id="@+id/changeServer"
+                    style="?android:attr/borderlessButtonStyle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="48dp"
+                    android:layout_gravity="end"
+                    android:text="Server"
+                    android:textAllCaps="false"
+                    android:textSize="13sp"
+                    android:contentDescription="Change server address" />
+
+                <EditText
+                    android:id="@+id/etServerUrl"
+                    android:visibility="gone"
+                    android:layout_width="match_parent"
+                    android:layout_height="56dp"
+                    android:hint="Server URL (e.g. https://your-server.com)"
+                    android:layout_marginTop="24dp"
+                    android:paddingHorizontal="20dp"
+                    android:background="@drawable/bg_input"
+                    android:inputType="textUri"
+                    android:maxLines="1" />
+
                 <EditText
                     android:id="@+id/etUsername"
                     android:layout_width="match_parent"
                     android:layout_height="56dp"
-                    android:hint="Username"
-                    android:layout_marginTop="24dp"
-                    android:paddingHorizontal="20dp"
-                    android:background="@drawable/bg_input"
-                    android:inputType="text"
-                    android:maxLines="1" />
-
-                <EditText
-                    android:id="@+id/etPassword"
-                    android:layout_width="match_parent"
-                    android:layout_height="56dp"
-                    android:hint="Password"
+                    android:hint="Mobile number (e.g. 9876543210)"
                     android:layout_marginTop="12dp"
                     android:paddingHorizontal="20dp"
                     android:background="@drawable/bg_input"
-                    android:inputType="textPassword"
+                    android:inputType="phone"
                     android:maxLines="1" />
 
                 <Button

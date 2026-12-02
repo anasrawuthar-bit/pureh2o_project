@@ -2,6 +2,7 @@ from datetime import timedelta
 from unittest.mock import Mock, patch
 
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.core.management import call_command
 from django.test import TestCase, override_settings
 from django.utils import timezone
 
@@ -194,6 +195,27 @@ class PushNotificationDeliveryTests(TestCase):
         delivery = PushDelivery.objects.get(notification=notification, device=self.device)
         self.assertEqual(delivery.status, PushDelivery.STATUS_SENT)
         self.assertEqual(delivery.external_message_id, 'projects/pureh2o/messages/123')
+
+
+    @patch('notifications.push._get_firebase_messaging')
+    @patch('notifications.signals.send_push_for_notification')
+    def test_maintenance_command_retries_failed_push_without_new_reminders(self, mock_signal, mock_messaging):
+        mock_messaging.return_value.send.return_value = 'projects/pureh2o/messages/retry'
+        notification = Notification.objects.create(
+            user=self.client_user,
+            title='Filter reminder',
+            message='Replace your filter.',
+            notification_type='spare_change',
+        )
+        delivery = PushDelivery.objects.create(
+            notification=notification, device=self.device, status=PushDelivery.STATUS_FAILED,
+        )
+
+        call_command('check_maintenance')
+
+        delivery.refresh_from_db()
+        self.assertEqual(delivery.status, PushDelivery.STATUS_SENT)
+        mock_messaging.return_value.send.assert_called_once()
 
 
 class WhatsAppReminderDeliveryTests(TestCase):

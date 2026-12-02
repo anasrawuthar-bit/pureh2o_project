@@ -10,146 +10,207 @@
 
 {% block content %}
 <style>
-    .product-builder-shell {
+    .product-wizard-shell {
+        max-width: 860px;
+        margin: 0 auto;
         display: grid;
-        gap: 1.5rem;
+        gap: 0.85rem;
     }
 
-    .product-builder-card {
-        border: none;
-        border-radius: 24px;
-        background:
-            radial-gradient(circle at top right, rgba(55, 125, 255, 0.14), transparent 34%),
-            linear-gradient(180deg, #ffffff 0%, #f6fbff 100%);
-        box-shadow: 0 18px 40px rgba(28, 69, 112, 0.08);
+    .product-roadmap-bar {
+        position: relative;
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 0.5rem;
+        padding: 0.6rem;
+        border-radius: 14px;
+        background: rgba(255, 255, 255, 0.94);
+        border: 1px solid rgba(23, 113, 127, 0.13);
+        box-shadow: 0 6px 18px rgba(18, 62, 91, 0.05);
     }
 
-    .product-builder-card .card-body {
-        padding: 1.5rem;
-    }
-
-    .product-hero {
+    .roadmap-step-btn {
+        position: relative;
         display: flex;
-        justify-content: space-between;
-        align-items: flex-start;
-        gap: 1rem;
-        flex-wrap: wrap;
-        margin-bottom: 1.5rem;
-    }
-
-    .product-hero h2 {
-        margin-bottom: 0.35rem;
-        font-size: 1.7rem;
-        font-weight: 700;
-        color: #17324d;
-    }
-
-    .product-hero p {
-        margin: 0;
-        max-width: 620px;
-        color: #58728b;
-    }
-
-    .builder-chip {
-        display: inline-flex;
         align-items: center;
-        gap: 0.4rem;
-        padding: 0.5rem 0.9rem;
-        border-radius: 999px;
-        background: #e9f3ff;
-        color: #17507f;
-        font-size: 0.92rem;
-        font-weight: 600;
-    }
-
-    .section-kicker {
-        display: inline-block;
-        margin-bottom: 0.45rem;
-        color: #17717f;
-        font-size: 0.8rem;
-        font-weight: 700;
-        letter-spacing: 0.08em;
-        text-transform: uppercase;
-    }
-
-    .section-title {
-        margin-bottom: 0.35rem;
-        font-size: 1.35rem;
-        font-weight: 700;
-        color: #17324d;
-    }
-
-    .section-copy {
-        margin-bottom: 1.25rem;
-        color: #5d758b;
-    }
-
-    .image-preview-frame {
+        gap: 0.55rem;
         width: 100%;
-        min-height: 220px;
-        border-radius: 22px;
-        border: 1px dashed rgba(23, 113, 127, 0.26);
-        background:
-            linear-gradient(160deg, rgba(226, 245, 255, 0.88), rgba(245, 250, 255, 0.98));
-        display: flex;
-        align-items: center;
-        justify-content: center;
+        padding: 0.5rem 0.65rem;
+        border-radius: 10px;
+        border: 1px solid transparent;
+        background: transparent;
+        text-align: left;
+        transition: all 0.18s ease;
+        cursor: pointer;
+    }
+
+    .roadmap-step-btn:hover {
+        background: #f2f8fc;
+        border-color: rgba(23, 113, 127, 0.16);
+    }
+
+    .roadmap-step-btn.is-active {
+        background: linear-gradient(135deg, #0e7490 0%, #0f766e 100%);
+        color: #ffffff;
+        box-shadow: 0 8px 18px rgba(14, 116, 144, 0.22);
+    }
+
+    .roadmap-step-btn.is-complete:not(.is-active) {
+        background: #eef9f6;
+        border-color: rgba(15, 118, 110, 0.18);
+    }
+
+    .roadmap-step-index {
+        width: 24px;
+        height: 24px;
+        border-radius: 999px;
+        display: grid;
+        place-items: center;
+        flex-shrink: 0;
+        font-size: 0.72rem;
+        font-weight: 800;
+        background: #e8f1f7;
+        color: #17324d;
+    }
+
+    .roadmap-step-btn.is-active .roadmap-step-index {
+        background: rgba(255, 255, 255, 0.22);
+        color: #ffffff;
+    }
+
+    .roadmap-step-btn.is-complete:not(.is-active) .roadmap-step-index {
+        background: #0f766e;
+        color: #ffffff;
+    }
+
+    .roadmap-step-copy {
+        min-width: 0;
+        display: grid;
+        gap: 0.05rem;
+    }
+
+    .roadmap-step-label {
+        font-size: 0.78rem;
+        font-weight: 700;
+        line-height: 1.2;
+        color: #17324d;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .roadmap-step-btn.is-active .roadmap-step-label {
+        color: #ffffff;
+    }
+
+    .roadmap-step-meta {
+        font-size: 0.67rem;
+        font-weight: 600;
+        line-height: 1.15;
+        color: #637c91;
+    }
+
+    .roadmap-step-btn.is-active .roadmap-step-meta {
+        color: rgba(255, 255, 255, 0.85);
+    }
+
+    .product-step-card {
+        border-radius: 16px;
+        border: 1px solid rgba(23, 113, 127, 0.12);
+        background: #ffffff;
+        box-shadow: 0 10px 26px rgba(18, 62, 91, 0.06);
         overflow: hidden;
     }
 
-    .image-preview-frame img {
-        width: 100%;
-        height: 220px;
-        object-fit: cover;
+    .product-step-body {
+        padding: 1.1rem 1.25rem;
     }
 
-    .image-preview-placeholder {
-        padding: 1.5rem;
-        text-align: center;
-        color: #638096;
-    }
-
-    .quick-create-panel {
-        display: grid;
-        grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) auto;
-        gap: 0.85rem;
-        padding: 1rem;
-        border-radius: 20px;
-        background: #eff8ff;
-        border: 1px solid rgba(23, 113, 127, 0.12);
-        margin-bottom: 1rem;
-    }
-
-    .spare-action-title {
+    .step-header {
         display: flex;
         align-items: center;
         justify-content: space-between;
         gap: 0.75rem;
-        margin: 0 0 0.7rem;
-        color: #17324d;
-        font-size: 0.95rem;
+        flex-wrap: wrap;
+        padding-bottom: 0.75rem;
+        margin-bottom: 0.9rem;
+        border-bottom: 1px solid rgba(23, 113, 127, 0.1);
+    }
+
+    .step-kicker {
+        display: block;
+        font-size: 0.68rem;
         font-weight: 800;
+        letter-spacing: 0.07em;
+        text-transform: uppercase;
+        color: #0e7490;
+        margin-bottom: 0.1rem;
     }
 
-    .spare-action-title span {
-        display: inline-flex;
-        align-items: center;
-        gap: 0.45rem;
+    .step-title {
+        margin: 0;
+        font-size: 1rem;
+        font-weight: 700;
+        color: #17324d;
     }
 
-    .spare-action-title small {
-        color: #637c91;
+    .product-wizard-shell .form-label {
+        font-size: 0.78rem;
+        font-weight: 700;
+        color: #294661;
+        margin-bottom: 0.25rem;
+    }
+
+    .product-wizard-shell .form-control,
+    .product-wizard-shell .form-select {
+        font-size: 0.84rem;
+        padding: 0.42rem 0.65rem;
+        border-radius: 9px;
+    }
+
+    .product-wizard-shell .btn {
         font-size: 0.8rem;
+        padding: 0.4rem 0.85rem;
+        border-radius: 9px;
         font-weight: 600;
     }
 
+    .step-count-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+        padding: 0.25rem 0.6rem;
+        border-radius: 999px;
+        background: #edf7fb;
+        color: #0e7490;
+        font-size: 0.74rem;
+        font-weight: 700;
+    }
+
+    .quick-create-panel {
+        display: grid;
+        grid-template-columns: minmax(0, 1.35fr) minmax(175px, 0.9fr) auto;
+        gap: 0.65rem;
+        align-items: end;
+        padding: 0.75rem;
+        border-radius: 12px;
+        background: #f4fafe;
+        border: 1px solid rgba(23, 113, 127, 0.12);
+        margin-bottom: 0.75rem;
+    }
+
+    .quick-create-panel .form-select {
+        min-width: 92px;
+    }
+
     .selected-spares-strip {
-        min-height: 62px;
+        min-height: 40px;
         border: 1px dashed rgba(23, 113, 127, 0.18);
-        border-radius: 18px;
-        background: rgba(255, 255, 255, 0.84);
-        padding: 0.95rem 1rem;
-        margin-bottom: 1rem;
+        border-radius: 10px;
+        background: #fbfdff;
+        padding: 0.5rem 0.7rem;
+        margin-bottom: 0.85rem;
+        font-size: 0.78rem;
     }
 
     .selected-spares-strip.is-empty {
@@ -161,18 +222,19 @@
     .draft-spare-list {
         display: flex;
         flex-wrap: wrap;
-        gap: 0.75rem;
+        gap: 0.45rem;
     }
 
     .draft-spare-pill {
         display: inline-flex;
         align-items: center;
-        gap: 0.55rem;
-        padding: 0.6rem 0.85rem;
+        gap: 0.45rem;
+        padding: 0.3rem 0.65rem;
         border-radius: 999px;
         background: #17324d;
         color: #ffffff;
-        font-size: 0.92rem;
+        font-size: 0.76rem;
+        font-weight: 600;
     }
 
     .draft-spare-pill button {
@@ -181,134 +243,166 @@
         color: #ffffff;
         padding: 0;
         line-height: 1;
+        font-size: 0.74rem;
     }
 
     .library-grid {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-        gap: 1rem;
+        grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+        gap: 0.65rem;
     }
 
     .spare-library-card {
         position: relative;
         height: 100%;
-        border-radius: 20px;
-        border: 1px solid rgba(23, 113, 127, 0.12);
+        border-radius: 12px;
+        border: 1px solid rgba(23, 113, 127, 0.14);
         background: #ffffff;
-        transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+        transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
         cursor: pointer;
     }
 
     .spare-library-card:hover {
-        transform: translateY(-2px);
-        box-shadow: 0 14px 24px rgba(18, 62, 91, 0.08);
+        transform: translateY(-1px);
+        box-shadow: 0 8px 16px rgba(18, 62, 91, 0.07);
     }
 
     .spare-library-card.is-selected {
-        border-color: rgba(32, 119, 255, 0.42);
-        box-shadow: 0 18px 32px rgba(32, 119, 255, 0.15);
-        background: linear-gradient(180deg, #ffffff 0%, #eef6ff 100%);
+        border-color: #0e7490;
+        box-shadow: 0 8px 18px rgba(14, 116, 144, 0.14);
+        background: linear-gradient(180deg, #ffffff 0%, #eff9fc 100%);
     }
 
     .spare-library-card label {
         display: block;
         height: 100%;
-        padding: 1.1rem;
+        padding: 0.7rem 0.75rem;
+        cursor: pointer;
     }
 
     .spare-library-card input[type="checkbox"] {
         position: absolute;
-        top: 1rem;
-        right: 1rem;
-        width: 1.05rem;
-        height: 1.05rem;
+        top: 0.65rem;
+        right: 0.65rem;
+        width: 0.95rem;
+        height: 0.95rem;
     }
 
     .spare-card-duration {
         display: inline-flex;
         align-items: center;
-        gap: 0.35rem;
-        padding: 0.35rem 0.7rem;
+        gap: 0.28rem;
+        padding: 0.18rem 0.5rem;
         border-radius: 999px;
-        background: #ebf5f7;
-        color: #176c78;
-        font-size: 0.8rem;
+        background: #ebf6f8;
+        color: #0e7490;
+        font-size: 0.68rem;
         font-weight: 700;
         text-transform: uppercase;
-        letter-spacing: 0.04em;
+        letter-spacing: 0.03em;
     }
 
     .spare-card-name {
-        margin: 0.9rem 0 0.35rem;
-        font-size: 1.05rem;
+        margin: 0.45rem 0 0.15rem;
+        font-size: 0.86rem;
         font-weight: 700;
         color: #17324d;
+        padding-right: 1.1rem;
     }
 
     .spare-card-copy {
         margin: 0;
         color: #637c91;
-        font-size: 0.92rem;
+        font-size: 0.74rem;
     }
 
-    .attached-spares-grid {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-        gap: 0.85rem;
+    .attached-spares-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.4rem;
+        margin-top: 0.85rem;
+        padding-top: 0.75rem;
+        border-top: 1px solid rgba(23, 113, 127, 0.1);
     }
 
-    .attached-spare-card {
-        padding: 1rem;
-        border-radius: 18px;
-        background: #f8fbff;
-        border: 1px solid rgba(23, 113, 127, 0.1);
-    }
-
-    .attached-spare-card h6 {
-        margin-bottom: 0.35rem;
-        font-size: 1rem;
-        font-weight: 700;
-        color: #17324d;
-    }
-
-    .attached-spare-card p {
-        margin-bottom: 0;
-        color: #607a90;
-        font-size: 0.92rem;
-    }
-
-    .warranty-component-table {
-        display: grid;
-        gap: 0.75rem;
+    .attached-spare-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.3rem;
+        padding: 0.25rem 0.55rem;
+        border-radius: 8px;
+        background: #f4f8fb;
+        border: 1px solid rgba(23, 113, 127, 0.12);
+        font-size: 0.73rem;
+        color: #2c4a64;
+        font-weight: 600;
     }
 
     .product-variant-table {
         display: grid;
-        grid-template-columns: repeat(5, minmax(0, 1fr));
-        gap: 1rem;
+        grid-template-columns: repeat(auto-fill, minmax(195px, 1fr));
+        gap: 0.75rem;
         align-items: start;
     }
 
     .product-variant-row {
         display: grid;
-        gap: 0.75rem;
+        gap: 0.5rem;
         align-content: start;
-        padding: 0.9rem;
-        border: 1px solid rgba(23, 113, 127, 0.12);
-        border-radius: 18px;
+        padding: 0.65rem;
+        border: 1px solid rgba(23, 113, 127, 0.13);
+        border-radius: 12px;
         background: #ffffff;
     }
 
+    .variant-photo-wrap {
+        position: relative;
+    }
+
     .variant-photo-frame {
-        height: clamp(150px, 13vw, 210px);
-        border-radius: 14px;
-        border: 1px dashed rgba(23, 113, 127, 0.22);
+        height: 132px;
+        border-radius: 10px;
+        border: 1px dashed rgba(23, 113, 127, 0.24);
         background: #f6fbff;
         overflow: hidden;
         display: grid;
         place-items: center;
         color: #7890a4;
         text-align: center;
+        cursor: pointer;
+        transition: border-color 0.16s ease, background-color 0.16s ease;
+    }
+
+    .variant-photo-wrap:hover .variant-photo-frame {
+        border-color: rgba(14, 116, 144, 0.45);
+        background: #eff8fc;
+    }
+
+    .variant-photo-edit-btn {
+        position: absolute;
+        top: 7px;
+        right: 7px;
+        width: 28px;
+        height: 28px;
+        padding: 0 !important;
+        border-radius: 999px !important;
+        border: 1px solid rgba(14, 116, 144, 0.24);
+        background: rgba(255, 255, 255, 0.95);
+        color: #0e7490;
+        display: inline-grid;
+        place-items: center;
+        font-size: 0.72rem;
+        box-shadow: 0 4px 12px rgba(15, 32, 51, 0.15);
+        cursor: pointer;
+        z-index: 2;
+        transition: transform 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+    }
+
+    .variant-photo-edit-btn:hover {
+        transform: scale(1.06);
+        background: #0e7490;
+        color: #ffffff;
     }
 
     .variant-photo-frame img {
@@ -319,72 +413,174 @@
     }
 
     .variant-photo-placeholder {
-        padding: 0.75rem;
-        font-size: 0.86rem;
+        padding: 0.5rem;
+        font-size: 0.74rem;
     }
 
     .product-variant-remove {
-        min-height: 38px;
+        min-height: 31px;
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        padding: 0.45rem 0.7rem;
+        padding: 0.3rem 0.6rem;
     }
 
     .product-variant-add-card {
-        min-height: 210px;
+        min-height: 175px;
         border: 1px dashed rgba(23, 113, 127, 0.28);
-        border-radius: 18px;
+        border-radius: 12px;
         background: #f8fcff;
-        color: #176c78;
+        color: #0e7490;
         display: grid;
         place-items: center;
-        gap: 0.55rem;
-        padding: 1.25rem 1rem;
+        align-content: center;
+        gap: 0.45rem;
+        padding: 0.9rem;
         text-align: center;
-        font-weight: 800;
-        transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+        font-size: 0.8rem;
+        font-weight: 700;
+        transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
     }
 
     .product-variant-add-card:hover,
     .product-variant-add-card:focus {
-        transform: translateY(-2px);
-        border-color: rgba(23, 113, 127, 0.5);
-        box-shadow: 0 14px 24px rgba(18, 62, 91, 0.08);
+        transform: translateY(-1px);
+        border-color: rgba(14, 116, 144, 0.55);
+        box-shadow: 0 8px 18px rgba(18, 62, 91, 0.08);
         color: #0f5963;
     }
 
     .product-variant-add-icon {
-        width: 52px;
-        height: 52px;
+        width: 38px;
+        height: 38px;
         border-radius: 50%;
         background: #e6f7fb;
         display: grid;
         place-items: center;
-        font-size: 1.35rem;
+        font-size: 1rem;
+    }
+
+    .warranty-preset-box {
+        padding: 0.65rem 0.75rem;
+        border-radius: 12px;
+        background: #f4fafe;
+        border: 1px solid rgba(23, 113, 127, 0.12);
+        margin-bottom: 0.75rem;
+    }
+
+    .warranty-preset-title {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+        margin-bottom: 0.45rem;
+        font-size: 0.73rem;
+        font-weight: 700;
+        color: #17324d;
+    }
+
+    .warranty-preset-title small {
+        font-size: 0.69rem;
+        color: #637c91;
+        font-weight: 600;
+    }
+
+    .warranty-preset-list {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.4rem;
+    }
+
+    .warranty-preset-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+        padding: 0.25rem 0.6rem;
+        border-radius: 999px;
+        border: 1px solid rgba(23, 113, 127, 0.18);
+        background: #ffffff;
+        color: #17324d;
+        font-size: 0.75rem;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.15s ease;
+    }
+
+    .warranty-preset-pill small {
+        font-size: 0.68rem;
+        color: #637c91;
+        font-weight: 600;
+    }
+
+    .warranty-preset-pill:hover {
+        border-color: #0e7490;
+        color: #0e7490;
+    }
+
+    .warranty-preset-pill.is-selected {
+        background: #0e7490;
+        border-color: #0e7490;
+        color: #ffffff;
+    }
+
+    .warranty-preset-pill.is-selected small {
+        color: rgba(255, 255, 255, 0.85);
+    }
+
+    .warranty-component-table {
+        display: grid;
+        gap: 0.55rem;
     }
 
     .warranty-component-row {
         display: grid;
-        grid-template-columns: minmax(160px, 1fr) 110px 130px auto auto;
-        gap: 0.65rem;
+        grid-template-columns: minmax(140px, 1fr) 84px 104px auto auto;
+        gap: 0.55rem;
         align-items: end;
-        padding: 0.85rem;
+        padding: 0.65rem 0.75rem;
         border: 1px solid rgba(23, 113, 127, 0.12);
-        border-radius: 16px;
+        border-radius: 12px;
         background: #f8fbff;
     }
 
     .warranty-component-remove {
-        width: 38px;
-        height: 38px;
+        width: 32px;
+        height: 32px;
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        padding: 0;
+        padding: 0 !important;
     }
 
-    @media (max-width: 991.98px) {
+    .wizard-footer {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+        flex-wrap: wrap;
+        padding: 0.8rem 1.25rem;
+        background: #f7fafd;
+        border-top: 1px solid rgba(23, 113, 127, 0.1);
+    }
+
+    .wizard-footer-actions {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+        flex-wrap: wrap;
+    }
+
+    .wizard-step-counter {
+        font-size: 0.76rem;
+        font-weight: 700;
+        color: #5d758b;
+    }
+
+    @media (max-width: 767.98px) {
+        .product-roadmap-bar {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
         .quick-create-panel {
             grid-template-columns: 1fr;
         }
@@ -392,325 +588,470 @@
         .warranty-component-row {
             grid-template-columns: 1fr;
         }
-
-        .product-variant-table {
-            grid-template-columns: 1fr;
-        }
-    }
-
-    @media (max-width: 1399.98px) and (min-width: 1200px) {
-        .product-variant-table {
-            grid-template-columns: repeat(4, minmax(0, 1fr));
-        }
-    }
-
-    @media (max-width: 1199.98px) and (min-width: 992px) {
-        .product-variant-table {
-            grid-template-columns: repeat(3, minmax(0, 1fr));
-        }
     }
 </style>
 
-<div class="product-builder-shell">
-    <div class="product-hero">
-        <div>
-            <span class="section-kicker">Product Builder</span>
-            <h2>{% if product %}Update purifier machine and its spare bundle{% else %}Create purifier machine with spare bundle{% endif %}</h2>
-            <p>Save machine details, choose reusable spare items from the library, and create new spares on this same screen when needed.</p>
-        </div>
-        <div class="builder-chip">
-            <i class="fas fa-screwdriver-wrench"></i>
-            <span><strong id="selectedSpareCount">{{ selected_spare_count }}</strong> spare item(s) selected</span>
-        </div>
-    </div>
-
-    <form method="post" enctype="multipart/form-data">
+<div class="product-wizard-shell">
+    <form method="post" enctype="multipart/form-data" id="productWizardForm" novalidate>
         {% csrf_token %}
-        <div class="row g-4">
-            <div class="col-lg-5">
-                <div class="card product-builder-card h-100">
-                    <div class="card-body">
-                        <span class="section-kicker">Machine Details</span>
-                        <h3 class="section-title">Purifier information</h3>
-                        <p class="section-copy">Save the machine model name and a short description. Photos are added below in Color / Photo cards.</p>
 
-                        <div class="mb-3">
-                            <label for="name" class="form-label">Purifier machine name</label>
+        <div class="product-roadmap-bar mb-3" role="tablist" aria-label="Product setup roadmap">
+            <button type="button" class="roadmap-step-btn is-active" data-step-trigger="0" role="tab" aria-selected="true">
+                <span class="roadmap-step-index" data-step-badge="0">1</span>
+                <span class="roadmap-step-copy">
+                    <span class="roadmap-step-label">Preliminary Info</span>
+                    <span class="roadmap-step-meta" id="roadmapInfoMeta">Name & details</span>
+                </span>
+            </button>
+            <button type="button" class="roadmap-step-btn" data-step-trigger="1" role="tab" aria-selected="false">
+                <span class="roadmap-step-index" data-step-badge="1">2</span>
+                <span class="roadmap-step-copy">
+                    <span class="roadmap-step-label">Spares</span>
+                    <span class="roadmap-step-meta"><span id="roadmapSpareCount">{{ selected_spare_count }}</span> selected</span>
+                </span>
+            </button>
+            <button type="button" class="roadmap-step-btn" data-step-trigger="2" role="tab" aria-selected="false">
+                <span class="roadmap-step-index" data-step-badge="2">3</span>
+                <span class="roadmap-step-copy">
+                    <span class="roadmap-step-label">Machine Photos</span>
+                    <span class="roadmap-step-meta"><span id="roadmapVariantCount">{{ variant_rows|length }}</span> photo card(s)</span>
+                </span>
+            </button>
+            <button type="button" class="roadmap-step-btn" data-step-trigger="3" role="tab" aria-selected="false">
+                <span class="roadmap-step-index" data-step-badge="3">4</span>
+                <span class="roadmap-step-copy">
+                    <span class="roadmap-step-label">Covered Parts</span>
+                    <span class="roadmap-step-meta"><span id="roadmapWarrantyCount">{{ warranty_component_rows|length }}</span> part(s)</span>
+                </span>
+            </button>
+        </div>
+
+        <div class="product-step-card">
+            <div class="product-step-body">
+                <!-- Step 1: Preliminary Information -->
+                <section data-step-panel="0">
+                    <div class="step-header">
+                        <div>
+                            <span class="step-kicker">Step 1 of 4</span>
+                            <h3 class="step-title">Preliminary Information</h3>
+                        </div>
+                        <span class="step-count-pill"><i class="fas fa-tag"></i>Machine Identity</span>
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="name" class="form-label">Purifier machine name</label>
+                        <input
+                            type="text"
+                            class="form-control"
+                            id="name"
+                            name="name"
+                            value="{{ form_name }}"
+                            placeholder="PureH2O Elite RO"
+                            required
+                        >
+                    </div>
+
+                    <div class="mb-0">
+                        <label for="description" class="form-label">Description</label>
+                        <textarea
+                            class="form-control"
+                            id="description"
+                            name="description"
+                            rows="3"
+                            placeholder="Short feature summary"
+                            required
+                        >{{ form_description }}</textarea>
+                    </div>
+                </section>
+
+                <!-- Step 2: Spares -->
+                <section data-step-panel="1" class="d-none" hidden>
+                    <div class="step-header">
+                        <div>
+                            <span class="step-kicker">Step 2 of 4</span>
+                            <h3 class="step-title">Spare Parts</h3>
+                        </div>
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="step-count-pill">
+                                <i class="fas fa-screwdriver-wrench"></i>
+                                <strong id="selectedSpareCount">{{ selected_spare_count }}</strong> selected
+                            </span>
+                            <a href="{% url 'all_products' %}?tab=spares" class="btn btn-outline-secondary btn-sm">
+                                <i class="fas fa-layer-group me-1"></i>Library
+                            </a>
+                        </div>
+                    </div>
+
+                    <div class="quick-create-panel">
+                        <div>
+                            <label for="quickSpareName" class="form-label">New spare name</label>
                             <input
                                 type="text"
                                 class="form-control"
-                                id="name"
-                                name="name"
-                                value="{{ form_name }}"
-                                placeholder="Example: PureH2O Elite RO"
-                                required
+                                id="quickSpareName"
+                                placeholder="Sediment Filter"
                             >
-                            <small class="text-muted">Each purifier machine name must be unique.</small>
                         </div>
-
-                        <div class="mb-3">
-                            <label for="description" class="form-label">Machine description</label>
-                            <textarea
-                                class="form-control"
-                                id="description"
-                                name="description"
-                                rows="5"
-                                placeholder="Short feature summary for admins and clients"
-                                required
-                            >{{ form_description }}</textarea>
-                        </div>
-
-                        <div class="selected-spares-strip is-empty mb-0">
-                            <i class="fas fa-images me-2 text-primary"></i>
-                            Add one photo for each available color in the next section. The selected color photo is what the client will see.
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <div class="col-lg-7">
-                <div class="card product-builder-card h-100">
-                    <div class="card-body">
-                        <span class="section-kicker">Spare Library</span>
-                        <h3 class="section-title">Select reusable spare items</h3>
-                        <p class="section-copy">Create spare items with a number and unit, or select any existing library item with a checkbox to attach it to this purifier machine.</p>
-
-                        <div class="spare-action-title">
-                            <span><i class="fas fa-plus-circle text-primary"></i>Create a new spare</span>
-                            <small>Saved and attached when this product is saved</small>
-                        </div>
-                        <div class="quick-create-panel">
-                            <div>
-                                <label for="quickSpareName" class="form-label">New spare name</label>
+                        <div>
+                            <label for="quickSpareDurationValue" class="form-label">Interval</label>
+                            <div class="input-group input-group-sm">
                                 <input
-                                    type="text"
+                                    type="number"
                                     class="form-control"
-                                    id="quickSpareName"
-                                    placeholder="Example: Sediment Filter"
+                                    id="quickSpareDurationValue"
+                                    min="1"
+                                    max="3650"
+                                    placeholder="10"
                                 >
-                            </div>
-                            <div>
-                                <label for="quickSpareDurationValue" class="form-label">Replacement interval</label>
-                                <div class="input-group">
-                                    <input
-                                        type="number"
-                                        class="form-control"
-                                        id="quickSpareDurationValue"
-                                        min="1"
-                                        max="3650"
-                                        placeholder="e.g. 10"
-                                    >
-                                    <select class="form-select" id="quickSpareDurationUnit">
-                                        <option value="months">Months</option>
-                                        <option value="days">Days</option>
-                                    </select>
-                                </div>
-                                <small class="text-muted">Months are calculated as 30 days.</small>
-                            </div>
-                            <div class="d-flex align-items-end">
-                                <button type="button" class="btn btn-primary w-100" id="addDraftSpareButton">
-                                    <i class="fas fa-plus me-1"></i>Create & Select
-                                </button>
-                            </div>
-                        </div>
-
-                        <div class="selected-spares-strip{% if not draft_spares %} is-empty{% endif %}" id="selectedDraftStrip">
-                            <div id="draftSparePreview" class="draft-spare-list"></div>
-                            <div id="draftSpareEmptyState">Quick-created spares will appear here before save.</div>
-                        </div>
-
-                        <div id="draftSpareInputs">
-                            {% for draft in draft_spares %}
-                                <input type="hidden" name="new_spare_name" value="{{ draft.name }}">
-                                <input type="hidden" name="new_spare_duration_key" value="{{ draft.duration_key }}">
-                                <input type="hidden" name="new_spare_duration_value" value="{{ draft.duration_value }}">
-                                <input type="hidden" name="new_spare_duration_unit" value="{{ draft.duration_unit }}">
-                            {% endfor %}
-                        </div>
-
-                        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
-                            <div class="spare-action-title mb-0">
-                                <span><i class="fas fa-check-square text-primary"></i>Select existing spare items</span>
-                                <small>Checked items become this product's spare schedule</small>
-                            </div>
-                            <a href="{% url 'all_products' %}#spare-library" class="btn btn-outline-secondary btn-sm">
-                                <i class="fas fa-layer-group me-1"></i>Open full spare library
-                            </a>
-                        </div>
-
-                        {% if spare_templates %}
-                            <div class="library-grid" id="spareLibraryGrid">
-                                {% for template in spare_templates %}
-                                    <div class="spare-library-card{% if template.id in selected_template_ids %} is-selected{% endif %}">
-                                        <label>
-                                            <input
-                                                type="checkbox"
-                                                name="spare_template_ids"
-                                                value="{{ template.id }}"
-                                                {% if template.id in selected_template_ids %}checked{% endif %}
-                                            >
-                                            <span class="spare-card-duration">
-                                                <i class="fas fa-calendar-alt"></i>
-                                                {{ template.duration }}
-                                            </span>
-                                            <h4 class="spare-card-name">{{ template.name }}</h4>
-                                            <p class="spare-card-copy">Replacement cycle: every {{ template.duration_days }} day(s)</p>
-                                        </label>
-                                    </div>
-                                {% endfor %}
-                            </div>
-                        {% else %}
-                            <div class="selected-spares-strip is-empty">
-                                The spare library is empty. Add a spare name and duration above to create your first reusable spare.
-                            </div>
-                        {% endif %}
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <div class="card product-builder-card mt-4">
-            <div class="card-body">
-                <div class="d-flex justify-content-between align-items-start gap-3 flex-wrap mb-3">
-                    <div>
-                        <span class="section-kicker">Color / Photo</span>
-                        <h3 class="section-title">Available machine photos</h3>
-                        <p class="section-copy mb-0">Add each color as a separate photo card. During assignment, choose the exact photo installed at the client site.</p>
-                    </div>
-                </div>
-
-                <div class="product-variant-table" id="variantRows">
-                    {% for variant in variant_rows %}
-                        <div class="product-variant-row">
-                            <input type="hidden" name="variant_key" value="{{ variant.key }}">
-                            <input type="hidden" name="variant_id" value="{{ variant.id }}">
-                            <div class="variant-photo-frame" data-variant-preview>
-                                {% if variant.image_url %}
-                                    <img src="{{ variant.image_url }}" alt="{{ variant.name|default:'Color photo' }}">
-                                {% else %}
-                                    <div class="variant-photo-placeholder">
-                                        <i class="fas fa-image fa-2x mb-2 d-block"></i>
-                                        Photo preview
-                                    </div>
-                                {% endif %}
-                            </div>
-                            <div>
-                                <label class="form-label">Color name</label>
-                                <input type="text" class="form-control" name="variant_name" value="{{ variant.name }}" placeholder="White, Black, Blue">
-                            </div>
-                            <div>
-                                <label class="form-label">Photo</label>
-                                <input type="file" class="form-control" name="variant_image_{{ variant.key }}" accept="image/*" data-variant-image-input>
-                                {% if variant.image_url %}
-                                    <small class="text-muted">Leave empty to keep this photo.</small>
-                                {% endif %}
-                            </div>
-                            <div class="form-check">
-                                <input class="form-check-input" type="checkbox" name="variant_is_active" value="{{ variant.key }}" id="variant_active_{{ forloop.counter }}" {% if variant.is_active %}checked{% endif %}>
-                                <label class="form-check-label small" for="variant_active_{{ forloop.counter }}">Available for assignment</label>
-                            </div>
-                            <button type="button" class="btn btn-outline-danger product-variant-remove" data-remove-variant aria-label="Remove color variant">
-                                <i class="fas fa-times me-1"></i>Remove
-                            </button>
-                        </div>
-                    {% endfor %}
-                    <button type="button" class="product-variant-add-card" id="addVariantButton" aria-label="Add another color photo">
-                        <span class="product-variant-add-icon">
-                            <i class="fas fa-plus"></i>
-                        </span>
-                        <span>Add another color</span>
-                    </button>
-                </div>
-                <div class="selected-spares-strip is-empty mt-3 {% if variant_rows %}d-none{% endif %}" id="variantEmpty">
-                    Add at least one color photo before saving this machine.
-                </div>
-            </div>
-        </div>
-
-        <div class="card product-builder-card mt-4">
-            <div class="card-body">
-                <div class="d-flex justify-content-between align-items-start gap-3 flex-wrap mb-3">
-                    <div>
-                        <span class="section-kicker">Warranty Components</span>
-                        <h3 class="section-title">Default covered parts</h3>
-                        <p class="section-copy mb-0">Add the pump, adapter, UV lamp, or any part that has its own warranty period. These rows become selectable when assigning this product to a client.</p>
-                    </div>
-                    <button type="button" class="btn btn-outline-primary btn-sm" id="addWarrantyComponentButton">
-                        <i class="fas fa-plus me-1"></i>Add Component
-                    </button>
-                </div>
-
-                <div class="warranty-component-table" id="warrantyComponentRows">
-                    {% for component in warranty_component_rows %}
-                        <div class="warranty-component-row">
-                            <input type="hidden" name="warranty_component_key" value="{{ component.key }}">
-                            <input type="hidden" name="warranty_component_id" value="{{ component.id }}">
-                            <div>
-                                <label class="form-label">Component</label>
-                                <input type="text" class="form-control" name="warranty_component_name" value="{{ component.name }}" placeholder="Pump, Adapter, UV Light">
-                            </div>
-                            <div>
-                                <label class="form-label">Period</label>
-                                <input type="number" min="1" max="120" class="form-control" name="warranty_component_period_value" value="{{ component.warranty_period_value }}">
-                            </div>
-                            <div>
-                                <label class="form-label">Unit</label>
-                                <select class="form-select" name="warranty_component_period_unit">
-                                    <option value="months" {% if component.warranty_period_unit == 'months' %}selected{% endif %}>Months</option>
-                                    <option value="years" {% if component.warranty_period_unit == 'years' %}selected{% endif %}>Years</option>
+                                <select class="form-select" id="quickSpareDurationUnit">
+                                    <option value="months">Months</option>
+                                    <option value="days">Days</option>
                                 </select>
                             </div>
-                            <div class="form-check mb-2">
-                                <input class="form-check-input" type="checkbox" name="warranty_component_include_by_default" value="{{ component.key }}" id="warranty_default_{{ forloop.counter }}" {% if component.include_by_default %}checked{% endif %}>
-                                <label class="form-check-label small" for="warranty_default_{{ forloop.counter }}">Default</label>
-                            </div>
-                            <button type="button" class="btn btn-outline-danger warranty-component-remove" data-remove-warranty-component aria-label="Remove warranty component">
-                                <i class="fas fa-times"></i>
+                        </div>
+                        <div>
+                            <button type="button" class="btn btn-primary w-100" id="addDraftSpareButton">
+                                <i class="fas fa-plus me-1"></i>Add Spare
                             </button>
                         </div>
-                    {% endfor %}
-                </div>
-                <div class="selected-spares-strip is-empty mt-3 {% if warranty_component_rows %}d-none{% endif %}" id="warrantyComponentEmpty">
-                    No warranty components added. The assignment form can still use a single whole-product warranty as fallback.
-                </div>
-            </div>
-        </div>
+                    </div>
 
-        {% if product %}
-            <div class="card product-builder-card mt-4">
-                <div class="card-body">
-                    <span class="section-kicker">Current Setup</span>
-                    <h3 class="section-title">Currently attached spare items</h3>
-                    <p class="section-copy">When you save edits, the selected library items stay synced with this product. If a spare has maintenance history, the system preserves it safely even after you unselect it.</p>
+                    <div class="selected-spares-strip{% if not draft_spares %} is-empty{% endif %}" id="selectedDraftStrip">
+                        <div id="draftSparePreview" class="draft-spare-list"></div>
+                        <div id="draftSpareEmptyState">New spares added above appear here.</div>
+                    </div>
 
-                    <div class="attached-spares-grid">
-                        {% for spare in attached_spares %}
-                            <div class="attached-spare-card">
-                                <h6>{{ spare.name }}</h6>
-                                <p>{{ spare.duration }} &bull; {{ spare.duration_days }} day(s)</p>
+                    <div id="draftSpareInputs">
+                        {% for draft in draft_spares %}
+                            <input type="hidden" name="new_spare_name" value="{{ draft.name }}">
+                            <input type="hidden" name="new_spare_duration_key" value="{{ draft.duration_key }}">
+                            <input type="hidden" name="new_spare_duration_value" value="{{ draft.duration_value }}">
+                            <input type="hidden" name="new_spare_duration_unit" value="{{ draft.duration_unit }}">
+                        {% endfor %}
+                    </div>
+
+                    {% if spare_templates %}
+                        <div class="library-grid" id="spareLibraryGrid">
+                            {% for template in spare_templates %}
+                                <div class="spare-library-card{% if template.id in selected_template_ids %} is-selected{% endif %}">
+                                    <label>
+                                        <input
+                                            type="checkbox"
+                                            name="spare_template_ids"
+                                            value="{{ template.id }}"
+                                            {% if template.id in selected_template_ids %}checked{% endif %}
+                                        >
+                                        <span class="spare-card-duration">
+                                            <i class="fas fa-calendar-alt"></i>
+                                            {{ template.duration }}
+                                        </span>
+                                        <h4 class="spare-card-name">{{ template.name }}</h4>
+                                        <p class="spare-card-copy">Every {{ template.duration_days }} day(s)</p>
+                                    </label>
+                                </div>
+                            {% endfor %}
+                        </div>
+                    {% else %}
+                        <div class="selected-spares-strip is-empty mb-0">
+                            No existing spares yet. Add one above to attach it.
+                        </div>
+                    {% endif %}
+
+                    {% if product %}
+                        <div class="attached-spares-row">
+                            <span class="small fw-semibold text-muted me-1">Currently attached:</span>
+                            {% for spare in attached_spares %}
+                                <span class="attached-spare-chip">{{ spare.name }} ({{ spare.duration }})</span>
+                            {% empty %}
+                                <span class="small text-muted">None yet</span>
+                            {% endfor %}
+                            <span class="small text-muted ms-auto">History-backed spares stay preserved automatically.</span>
+                        </div>
+                    {% endif %}
+                </section>
+
+                <!-- Step 3: Machine Photos -->
+                <section data-step-panel="2" class="d-none" hidden>
+                    <div class="step-header">
+                        <div>
+                            <span class="step-kicker">Step 3 of 4</span>
+                            <h3 class="step-title">Available Machine Photos</h3>
+                        </div>
+                        <span class="step-count-pill"><i class="fas fa-images"></i><span id="variantHeaderCount">{{ variant_rows|length }}</span> card(s)</span>
+                    </div>
+
+                    <div class="product-variant-table" id="variantRows">
+                        {% for variant in variant_rows %}
+                            <div class="product-variant-row">
+                                <input type="hidden" name="variant_key" value="{{ variant.key }}">
+                                <input type="hidden" name="variant_id" value="{{ variant.id }}">
+                                <input type="file" class="d-none" name="variant_image_{{ variant.key }}" accept="image/*" data-variant-image-input>
+                                <div class="variant-photo-wrap">
+                                    <div class="variant-photo-frame" data-variant-preview data-variant-pick title="Choose machine photo">
+                                        {% if variant.image_url %}
+                                            <img src="{{ variant.image_url }}" alt="{{ variant.name|default:'Color photo' }}">
+                                        {% else %}
+                                            <div class="variant-photo-placeholder">
+                                                <i class="fas fa-image fa-lg mb-1 d-block"></i>
+                                                Tap to add photo
+                                            </div>
+                                        {% endif %}
+                                    </div>
+                                    <button type="button" class="variant-photo-edit-btn" data-variant-pick title="Select or change photo" aria-label="Select or change photo">
+                                        <i class="fas fa-pen"></i>
+                                    </button>
+                                </div>
+                                <div>
+                                    <label class="form-label">Color name</label>
+                                    <input type="text" class="form-control" name="variant_name" value="{{ variant.name }}" placeholder="White, Black, Blue">
+                                </div>
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" name="variant_is_active" value="{{ variant.key }}" id="variant_active_{{ forloop.counter }}" {% if variant.is_active %}checked{% endif %}>
+                                    <label class="form-check-label small" for="variant_active_{{ forloop.counter }}">Available</label>
+                                </div>
+                                <button type="button" class="btn btn-outline-danger product-variant-remove" data-remove-variant aria-label="Remove color variant">
+                                    <i class="fas fa-times me-1"></i>Remove
+                                </button>
                             </div>
-                        {% empty %}
-                            <div class="attached-spare-card">
-                                <h6>No spare attached yet</h6>
-                                <p>Select one or more spare items above and save this purifier machine.</p>
+                        {% endfor %}
+                        <button type="button" class="product-variant-add-card" id="addVariantButton" aria-label="Add another color photo">
+                            <span class="product-variant-add-icon">
+                                <i class="fas fa-plus"></i>
+                            </span>
+                            <span>Add another color</span>
+                        </button>
+                    </div>
+                    <div class="selected-spares-strip is-empty mt-3 mb-0 {% if variant_rows %}d-none{% endif %}" id="variantEmpty">
+                        Click "Add another color" to include a machine photo.
+                    </div>
+                </section>
+
+                <!-- Step 4: Covered Parts -->
+                <section data-step-panel="3" class="d-none" hidden>
+                    <div class="step-header">
+                        <div>
+                            <span class="step-kicker">Step 4 of 4</span>
+                            <h3 class="step-title">Default Covered Parts</h3>
+                        </div>
+                        <button type="button" class="btn btn-outline-primary btn-sm" id="addWarrantyComponentButton">
+                            <i class="fas fa-plus me-1"></i>Add Part
+                        </button>
+                    </div>
+
+                    {% if reusable_warranty_components %}
+                        <div class="warranty-preset-box" id="warrantyPresetPool">
+                            <div class="warranty-preset-title">
+                                <span>Previously added covered parts</span>
+                                <small>Tap to select or remove</small>
+                            </div>
+                            <div class="warranty-preset-list">
+                                {% for preset in reusable_warranty_components %}
+                                    <button
+                                        type="button"
+                                        class="warranty-preset-pill"
+                                        data-part-preset
+                                        data-part-name="{{ preset.name }}"
+                                        data-period-value="{{ preset.warranty_period_value }}"
+                                        data-period-unit="{{ preset.warranty_period_unit }}"
+                                        data-default="{{ preset.include_by_default|yesno:'true,false' }}"
+                                    >
+                                        <i class="fas fa-plus" data-preset-icon></i>
+                                        <span>{{ preset.name }}</span>
+                                        <small>{{ preset.warranty_period_value }} {{ preset.warranty_period_unit|title }}</small>
+                                    </button>
+                                {% endfor %}
+                            </div>
+                        </div>
+                    {% endif %}
+
+                    <div class="warranty-component-table" id="warrantyComponentRows">
+                        {% for component in warranty_component_rows %}
+                            <div class="warranty-component-row">
+                                <input type="hidden" name="warranty_component_key" value="{{ component.key }}">
+                                <input type="hidden" name="warranty_component_id" value="{{ component.id }}">
+                                <div>
+                                    <label class="form-label">Part name</label>
+                                    <input type="text" class="form-control" name="warranty_component_name" value="{{ component.name }}" placeholder="Pump, Adapter, UV Light">
+                                </div>
+                                <div>
+                                    <label class="form-label">Period</label>
+                                    <input type="number" min="1" max="120" class="form-control" name="warranty_component_period_value" value="{{ component.warranty_period_value }}">
+                                </div>
+                                <div>
+                                    <label class="form-label">Unit</label>
+                                    <select class="form-select" name="warranty_component_period_unit">
+                                        <option value="months" {% if component.warranty_period_unit == 'months' %}selected{% endif %}>Months</option>
+                                        <option value="years" {% if component.warranty_period_unit == 'years' %}selected{% endif %}>Years</option>
+                                    </select>
+                                </div>
+                                <div class="form-check mb-1">
+                                    <input class="form-check-input" type="checkbox" name="warranty_component_include_by_default" value="{{ component.key }}" id="warranty_default_{{ forloop.counter }}" {% if component.include_by_default %}checked{% endif %}>
+                                    <label class="form-check-label small" for="warranty_default_{{ forloop.counter }}">Default</label>
+                                </div>
+                                <button type="button" class="btn btn-outline-danger warranty-component-remove" data-remove-warranty-component aria-label="Remove warranty component">
+                                    <i class="fas fa-times"></i>
+                                </button>
                             </div>
                         {% endfor %}
                     </div>
+                    <div class="selected-spares-strip is-empty mt-2 mb-0 {% if warranty_component_rows %}d-none{% endif %}" id="warrantyComponentEmpty">
+                        Optional. Click "Add Part" for component-level warranty coverage.
+                    </div>
+                </section>
+            </div>
+
+            <div class="wizard-footer">
+                <div class="wizard-footer-actions">
+                    <a href="{% url 'all_products' %}" class="btn btn-outline-secondary">Cancel</a>
+                    <button type="button" class="btn btn-outline-secondary d-none" id="wizardPrevBtn">
+                        <i class="fas fa-arrow-left me-1"></i>Back
+                    </button>
+                </div>
+
+                <span class="wizard-step-counter" id="wizardStepCounter">Step 1 of 4</span>
+
+                <div class="wizard-footer-actions">
+                    {% if product %}
+                        <button type="submit" class="btn btn-outline-primary" id="wizardQuickSaveBtn">
+                            <i class="fas fa-save me-1"></i>Save Changes
+                        </button>
+                    {% endif %}
+                    <button type="button" class="btn btn-primary" id="wizardNextBtn">
+                        Next <i class="fas fa-arrow-right ms-1"></i>
+                    </button>
+                    <button type="submit" class="btn btn-primary d-none" id="wizardSubmitBtn">
+                        <i class="fas fa-check me-1"></i>{% if product %}Update Machine{% else %}Save Purifier Machine{% endif %}
+                    </button>
                 </div>
             </div>
-        {% endif %}
-
-        <div class="d-flex justify-content-end gap-2 mt-4">
-            <a href="{% url 'all_products' %}" class="btn btn-outline-secondary">Cancel</a>
-            <button type="submit" class="btn btn-primary">
-                <i class="fas fa-save me-1"></i>{% if product %}Update Purifier Machine{% else %}Save Purifier Machine{% endif %}
-            </button>
         </div>
     </form>
 </div>
 
 <script>
     (function () {
+        const form = document.getElementById('productWizardForm');
+        const nameInput = document.getElementById('name');
+        const descInput = document.getElementById('description');
+        const stepTriggers = Array.from(document.querySelectorAll('[data-step-trigger]'));
+        const stepPanels = Array.from(document.querySelectorAll('[data-step-panel]'));
+        const prevBtn = document.getElementById('wizardPrevBtn');
+        const nextBtn = document.getElementById('wizardNextBtn');
+        const submitBtn = document.getElementById('wizardSubmitBtn');
+        const quickSaveBtn = document.getElementById('wizardQuickSaveBtn');
+        const stepCounter = document.getElementById('wizardStepCounter');
+        const roadmapSpareCount = document.getElementById('roadmapSpareCount');
+        const roadmapVariantCount = document.getElementById('roadmapVariantCount');
+        const roadmapWarrantyCount = document.getElementById('roadmapWarrantyCount');
+        const variantHeaderCount = document.getElementById('variantHeaderCount');
+        const roadmapInfoMeta = document.getElementById('roadmapInfoMeta');
+
+        let currentStep = 0;
+        const maxVisited = {% if product %}3{% else %}0{% endif %};
+        let highestStep = maxVisited;
+
+        function isPrelimValid(report) {
+            const hasName = Boolean(nameInput && nameInput.value.trim());
+            const hasDesc = Boolean(descInput && descInput.value.trim());
+            if (hasName && hasDesc) return true;
+            if (report) {
+                showStep(0, true);
+                if (!hasName && nameInput) nameInput.reportValidity();
+                else if (descInput) descInput.reportValidity();
+            }
+            return false;
+        }
+
+        function syncRoadmapBadges() {
+            const prelimReady = Boolean(nameInput && nameInput.value.trim() && descInput && descInput.value.trim());
+            if (roadmapInfoMeta) {
+                roadmapInfoMeta.textContent = prelimReady ? 'Ready' : 'Name & details';
+            }
+
+            stepTriggers.forEach((btn, idx) => {
+                const badge = btn.querySelector('[data-step-badge]');
+                const isActive = idx === currentStep;
+                const isDone = idx === 0
+                    ? prelimReady && idx !== currentStep
+                    : idx < currentStep || (idx <= highestStep && idx !== currentStep && prelimReady);
+
+                btn.classList.toggle('is-active', isActive);
+                btn.classList.toggle('is-complete', isDone);
+                btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
+                if (badge) {
+                    badge.innerHTML = isDone ? '<i class="fas fa-check"></i>' : String(idx + 1);
+                }
+            });
+        }
+
+        function showStep(stepIndex, skipCheck) {
+            const target = Math.max(0, Math.min(stepPanels.length - 1, stepIndex));
+            if (!skipCheck && target > 0 && currentStep === 0 && !isPrelimValid(true)) {
+                return;
+            }
+            currentStep = target;
+            if (target > highestStep) highestStep = target;
+
+            stepPanels.forEach((panel, idx) => {
+                const visible = idx === currentStep;
+                panel.classList.toggle('d-none', !visible);
+                panel.hidden = !visible;
+            });
+
+            if (prevBtn) prevBtn.classList.toggle('d-none', currentStep === 0);
+            if (nextBtn) nextBtn.classList.toggle('d-none', currentStep === stepPanels.length - 1);
+            if (submitBtn) submitBtn.classList.toggle('d-none', currentStep !== stepPanels.length - 1);
+            if (quickSaveBtn) quickSaveBtn.classList.toggle('d-none', currentStep === stepPanels.length - 1);
+            if (stepCounter) stepCounter.textContent = `Step ${currentStep + 1} of ${stepPanels.length}`;
+
+            syncRoadmapBadges();
+        }
+
+        stepTriggers.forEach((btn) => {
+            btn.addEventListener('click', function () {
+                const target = Number(btn.getAttribute('data-step-trigger'));
+                if (target > 0 && !isPrelimValid(true)) {
+                    return;
+                }
+                showStep(target, true);
+            });
+        });
+
+        if (prevBtn) {
+            prevBtn.addEventListener('click', function () {
+                showStep(currentStep - 1, true);
+            });
+        }
+
+        if (nextBtn) {
+            nextBtn.addEventListener('click', function () {
+                if (currentStep === 0 && !isPrelimValid(true)) return;
+                showStep(currentStep + 1, true);
+            });
+        }
+
+        if (nameInput) nameInput.addEventListener('input', syncRoadmapBadges);
+        if (descInput) descInput.addEventListener('input', syncRoadmapBadges);
+
+        if (form) {
+            form.addEventListener('submit', function (event) {
+                if (!isPrelimValid(true)) {
+                    event.preventDefault();
+                }
+            });
+            form.addEventListener('keydown', function (event) {
+                if (event.key !== 'Enter' || event.target.tagName === 'TEXTAREA') return;
+                if (event.target.id === 'quickSpareName' || event.target.id === 'quickSpareDurationValue') {
+                    event.preventDefault();
+                    addDraftRow();
+                    return;
+                }
+                if (event.target.tagName === 'INPUT' && currentStep < stepPanels.length - 1) {
+                    event.preventDefault();
+                }
+            });
+        }
+
         const presetMeta = {
             {% for preset in spare_duration_presets %}
                 '{{ preset.key }}': '{{ preset.label }}'{% if not forloop.last %},{% endif %}
@@ -757,9 +1098,9 @@
         function writeDraftRows(rows) {
             draftInputContainer.innerHTML = '';
             rows.forEach((row) => {
-                const nameInput = document.createElement('input');
-                nameInput.type = 'hidden'; nameInput.name = 'new_spare_name'; nameInput.value = row.name;
-                draftInputContainer.appendChild(nameInput);
+                const nameInputHidden = document.createElement('input');
+                nameInputHidden.type = 'hidden'; nameInputHidden.name = 'new_spare_name'; nameInputHidden.value = row.name;
+                draftInputContainer.appendChild(nameInputHidden);
                 const durationInput = document.createElement('input');
                 durationInput.type = 'hidden'; durationInput.name = 'new_spare_duration_key'; durationInput.value = row.durationKey;
                 draftInputContainer.appendChild(durationInput);
@@ -778,17 +1119,14 @@
         function syncSelectedCards() {
             libraryCheckboxes.forEach((checkbox) => {
                 const card = checkbox.closest('.spare-library-card');
-                if (!card) {
-                    return;
-                }
-                card.classList.toggle('is-selected', checkbox.checked);
+                if (card) card.classList.toggle('is-selected', checkbox.checked);
             });
         }
 
         function updateSelectedCount() {
-            const checkedLibraryCount = libraryCheckboxes.filter((checkbox) => checkbox.checked).length;
-            const draftCount = getDraftRows().length;
-            selectedCountElement.textContent = checkedLibraryCount + draftCount;
+            const total = libraryCheckboxes.filter((cb) => cb.checked).length + getDraftRows().length;
+            if (selectedCountElement) selectedCountElement.textContent = total;
+            if (roadmapSpareCount) roadmapSpareCount.textContent = total;
         }
 
         function renderDraftPreview() {
@@ -865,7 +1203,10 @@
 
         function syncVariantEmpty() {
             if (!variantRows || !variantEmpty) return;
-            variantEmpty.classList.toggle('d-none', variantRows.querySelectorAll('.product-variant-row').length > 0);
+            const count = variantRows.querySelectorAll('.product-variant-row').length;
+            variantEmpty.classList.toggle('d-none', count > 0);
+            if (roadmapVariantCount) roadmapVariantCount.textContent = count;
+            if (variantHeaderCount) variantHeaderCount.textContent = count;
         }
 
         function renderVariantPreview(input) {
@@ -887,23 +1228,25 @@
             wrapper.innerHTML = `
                 <input type="hidden" name="variant_key" value="${key}">
                 <input type="hidden" name="variant_id" value="">
-                <div class="variant-photo-frame" data-variant-preview>
-                    <div class="variant-photo-placeholder">
-                        <i class="fas fa-image fa-2x mb-2 d-block"></i>
-                        Photo preview
+                <input type="file" class="d-none" name="variant_image_${key}" accept="image/*" data-variant-image-input>
+                <div class="variant-photo-wrap">
+                    <div class="variant-photo-frame" data-variant-preview data-variant-pick title="Choose machine photo">
+                        <div class="variant-photo-placeholder">
+                            <i class="fas fa-image fa-lg mb-1 d-block"></i>
+                            Tap to add photo
+                        </div>
                     </div>
+                    <button type="button" class="variant-photo-edit-btn" data-variant-pick title="Select or change photo" aria-label="Select or change photo">
+                        <i class="fas fa-pen"></i>
+                    </button>
                 </div>
                 <div>
                     <label class="form-label">Color name</label>
                     <input type="text" class="form-control" name="variant_name" placeholder="White, Black, Blue">
                 </div>
-                <div>
-                    <label class="form-label">Photo</label>
-                    <input type="file" class="form-control" name="variant_image_${key}" accept="image/*" data-variant-image-input>
-                </div>
                 <div class="form-check">
                     <input class="form-check-input" type="checkbox" name="variant_is_active" value="${key}" checked>
-                    <label class="form-check-label small">Available for assignment</label>
+                    <label class="form-check-label small">Available</label>
                 </div>
                 <button type="button" class="btn btn-outline-danger product-variant-remove" data-remove-variant aria-label="Remove color variant">
                     <i class="fas fa-times me-1"></i>Remove
@@ -924,6 +1267,13 @@
 
         if (variantRows) {
             variantRows.addEventListener('click', function (event) {
+                const pickTrigger = event.target.closest('[data-variant-pick]');
+                if (pickTrigger) {
+                    const row = pickTrigger.closest('.product-variant-row');
+                    const fileInput = row ? row.querySelector('[data-variant-image-input]') : null;
+                    if (fileInput) fileInput.click();
+                    return;
+                }
                 const button = event.target.closest('[data-remove-variant]');
                 if (!button) return;
                 const row = button.closest('.product-variant-row');
@@ -937,43 +1287,118 @@
             syncVariantEmpty();
         }
 
-        function syncWarrantyEmpty() {
-            if (!warrantyRows || !warrantyEmpty) return;
-            warrantyEmpty.classList.toggle('d-none', warrantyRows.children.length > 0);
+        const presetButtons = Array.from(document.querySelectorAll('[data-part-preset]'));
+
+        function syncWarrantyPresets() {
+            if (!warrantyRows) return;
+            const selectedNames = new Set(
+                Array.from(warrantyRows.querySelectorAll('input[name="warranty_component_name"]'))
+                    .map((input) => input.value.trim().toLowerCase())
+                    .filter(Boolean)
+            );
+            presetButtons.forEach((btn) => {
+                const nameKey = (btn.dataset.partName || '').trim().toLowerCase();
+                const isSelected = selectedNames.has(nameKey);
+                btn.classList.toggle('is-selected', isSelected);
+                const icon = btn.querySelector('[data-preset-icon]');
+                if (icon) {
+                    icon.className = isSelected ? 'fas fa-check' : 'fas fa-plus';
+                }
+            });
         }
 
-        function warrantyRowTemplate() {
+        function syncWarrantyEmpty() {
+            if (!warrantyRows || !warrantyEmpty) return;
+            const count = warrantyRows.querySelectorAll('.warranty-component-row').length;
+            warrantyEmpty.classList.toggle('d-none', count > 0);
+            if (roadmapWarrantyCount) roadmapWarrantyCount.textContent = count;
+            syncWarrantyPresets();
+        }
+
+        function warrantyRowTemplate(preset) {
             const key = 'new-' + Date.now() + '-' + Math.floor(Math.random() * 10000);
+            const nameVal = preset ? preset.name : '';
+            const periodVal = preset ? preset.periodValue : '1';
+            const unitVal = preset ? preset.periodUnit : 'years';
+            const isDefault = preset ? preset.includeByDefault : true;
+
             const wrapper = document.createElement('div');
             wrapper.className = 'warranty-component-row';
             wrapper.innerHTML = `
                 <input type="hidden" name="warranty_component_key" value="${key}">
                 <input type="hidden" name="warranty_component_id" value="">
                 <div>
-                    <label class="form-label">Component</label>
+                    <label class="form-label">Part name</label>
                     <input type="text" class="form-control" name="warranty_component_name" placeholder="Pump, Adapter, UV Light">
                 </div>
                 <div>
                     <label class="form-label">Period</label>
-                    <input type="number" min="1" max="120" class="form-control" name="warranty_component_period_value" value="1">
+                    <input type="number" min="1" max="120" class="form-control" name="warranty_component_period_value">
                 </div>
                 <div>
                     <label class="form-label">Unit</label>
                     <select class="form-select" name="warranty_component_period_unit">
                         <option value="months">Months</option>
-                        <option value="years" selected>Years</option>
+                        <option value="years">Years</option>
                     </select>
                 </div>
-                <div class="form-check mb-2">
-                    <input class="form-check-input" type="checkbox" name="warranty_component_include_by_default" value="${key}" checked>
+                <div class="form-check mb-1">
+                    <input class="form-check-input" type="checkbox" name="warranty_component_include_by_default" value="${key}">
                     <label class="form-check-label small">Default</label>
                 </div>
                 <button type="button" class="btn btn-outline-danger warranty-component-remove" data-remove-warranty-component aria-label="Remove warranty component">
                     <i class="fas fa-times"></i>
                 </button>
             `;
+            wrapper.querySelector('input[name="warranty_component_name"]').value = nameVal;
+            wrapper.querySelector('input[name="warranty_component_period_value"]').value = periodVal;
+            wrapper.querySelector('select[name="warranty_component_period_unit"]').value = unitVal;
+            wrapper.querySelector('input[name="warranty_component_include_by_default"]').checked = isDefault;
             return wrapper;
         }
+
+        presetButtons.forEach((btn) => {
+            btn.addEventListener('click', function () {
+                if (!warrantyRows) return;
+                const partName = (btn.dataset.partName || '').trim();
+                const nameKey = partName.toLowerCase();
+                const existingRows = Array.from(warrantyRows.querySelectorAll('.warranty-component-row'));
+                const matchedRow = existingRows.find((row) => {
+                    const input = row.querySelector('input[name="warranty_component_name"]');
+                    return input && input.value.trim().toLowerCase() === nameKey;
+                });
+
+                if (matchedRow) {
+                    matchedRow.remove();
+                    syncWarrantyEmpty();
+                    return;
+                }
+
+                const blankRow = existingRows.find((row) => {
+                    const idInput = row.querySelector('input[name="warranty_component_id"]');
+                    const nameInput = row.querySelector('input[name="warranty_component_name"]');
+                    return (!idInput || !idInput.value.trim()) && nameInput && !nameInput.value.trim();
+                });
+
+                const preset = {
+                    name: partName,
+                    periodValue: btn.dataset.periodValue || '1',
+                    periodUnit: btn.dataset.periodUnit || 'years',
+                    includeByDefault: btn.dataset.default !== 'false',
+                };
+
+                if (blankRow) {
+                    blankRow.querySelector('input[name="warranty_component_name"]').value = preset.name;
+                    blankRow.querySelector('input[name="warranty_component_period_value"]').value = preset.periodValue;
+                    blankRow.querySelector('select[name="warranty_component_period_unit"]').value = preset.periodUnit;
+                    const defaultChk = blankRow.querySelector('input[name="warranty_component_include_by_default"]');
+                    if (defaultChk) defaultChk.checked = preset.includeByDefault;
+                } else {
+                    warrantyRows.appendChild(warrantyRowTemplate(preset));
+                }
+                syncWarrantyEmpty();
+            });
+        });
 
         if (addWarrantyComponentButton && warrantyRows) {
             addWarrantyComponentButton.addEventListener('click', function () {
@@ -993,15 +1418,17 @@
                 if (row) row.remove();
                 syncWarrantyEmpty();
             });
+            warrantyRows.addEventListener('input', function (event) {
+                if (event.target.matches('input[name="warranty_component_name"]')) {
+                    syncWarrantyPresets();
+                }
+            });
             syncWarrantyEmpty();
         }
 
         draftPreview.addEventListener('click', function (event) {
             const removeButton = event.target.closest('button[data-index]');
-            if (!removeButton) {
-                return;
-            }
-
+            if (!removeButton) return;
             const removeIndex = Number(removeButton.getAttribute('data-index'));
             const rows = getDraftRows().filter((row, index) => index !== removeIndex);
             writeDraftRows(rows);
@@ -1018,6 +1445,7 @@
         syncSelectedCards();
         renderDraftPreview();
         updateSelectedCount();
+        showStep({{ initial_step|default:0 }}, true);
     })();
 </script>
 {% endblock %}

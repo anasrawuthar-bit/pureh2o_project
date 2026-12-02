@@ -1,0 +1,59 @@
+{% extends 'website/base_site.html' %}
+
+{% block title %}Privacy Policy - Pure H2O{% endblock %}
+
+{% block content %}
+<section class="site-page-hero">
+    <div class="container">
+        <span class="section-eyebrow mb-2">Privacy &amp; Data Safety</span>
+        <h1 class="fw-bold mb-2">Privacy Policy</h1>
+        <p class="text-muted mb-0">How Pure H2O collects, uses, protects, and deletes account and service information across our mobile applications and web portal.</p>
+    </div>
+</section>
+
+<section class="py-5">
+    <div class="container">
+        <div class="site-card p-4 p-md-5 d-grid gap-4">
+            <div>
+                <h2 class="h5 fw-bold">1. Information We Collect</h2>
+                <p class="text-muted small mb-0">
+                    When you register or use Pure H2O (Customer App, Admin App, and web portal), we collect your account name, mobile phone number, optional email address, service installation address, optional GPS coordinates (only when you choose to share or update service location), profile photo, assigned purifier/spare/warranty records, service job records, and Firebase Cloud Messaging (FCM) device tokens for maintenance alerts.
+                </p>
+            </div>
+            <div>
+                <h2 class="h5 fw-bold">2. How We Use Information</h2>
+                <p class="text-muted small mb-0">
+                    We use this information solely to provide water purifier installation, filter replacement reminders, warranty tracking, technician dispatch, customer support communication, and push/WhatsApp maintenance alerts. We do not sell your personal information to third parties.
+                </p>
+            </div>
+            <div>
+                <h2 class="h5 fw-bold">3. Location &amp; Device Permissions</h2>
+                <p class="text-muted small mb-0">
+                    Precise location is requested only in the customer app when you tap to detect your installation coordinates for technician navigation. Photo library/camera access is requested only when uploading a profile photo or product/gallery images. Push notification permission is used to deliver spare due reminders and service updates.
+                </p>
+            </div>
+            <div>
+                <h2 class="h5 fw-bold">4. Data Security &amp; Retention</h2>
+                <p class="text-muted small mb-0">
+                    All traffic between our apps and servers uses encrypted HTTPS connections. Account and service data is retained while your account remains active so we can maintain accurate filter replacement and warranty schedules.
+                </p>
+            </div>
+            <div>
+                <h2 class="h5 fw-bold">5. Account &amp; Data Deletion</h2>
+                <p class="text-muted small mb-2">
+                    You can permanently delete your customer account and associated personal records at any time from inside the Pure H2O app (<strong>Profile &rarr; Delete Account</strong>) or directly via our web deletion page.
+                </p>
+                <a href="{% url 'website_delete_account' %}" class="btn btn-outline-danger btn-sm rounded-pill px-3">
+                    <i class="fas fa-trash-alt me-1"></i>Delete Account &amp; Data
+                </a>
+            </div>
+            <div>
+                <h2 class="h5 fw-bold">6. Contact Us</h2>
+                <p class="text-muted small mb-0">
+                    For privacy or data removal inquiries, email <a href="mailto:{{ site_email }}" class="fw-semibold">{{ site_email }}</a> or contact us via phone/WhatsApp at <a href="tel:+919087495253" class="fw-semibold">{{ site_phone_ashif }}</a>.
+                </p>
+            </div>
+        </div>
+    </div>
+</section>
+{% endblock %}

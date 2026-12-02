@@ -5,6 +5,8 @@ from . import views
 router = DefaultRouter()
 router.register(r'api/products', views.ProductViewSet)
 router.register(r'api/spare-templates', views.SpareTemplateViewSet)
+router.register(r'api/technicians', views.TechnicianViewSet, basename='api_technician')
+router.register(r'api/services', views.ServiceRecordViewSet, basename='api_servicerecord')
 
 urlpatterns = [
     # API Routes

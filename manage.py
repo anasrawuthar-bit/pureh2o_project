@@ -15,6 +15,9 @@ def main():
             "available on your PYTHONPATH environment variable? Did you "
             "forget to activate a virtual environment?"
         ) from exc
+    if len(sys.argv) > 1 and sys.argv[1] == 'runserver':
+        from django.core.management.commands.runserver import Command as RunserverCommand
+        RunserverCommand.default_addr = '0.0.0.0'
     execute_from_command_line(sys.argv)
 
 

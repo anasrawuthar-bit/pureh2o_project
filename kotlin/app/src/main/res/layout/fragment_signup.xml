@@ -130,16 +130,7 @@
                     android:inputType="textMultiLine"
                     android:gravity="top|start" />
 
-                <EditText
-                    android:id="@+id/etPassword"
-                    android:layout_width="match_parent"
-                    android:layout_height="56dp"
-                    android:hint="Password"
-                    android:layout_marginTop="12dp"
-                    android:paddingHorizontal="20dp"
-                    android:background="@drawable/bg_input"
-                    android:inputType="textPassword"
-                    android:maxLines="1" />
+
 
                 <Button
                     android:id="@+id/btnSubmit"

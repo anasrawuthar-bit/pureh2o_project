@@ -5,21 +5,31 @@ plugins {
 }
 
 android {
-    namespace = "com.gihostings.pureh20"
+    namespace = "com.corezyn.pureh2o"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.gihostings.pureh20"
+        applicationId = "com.corezyn.pureh2o"
         minSdk = 28
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = providers.gradleProperty("APP_VERSION_CODE").get().toInt()
+        versionName = providers.gradleProperty("APP_VERSION_NAME").get()
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        create("release") {
+            storeFile = file("pureh2o-release.jks")
+            storePassword = System.getenv("PUREH2O_KEYSTORE_PASS") ?: "pureh2o@2026"
+            keyAlias = System.getenv("PUREH2O_KEY_ALIAS") ?: "pureh2o"
+            keyPassword = System.getenv("PUREH2O_KEY_PASS") ?: "pureh2o@2026"
+        }
+    }
+
     buildTypes {
         release {
+            signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),

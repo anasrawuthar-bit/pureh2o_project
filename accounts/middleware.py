@@ -32,6 +32,7 @@ class LoginRateLimitMiddleware:
     """
 
     WEB_LOGIN_PATH = '/login/'
+    ADMIN_LOGIN_PATH = '/admin-login/'
     API_LOGIN_PATH = '/api/auth/login/'
 
     def __init__(self, get_response):
@@ -71,6 +72,7 @@ class LoginRateLimitMiddleware:
     def _is_login_post(self, request):
         return request.method == 'POST' and request.path in {
             self.WEB_LOGIN_PATH,
+            self.ADMIN_LOGIN_PATH,
             self.API_LOGIN_PATH,
         }
 

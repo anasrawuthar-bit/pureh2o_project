@@ -30,7 +30,11 @@ def _find_user_for_login(username):
     if not cleaned_username:
         return None
 
-    return User.objects.filter(username__iexact=cleaned_username).order_by('id').first()
+    direct_match = User.objects.filter(username__iexact=cleaned_username).order_by('id').first()
+    if direct_match is not None:
+        return direct_match
+    digits = phone_digits_only(cleaned_username)
+    return find_user_by_phone_digits(User, digits) if digits else None
 
 class UserSerializer(serializers.ModelSerializer):
     google_maps_directions_url = serializers.CharField(read_only=True)
@@ -78,38 +82,97 @@ class UserSerializer(serializers.ModelSerializer):
 class LoginSerializer(serializers.Serializer):
     username = serializers.CharField(required=False, allow_blank=True)
     login = serializers.CharField(required=False, allow_blank=True)
-    password = serializers.CharField()
+    phone = serializers.CharField(required=False, allow_blank=True)
+    password = serializers.CharField(required=False, allow_blank=True, default='')
+    account_type = serializers.ChoiceField(
+        choices=['customer', 'admin'], required=False, write_only=True,
+    )
 
     def validate(self, data):
         username = (data.get('username') or '').strip()
         login = (data.get('login') or '').strip()
-        password = data.get('password')
-        identifier = username or login
+        phone = (data.get('phone') or '').strip()
+        password = (data.get('password') or '').strip()
+        identifier = phone or username or login
 
-        if not identifier or not password:
+        if not identifier:
             raise serializers.ValidationError(
-                'Must include username and password.'
+                {'username': ['Must include mobile number or username.']}
             )
 
         matched_user = _find_user_for_login(identifier)
         if matched_user is None:
+            is_phone_input = bool(data.get('phone')) or all(c.isdigit() or c in '+- ()' for c in identifier)
+            if is_phone_input and len(phone_digits_only(identifier)) >= 7:
+                raise serializers.ValidationError(
+                    {'phone': ['Customer mobile number was not found.']}
+                )
             raise serializers.ValidationError(
-                {'username': ['Username was not found.']}
+                {'username': ['Mobile number or username was not found.']}
             )
+
+        if not matched_user.is_active:
+            raise serializers.ValidationError({'non_field_errors': ['User account is disabled.']})
+
+        account_type = data.get('account_type')
+
+        # Customer accounts (client role) authenticate passwordless via mobile number
+        if matched_user.role == 'client':
+            if account_type == 'admin':
+                raise serializers.ValidationError({'username': ['This is not an admin account.']})
+            if password and matched_user.has_usable_password() and not matched_user.check_password(password):
+                raise serializers.ValidationError({'password': ['Password is incorrect.']})
+            data['user'] = matched_user
+            return data
+
+        # Admin and staff accounts require password
+        if account_type == 'customer':
+            raise serializers.ValidationError({'username': ['Use the customer mobile number to sign in.']})
+
+        if not password:
+            raise serializers.ValidationError({'password': ['Password is required for admin account.']})
 
         if not matched_user.check_password(password):
             raise serializers.ValidationError({'password': ['Password is incorrect.']})
 
-        if not matched_user.is_active:
-            raise serializers.ValidationError('User account is disabled.')
-
         user = authenticate(username=matched_user.username, password=password)
-
         data['user'] = user or matched_user
         return data
 
+
+class CustomerPhoneLoginSerializer(serializers.Serializer):
+    phone = serializers.CharField(required=False, allow_blank=True)
+    username = serializers.CharField(required=False, allow_blank=True)
+    login = serializers.CharField(required=False, allow_blank=True)
+
+    def validate(self, data):
+        raw_phone = (data.get('phone') or data.get('username') or data.get('login') or '').strip()
+        if not raw_phone:
+            raise serializers.ValidationError({'phone': ['Please enter your registered mobile number.']})
+
+        digits = phone_digits_only(raw_phone)
+        user = None
+        if digits:
+            user = find_user_by_phone_digits(User, digits)
+        if user is None and raw_phone:
+            user = User.objects.filter(username__iexact=raw_phone, role='client').first()
+
+        if user is None:
+            if digits and len(digits) < 10:
+                raise serializers.ValidationError({'phone': ['Please enter a valid 10-digit mobile number.']})
+            raise serializers.ValidationError({'phone': ['Customer mobile number was not found. Please verify your number or register.']})
+
+        if user.role != 'client':
+            raise serializers.ValidationError({'phone': ['This number belongs to an admin account. Please use admin login.']})
+
+        if not user.is_active:
+            raise serializers.ValidationError({'phone': ['This account is currently inactive. Please contact support.']})
+
+        data['user'] = user
+        return data
+
 class RegisterSerializer(serializers.ModelSerializer):
-    password = serializers.CharField(write_only=True)
+    password = serializers.CharField(write_only=True, required=False, allow_blank=True, default='')
     email = serializers.EmailField(required=False, allow_blank=True)
 
     class Meta:
@@ -133,7 +196,7 @@ class RegisterSerializer(serializers.ModelSerializer):
         user = User.objects.create_user(
             username=validated_data['username'],
             email=(validated_data.get('email') or '').strip(),
-            password=validated_data['password'],
+            password=validated_data.get('password') or None,
             phone=(validated_data.get('phone') or '').strip(),
             address=(validated_data.get('address') or '').strip(),
             location=(validated_data.get('location') or '').strip(),
@@ -172,7 +235,11 @@ class AdminClientSerializer(serializers.ModelSerializer):
             'variant_id': assignment.variant_id,
             'variant_name': assignment.variant.name if assignment.variant_id else '',
             'variant_color_code': assignment.variant.color_code if assignment.variant_id else '',
+            'installation_label': assignment.installation_label,
+            'installation_address': assignment.installation_address,
+            'serial_number': assignment.serial_number,
             'product_display_name': assignment.product_display_name,
+            'assignment_display_name': assignment.assignment_display_name,
             'product_description': product.description,
             'product_image': (
                 assignment.variant.image.url

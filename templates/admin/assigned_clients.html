@@ -136,7 +136,7 @@
             {% if search_query %}
             <h4>No matching clients</h4>
             <p class="text-muted">No assigned clients matched "{{ search_query }}".</p>
-            <a href="{% url 'manage_users' %}" class="btn btn-outline-secondary"><i
+            <a href="{% url 'assigned_clients' %}" class="btn btn-outline-secondary"><i
                     class="fas fa-rotate-left me-1"></i>Clear Search</a>
             {% else %}
             <h4>No Assigned Clients</h4>
@@ -211,11 +211,15 @@
             fetchAssignedClients();
             searchInput.focus();
         });
-        // Handle clickable rows
-        document.querySelectorAll('.clickable-row').forEach(row => {
-            row.addEventListener('click', function () {
-                window.location.href = this.dataset.href;
-            });
+        // Handle clickable rows (works across live AJAX results)
+        resultsContainer.addEventListener('click', function (event) {
+            if (event.target.closest('a, button, form, input')) {
+                return;
+            }
+            const row = event.target.closest('.clickable-row');
+            if (row && row.dataset.href) {
+                window.location.href = row.dataset.href;
+            }
         });
     })();
 </script>

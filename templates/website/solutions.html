@@ -1,0 +1,66 @@
+{% extends 'website/base_site.html' %}
+{% load static %}
+
+{% block title %}Solutions & Services - Pure H2O{% endblock %}
+
+{% block content %}
+<section class="site-page-hero">
+    <div class="container">
+        <span class="section-eyebrow mb-2">Tailored Purification</span>
+        <h1 class="fw-bold mb-2">Solutions for Every Need</h1>
+        <p class="text-muted mb-0">Residential, commercial, industrial water treatment, and agricultural solar sprinkler systems.</p>
+    </div>
+</section>
+
+<section class="py-5">
+    <div class="container">
+        <div class="row g-4">
+            <div class="col-lg-4">
+                <div class="site-card h-100 overflow-hidden">
+                    <img src="{% static 'website/img/home.jpg' %}" alt="Residential Homes" style="height: 230px; width: 100%; object-fit: cover;">
+                    <div class="p-4">
+                        <h4 class="fw-bold">Residential Homes</h4>
+                        <p class="text-muted small">Compact RO + UV + UF + Alkaline systems tailored to your local water TDS, ensuring pure, mineral-rich drinking water for your family.</p>
+                        <ul class="small text-muted ps-3 mb-3">
+                            <li>Free water TDS testing</li>
+                            <li>Wall-mounted &amp; under-sink models</li>
+                            <li>Automated spare replacement alerts</li>
+                        </ul>
+                        <a href="https://wa.me/{{ site_whatsapp }}?text=Hi%20Pure%20H2O,%20I%20need%20a%20home%20water%20purifier" target="_blank" rel="noopener noreferrer" class="btn btn-ocean btn-sm w-100">Book Home Consultation</a>
+                    </div>
+                </div>
+            </div>
+            <div class="col-lg-4">
+                <div class="site-card h-100 overflow-hidden">
+                    <img src="{% static 'website/img/office.webp' %}" alt="Office & Commercial" style="height: 230px; width: 100%; object-fit: cover;">
+                    <div class="p-4">
+                        <h4 class="fw-bold">Office &amp; Commercial</h4>
+                        <p class="text-muted small">High-capacity dispensers and commercial RO systems for offices, schools, clinics, restaurants, and apartments.</p>
+                        <ul class="small text-muted ps-3 mb-3">
+                            <li>25 LPH to 250 LPH capacity options</li>
+                            <li>Scheduled AMC &amp; filter changes</li>
+                            <li>Priority technician support</li>
+                        </ul>
+                        <a href="https://wa.me/{{ site_whatsapp }}?text=Hi%20Pure%20H2O,%20I%20need%20a%20commercial%20RO%20system" target="_blank" rel="noopener noreferrer" class="btn btn-ocean btn-sm w-100">Request Commercial Quote</a>
+                    </div>
+                </div>
+            </div>
+            <div class="col-lg-4">
+                <div class="site-card h-100 overflow-hidden">
+                    <img src="{% static 'website/img/industrial.jpg' %}" alt="Industrial Facilities" style="height: 230px; width: 100%; object-fit: cover;">
+                    <div class="p-4">
+                        <h4 class="fw-bold">Industrial &amp; Agricultural</h4>
+                        <p class="text-muted small">Heavy-duty industrial RO treatment plants plus eco-friendly agricultural and solar-powered sprinkler irrigation systems.</p>
+                        <ul class="small text-muted ps-3 mb-3">
+                            <li>500 LPH+ industrial RO plants</li>
+                            <li>Whole-facility water softeners</li>
+                            <li>Agricultural &amp; solar sprinkler setup</li>
+                        </ul>
+                        <a href="https://wa.me/{{ site_whatsapp }}?text=Hi%20Pure%20H2O,%20I%20need%20industrial%20RO%20or%20sprinkler%20details" target="_blank" rel="noopener noreferrer" class="btn btn-ocean btn-sm w-100">Talk to Technical Team</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+{% endblock %}

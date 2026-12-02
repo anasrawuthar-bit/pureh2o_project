@@ -13,10 +13,20 @@ dboold.sqlite3
 media/
 staticfiles/
 
-# Environment files
+# Environment and secrets
 .env
 .env.*
 !.env.example
+secrets/
+**/*.jks
+**/*.keystore
+**/google-services.json
+
+# Node / WhatsApp bridge runtime state
+node_modules/
+whatsapp_bridge/.wwebjs_auth/
+whatsapp_bridge/.wwebjs_cache/
+whatsapp_bridge/logs/
 
 # IDE/editor
 .idea/
@@ -33,6 +43,12 @@ kotlin/jksfile
 kotlin/.kotlin/
 kotlin/.idea/
 kotlin/app/google-services.json
+kotlin_admin/.gradle/
+kotlin_admin/**/build/
+kotlin_admin/local.properties
+kotlin_admin/.kotlin/
+kotlin_admin/.idea/
+kotlin_admin/app/google-services.json
 kotlin/app/release/
 *.apk
 *.aab

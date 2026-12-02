@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- System defaults kept for compat -->
+    <color name="black">#FF000000</color>
+    <color name="white">#FFFFFFFF</color>
+
+    <!-- ═══════════════════════════════════════════════════
+         Pure H2O — Ocean Blue Design System
+         ═══════════════════════════════════════════════════ -->
+
+    <!-- Primary Brand — Ocean Blue -->
+    <color name="h2o_primary">#0077B6</color>
+    <color name="h2o_primary_dark">#023E8A</color>
+    <color name="h2o_primary_light">#90E0EF</color>
+    <color name="h2o_primary_surface">#E8F4FD</color>
+
+    <!-- Accent — Cyan -->
+    <color name="h2o_accent">#00B4D8</color>
+    <color name="h2o_accent_surface">#CCEEFF</color>
+
+    <!-- Backgrounds -->
+    <color name="h2o_background">#F0F8FF</color>   <!-- Alice Blue -->
+    <color name="h2o_surface">#FFFFFF</color>
+    <color name="h2o_surface_variant">#EAF4FB</color>
+
+    <!-- Text -->
+    <color name="h2o_on_surface">#1B2A3B</color>     <!-- Dark Navy -->
+    <color name="h2o_on_surface_muted">#6B7F91</color>
+    <color name="h2o_on_primary">#FFFFFF</color>
+
+    <!-- Semantic -->
+    <color name="h2o_success">#2D9E5F</color>
+    <color name="h2o_success_surface">#E6F7EE</color>
+    <color name="h2o_warning">#F4A261</color>
+    <color name="h2o_warning_surface">#FFF3E8</color>
+    <color name="h2o_danger">#E63946</color>
+    <color name="h2o_danger_surface">#FDECEA</color>
+
+    <!-- UI Chrome -->
+    <color name="h2o_stroke">#D1E8F0</color>
+    <color name="h2o_divider">#E8EEF3</color>
+    <color name="h2o_shadow">#0A000000</color>
+
+    <!-- Bottom Navigation -->
+    <color name="h2o_nav_background">#FFFFFF</color>
+    <color name="h2o_nav_active">#0077B6</color>
+    <color name="h2o_nav_inactive">#6B7F91</color>
+
+    <!-- Gradient stops (used in bg_gradient_header.xml) -->
+    <color name="h2o_gradient_start">#0077B6</color>
+    <color name="h2o_gradient_mid">#0096C7</color>
+    <color name="h2o_gradient_end">#48CAE4</color>
+</resources>

@@ -1,0 +1,8 @@
+{% load static %}
+{% if item.image %}
+    {% with image_url=item.image.url %}
+        <img src="{{ image_url }}" alt="{{ item.title }}" loading="lazy" style="max-height:190px; max-width:100%; object-fit:contain" onerror="this.onerror=null;this.src='{% static 'website/img/logo.png' %}';">
+    {% endwith %}
+{% else %}
+    <img src="{% static item.bundled_image|default:'website/img/logo.png' %}" alt="{{ item.title }}" loading="lazy" style="max-height:190px; max-width:100%; object-fit:contain">
+{% endif %}

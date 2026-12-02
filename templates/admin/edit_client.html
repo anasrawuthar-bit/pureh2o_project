@@ -20,7 +20,7 @@
     </a>
 </div>
 
-<section class="client-overview mb-4">
+<section class="client-overview mb-3">
     <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
         <div class="d-flex align-items-start gap-3 flex-wrap">
             {% if client.logo %}
@@ -30,8 +30,11 @@
                 <div class="client-overview-photo client-overview-initial">{{ client.username|first|upper }}</div>
             {% endif %}
             <div>
-                <p class="overview-kicker mb-1">Client Workspace</p>
-                <h4 class="mb-2">{{ client.username }}</h4>
+                
+                <div class="d-flex gap-2 align-items-center flex-wrap mb-2">
+                    <h4 class="mb-0">{{ client.username }}</h4>
+                    <span id="clientOverviewMetrics" class="badge rounded-pill bg-light text-dark">{% if client.is_active %}Active{% else %}Inactive{% endif %}</span>
+                </div>
                 <div class="client-summary-line mb-2">
                 <span class="client-summary-item">
                     <i class="fas fa-envelope"></i>
@@ -55,7 +58,6 @@
                 </span>
                 {% endif %}
                 </div>
-                <small class="overview-subtitle">Maintenance schedule and replacement tracking in one focused workspace.</small>
             </div>
         </div>
         <div id="clientWorkspaceActionArea">
@@ -98,126 +100,31 @@
             </form>
         </div>
     </div>
-    <div class="overview-metrics mt-3" id="clientOverviewMetrics">
-        <div class="overview-metric">
-            <span>Status</span>
-            <strong>{% if client.is_active %}Active{% else %}Inactive{% endif %}</strong>
-        </div>
-        <div class="overview-metric">
-            <span>Assigned Products</span>
-            <strong>{{ client_products|length }}</strong>
-        </div>
-        <div class="overview-metric">
-            <span>Overdue Items</span>
-            <strong>{{ maintenance_counts.overdue }}</strong>
-        </div>
-        <div class="overview-metric">
-            <span>Due Soon</span>
-            <strong>{{ maintenance_counts.due_soon }}</strong>
-        </div>
-    </div>
 </section>
 
 <div class="row g-3 align-items-start mb-4">
-    <div class="col-xxl-4 col-xl-5">
+    <div class="col-xl-4">
         <div class="card assignments-card assignments-card-sticky">
-            <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
-                <div>
-                    <h5 class="mb-1"><i class="fas fa-box me-2"></i>Assigned Products</h5>
-                    <small class="text-muted">Choose a product here and review its maintenance details alongside it.</small>
+            <div class="card-header d-flex justify-content-between align-items-center gap-2">
+                <div class="min-w-0">
+                    <h5 class="mb-0 fs-6 fw-bold d-flex align-items-center gap-2">
+                        <i class="fas fa-box text-primary"></i>
+                        <span>Assigned Products</span>
+                    </h5>
+                    <div class="small text-muted">{{ client_products|length }} Active</div>
                 </div>
-                <span class="badge rounded-pill bg-primary">{{ client_products|length }} Active</span>
+                <button
+                    type="button"
+                    id="openAddAssignmentModalBtn"
+                    class="btn btn-primary btn-sm rounded-pill px-3 flex-shrink-0"
+                    data-bs-toggle="modal"
+                    data-bs-target="#addAssignmentModal"
+                    {% if not available_products %}disabled{% endif %}
+                >
+                    <i class="fas fa-plus me-1"></i>Add Product
+                </button>
             </div>
             <div class="card-body">
-                <div class="assignment-toolbar mb-3">
-                    <form method="post" class="row g-2 align-items-end">
-                        {% csrf_token %}
-                        <input type="hidden" name="form_action" value="add_assignment">
-                        {% if is_edit_mode %}
-                            <input type="hidden" name="mode" value="edit">
-                        {% endif %}
-                        {% if maintenance_filter != 'all' %}
-                            <input type="hidden" name="maintenance_filter" value="{{ maintenance_filter }}">
-                        {% endif %}
-                        {% if client_product %}
-                            <input type="hidden" name="assignment_id" value="{{ client_product.id }}">
-                        {% endif %}
-                        <input type="hidden" id="product_id" name="product_id" value="" data-product-picker-value {% if not available_products %}disabled{% endif %}>
-                        <div class="col-12" data-product-picker>
-                            <label class="form-label small text-muted mb-1">Add Product</label>
-                            <button
-                                type="button"
-                                class="assignment-picker-trigger"
-                                data-product-picker-open
-                                data-bs-toggle="modal"
-                                data-bs-target="#productPickerModal"
-                                {% if not available_products %}disabled{% endif %}
-                            >
-                                <span>
-                                    <span class="assignment-picker-label" data-product-label="Add Product">No product selected</span>
-                                    <span class="assignment-picker-meta">Search product name or spare name</span>
-                                </span>
-                                <i class="fas fa-search"></i>
-                            </button>
-                            <div class="invalid-feedback d-block d-none" data-product-picker-error>Select a product.</div>
-                        </div>
-                        <div class="col-12 assignment-variant-picker d-none" data-inline-variant-picker>
-                            <label class="form-label small text-muted mb-1">Choose Color / Photo</label>
-                            <input type="hidden" id="variant_id" name="variant_id" value="" data-inline-variant-value {% if not available_products %}disabled{% endif %}>
-                            <div class="assignment-variant-options" data-inline-variant-list></div>
-                            <div class="small text-muted" data-inline-variant-help></div>
-                            <div class="invalid-feedback d-block d-none" data-inline-variant-error>Select the installed color/photo.</div>
-                        </div>
-                        <div class="col-md-4">
-                            <label for="installation_label" class="form-label small text-muted mb-1">Usage / Location</label>
-                            <input type="text" class="form-control form-control-sm" id="installation_label" name="installation_label" value="Home" placeholder="Home, Office, Shop" {% if available_products %}required{% else %}disabled{% endif %}>
-                        </div>
-                        <div class="col-md-4">
-                            <label for="serial_number" class="form-label small text-muted mb-1">Serial Number</label>
-                            <input type="text" class="form-control form-control-sm" id="serial_number" name="serial_number" placeholder="Optional" {% if available_products %}{% else %}disabled{% endif %}>
-                        </div>
-                        <div class="col-md-4">
-                            <label for="installation_address" class="form-label small text-muted mb-1">Install Address</label>
-                            <input type="text" class="form-control form-control-sm" id="installation_address" name="installation_address" placeholder="Optional" {% if available_products %}{% else %}disabled{% endif %}>
-                        </div>
-                        <div class="col-md-4">
-                            <label for="assigned_date" class="form-label small text-muted mb-1">Assigned Date</label>
-                            <input type="date" class="form-control form-control-sm" id="assigned_date" name="assigned_date" value="{% now 'Y-m-d' %}" {% if available_products %}required{% else %}disabled{% endif %}>
-                        </div>
-                        <div class="col-12">
-                            <div class="form-check">
-                                <input class="form-check-input" type="checkbox" id="warranty_enabled" name="warranty_enabled" {% if available_products %}{% else %}disabled{% endif %}>
-                                <label class="form-check-label small" for="warranty_enabled">Warranty product</label>
-                            </div>
-                        </div>
-                        <div class="col-md-4">
-                            <label for="warranty_start_date" class="form-label small text-muted mb-1">Warranty Date</label>
-                            <input type="date" class="form-control form-control-sm" id="warranty_start_date" name="warranty_start_date" value="{% now 'Y-m-d' %}" {% if available_products %}{% else %}disabled{% endif %}>
-                        </div>
-                        <div class="col-md-3">
-                            <label for="warranty_period_value" class="form-label small text-muted mb-1">Period</label>
-                            <input type="number" min="1" max="120" class="form-control form-control-sm" id="warranty_period_value" name="warranty_period_value" value="1" {% if available_products %}{% else %}disabled{% endif %}>
-                        </div>
-                        <div class="col-md-2">
-                            <label for="warranty_period_unit" class="form-label small text-muted mb-1">Unit</label>
-                            <select class="form-select form-select-sm" id="warranty_period_unit" name="warranty_period_unit" {% if available_products %}{% else %}disabled{% endif %}>
-                                <option value="years" selected>Year</option>
-                                <option value="months">Month</option>
-                            </select>
-                        </div>
-                        <div class="col-12">
-                            <div class="assignment-warranty-components" data-inline-warranty-components></div>
-                            <div class="small text-muted" data-inline-warranty-help>
-                                Select a product to include configured warranty parts.
-                            </div>
-                        </div>
-                        <div class="col-md-3">
-                            <button type="submit" class="btn btn-primary btn-sm w-100" {% if not available_products %}disabled{% endif %}>
-                                <i class="fas fa-plus me-1"></i>Add Product
-                            </button>
-                        </div>
-                    </form>
-                </div>
 
                 {% if not available_products %}
                     <div class="small text-muted mb-3">
@@ -305,7 +212,7 @@
             </div>
         </div>
     </div>
-    <div class="col-xxl-8 col-xl-7">
+    <div class="col-xl-8">
 <div class="card mb-4 mb-xl-0 maintenance-card" id="clientMaintenancePanel">
     <div class="card-header maintenance-header d-flex justify-content-between align-items-center flex-wrap gap-3">
         <div class="maintenance-header-copy">
@@ -344,7 +251,7 @@
             <span class="badge bg-secondary">Denied: {{ maintenance_counts.denied }}</span>
         </div>
 
-        {% if client_product %}
+        {% if client_product and client_product.warranty_items.all %}
             <div class="border rounded-3 p-3 mb-3 bg-light">
                 <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
                     <div>
@@ -355,7 +262,6 @@
                         <span class="badge bg-primary-subtle text-primary-emphasis">{{ client_product.warranty_component_summary }}</span>
                     {% endif %}
                 </div>
-                {% if client_product.warranty_items.all %}
                     <div class="row g-2">
                         {% for item in client_product.warranty_items.all %}
                             {% if item.is_current %}
@@ -390,9 +296,6 @@
                             {% endif %}
                         {% endfor %}
                     </div>
-                {% else %}
-                    <div class="small text-muted">No component warranty items are recorded for this assignment.</div>
-                {% endif %}
             </div>
         {% endif %}
 
@@ -404,7 +307,7 @@
                             <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
                                 <div>
                                     <h6 class="mb-1">{{ entry.spare.name }}</h6>
-                                    <small class="text-muted">Interval: {{ entry.duration_label }} ({{ entry.duration_days }} days)</small>
+                                    <small class="text-muted">Interval: {{ entry.duration_label }}</small>
                                 </div>
                                 <span class="badge rounded-pill {% if entry.maintenance_status == 'overdue' %}bg-danger{% elif entry.maintenance_status == 'due_today' or entry.maintenance_status == 'due_soon' %}bg-warning text-dark{% elif entry.maintenance_status == 'denied' %}bg-secondary{% elif entry.maintenance_status == 'approval_pending' %}bg-primary{% else %}bg-success{% endif %}">
                                     {% if entry.maintenance_status == 'approval_pending' %}
@@ -415,7 +318,7 @@
                                 </span>
                             </div>
 
-                            <div class="row g-3 mt-1 maintenance-metrics">
+                            <div class="row g-2 maintenance-metrics">
                                 <div class="col-lg-3 col-6">
                                     <small class="text-muted d-block">Next Due</small>
                                     <span class="fw-semibold">{{ entry.next_change|date:"M d, Y" }}</span>
@@ -432,7 +335,7 @@
                                 </div>
                                 <div class="col-lg-2 col-6">
                                     <small class="text-muted d-block">Replaced</small>
-                                    <span class="fw-semibold">{{ entry.replacement_count }} time(s)</span>
+                                    <span class="fw-semibold">{{ entry.replacement_count }}</span>
                                 </div>
                                 <div class="col-lg-2 col-12">
                                     <small class="text-muted d-block">Progress</small>
@@ -450,7 +353,7 @@
                                 </div>
                             {% endif %}
 
-                                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mt-3">
+                                <div class="d-flex align-items-center flex-wrap gap-2 mt-2">
                                     <div class="d-flex gap-2 flex-wrap">
                                         {% if entry.can_replace %}
                                             <form
@@ -510,13 +413,12 @@
                                     {% endif %}
                                     <small class="text-muted">
                                         {% if entry.last_replacement_entry %}
-                                            Last approved: {{ entry.last_replacement_entry.created_at|date:"M d, Y H:i" }}
+                                            Last replaced: {{ entry.last_replacement_entry.created_at|date:"M d, Y H:i" }}
                                         {% else %}
-                                            No approved replacement yet.
+                                            No replacement recorded yet.
                                         {% endif %}
                                     </small>
                                 </div>
-                            </div>
                         </div>
                     </div>
                 {% endfor %}
@@ -560,7 +462,7 @@
                                 </div>
                                 <div class="mh-body">
                                     <div class="mh-top">
-                                        <span class="mh-action">{{ item.get_action_display }}</span>
+                                        <span class="mh-action">{% if item.action == 'accepted' %}Replaced{% else %}{{ item.get_action_display }}{% endif %}</span>
                                         <span class="mh-date">{{ item.created_at|date:"M d, Y · H:i" }}</span>
                                     </div>
                                     <div class="mh-meta">
@@ -588,52 +490,215 @@
 {% endif %}
 </div>
 
-<div class="modal fade" id="productPickerModal" tabindex="-1" aria-labelledby="productPickerModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-lg modal-dialog-scrollable">
-        <div class="modal-content border-0 shadow">
-            <div class="modal-header border-0 pb-1">
-                <div>
-                    <h5 class="modal-title" id="productPickerModalLabel">Select Product</h5>
-                    <small class="text-muted">Select from {{ available_products|length }} available product(s).</small>
+<div class="modal fade" id="addAssignmentModal" tabindex="-1" aria-labelledby="addAssignmentModalLabel" aria-hidden="true" data-auto-open="{% if request.POST.form_action == 'add_assignment' %}true{% else %}false{% endif %}">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <form method="post" id="addAssignmentForm" class="modal-content add-assignment-modal-content border-0 shadow">
+            {% csrf_token %}
+            <input type="hidden" name="form_action" value="add_assignment">
+            {% if is_edit_mode %}
+                <input type="hidden" name="mode" value="edit">
+            {% endif %}
+            {% if maintenance_filter != 'all' %}
+                <input type="hidden" name="maintenance_filter" value="{{ maintenance_filter }}">
+            {% endif %}
+            {% if client_product %}
+                <input type="hidden" name="assignment_id" value="{{ client_product.id }}">
+            {% endif %}
+            <input type="hidden" id="product_id" name="product_id" value="" data-product-picker-value {% if not available_products %}disabled{% endif %}>
+
+            <div class="modal-header add-assignment-modal-header border-0 pb-2">
+                <div class="d-flex align-items-center gap-3">
+                    <span class="add-assignment-header-icon">
+                        <i class="fas fa-plus"></i>
+                    </span>
+                    <div>
+                        <h5 class="modal-title fw-bold mb-0" id="addAssignmentModalLabel">Add Product to {{ client.username }}</h5>
+                        <small class="text-muted">Choose a purifier machine, color photo, installation details, and warranty.</small>
+                    </div>
                 </div>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
-            <div class="modal-body pt-2">
-                <input type="search" class="form-control mb-3" placeholder="Search product name or spare name" data-product-picker-search>
-                <div class="assignment-picker-list">
-                    {% for product in available_products %}
-                        <button
-                            type="button"
-                            class="assignment-picker-option"
-                            data-product-option
-                            data-product-id="{{ product.id }}"
-                            data-product-name="{{ product.name }}"
-                            data-product-search="{{ product.name|lower }} {{ product.description|default:''|lower }} {% for spare in product.spares.all %}{{ spare.name|lower }} {% endfor %}"
-                        >
-                            <div class="d-flex align-items-start gap-3">
-                                {% if product.primary_image %}
-                                    <img src="{{ product.primary_image.url }}" alt="{{ product.name }}" class="assignment-picker-thumb" onerror="this.onerror=null;this.src='{{ company_logo }}';this.style.objectFit='contain';this.style.background='#fff';">
-                                {% else %}
-                                    <img src="{{ company_logo }}" alt="{{ product.name }}" class="assignment-picker-thumb" style="object-fit: contain; background: #fff;">
-                                {% endif %}
-                                <span class="flex-grow-1">
-                                    <span class="d-block fw-bold text-dark">{{ product.name }}</span>
-                                    <span class="d-block small text-muted">{{ product.description|default:"No description available."|truncatechars:120 }}</span>
-                                    <span class="d-flex flex-wrap gap-1 mt-2">
-                                        {% for spare in product.spares.all|slice:":4" %}
-                                            <span class="badge bg-light text-dark">{{ spare.name }}</span>
-                                        {% endfor %}
-                                    </span>
-                                </span>
+
+            <div class="modal-body pt-2 pb-3 px-3 px-md-4">
+                <div class="add-assignment-section mb-3" data-product-picker>
+                    <div class="add-assignment-section-head">
+                        <span class="add-assignment-step-badge">1</span>
+                        <div>
+                            <div class="fw-semibold text-dark">Purifier Machine & Color</div>
+                            <small class="text-muted">Pick a model from the catalog and choose its installed finish.</small>
+                        </div>
+                    </div>
+
+                    <button
+                        type="button"
+                        class="assignment-picker-trigger"
+                        data-product-picker-open
+                        aria-expanded="true"
+                        aria-controls="productPickerModal"
+                        {% if not available_products %}disabled{% endif %}
+                    >
+                        <span class="d-flex align-items-center gap-3 min-w-0">
+                            <span class="add-assignment-thumb-box" id="selectedProductThumbWrap">
+                                <img src="{{ company_logo }}" alt="" id="selectedProductThumb" class="d-none" onerror="this.onerror=null;this.src='{{ company_logo }}';this.style.objectFit='contain';this.style.background='#fff';">
+                                <i class="fas fa-water" id="selectedProductIcon"></i>
+                            </span>
+                            <span class="min-w-0">
+                                <span class="assignment-picker-label text-truncate" data-product-label="Add Product">No product selected</span>
+                                <span class="assignment-picker-meta">Search product name or spare name</span>
+                            </span>
+                        </span>
+                        <span class="add-assignment-picker-action" id="productPickerActionBadge">
+                            <span id="productPickerToggleText">Hide</span>
+                            <i class="fas fa-chevron-up ms-1" id="productPickerChevron"></i>
+                        </span>
+                    </button>
+                    <div class="invalid-feedback d-block d-none mt-1" data-product-picker-error>Select a product.</div>
+
+                    <div id="productPickerModal" class="add-assignment-catalog-panel mt-3">
+                        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                            <div>
+                                <div class="fw-semibold small text-dark">Select Product</div>
+                                <small class="text-muted">Select from {{ available_products|length }} available product(s).</small>
                             </div>
-                        </button>
-                    {% empty %}
-                        <div class="text-center text-muted py-4">No products available for this client.</div>
-                    {% endfor %}
+                        </div>
+                        <div class="input-group input-group-sm mb-2">
+                            <span class="input-group-text bg-white border-end-0 text-muted"><i class="fas fa-search"></i></span>
+                            <input
+                                type="search"
+                                class="form-control border-start-0 ps-0"
+                                placeholder="Search product name or spare name"
+                                data-product-picker-search
+                            >
+                        </div>
+                        <div class="assignment-picker-list add-assignment-picker-grid">
+                            {% for product in available_products %}
+                                <button
+                                    type="button"
+                                    class="assignment-picker-option"
+                                    data-product-option
+                                    data-product-id="{{ product.id }}"
+                                    data-product-name="{{ product.name }}"
+                                    data-product-img="{% if product.primary_image %}{{ product.primary_image.url }}{% else %}{{ company_logo }}{% endif %}"
+                                    data-product-search="{{ product.name|lower }} {{ product.description|default:''|lower }} {% for spare in product.spares.all %}{{ spare.name|lower }} {% endfor %}"
+                                >
+                                    <div class="d-flex align-items-start gap-2 w-100">
+                                        {% if product.primary_image %}
+                                            <img src="{{ product.primary_image.url }}" alt="{{ product.name }}" class="assignment-picker-thumb" onerror="this.onerror=null;this.src='{{ company_logo }}';this.style.objectFit='contain';this.style.background='#fff';">
+                                        {% else %}
+                                            <img src="{{ company_logo }}" alt="{{ product.name }}" class="assignment-picker-thumb" style="object-fit: contain; background: #fff;">
+                                        {% endif %}
+                                        <span class="flex-grow-1 min-w-0">
+                                            <span class="d-block fw-semibold text-dark text-truncate">{{ product.name }}</span>
+                                            <span class="d-block small text-muted text-truncate">{{ product.description|default:"No description available."|truncatechars:70 }}</span>
+                                            <span class="d-flex flex-wrap gap-1 mt-1">
+                                                {% for spare in product.spares.all|slice:":3" %}
+                                                    <span class="badge bg-light text-dark border">{{ spare.name }}</span>
+                                                {% endfor %}
+                                            </span>
+                                        </span>
+                                    </div>
+                                </button>
+                            {% empty %}
+                                <div class="text-center text-muted py-4" style="grid-column: 1 / -1;">No products available for this client.</div>
+                            {% endfor %}
+                        </div>
+                        <div class="text-center text-muted py-3 small d-none" data-product-picker-empty>No products match your search.</div>
+                    </div>
+
+                    <div class="assignment-variant-picker d-none mt-3 pt-3 border-top" data-inline-variant-picker>
+                        <label class="form-label small fw-semibold text-dark mb-2">Choose Color / Photo</label>
+                        <input type="hidden" id="variant_id" name="variant_id" value="" data-inline-variant-value {% if not available_products %}disabled{% endif %}>
+                        <div class="assignment-variant-options" data-inline-variant-list></div>
+                        <div class="small text-muted mt-1" data-inline-variant-help></div>
+                        <div class="invalid-feedback d-block d-none" data-inline-variant-error>Select the installed color/photo.</div>
+                    </div>
                 </div>
-                <div class="text-center text-muted py-4 d-none" data-product-picker-empty>No products match your search.</div>
+
+                <div class="add-assignment-section mb-3">
+                    <div class="add-assignment-section-head">
+                        <span class="add-assignment-step-badge">2</span>
+                        <div>
+                            <div class="fw-semibold text-dark">Installation Details</div>
+                            <small class="text-muted">Label where this purifier is placed and record serial & install date.</small>
+                        </div>
+                    </div>
+                    <div class="row g-3">
+                        <div class="col-md-5">
+                            <label for="installation_label" class="form-label small fw-semibold text-dark mb-1">Usage / Location <span class="text-danger">*</span></label>
+                            <input type="text" class="form-control" id="installation_label" name="installation_label" value="Home" placeholder="Home, Office, Shop" {% if available_products %}required{% else %}disabled{% endif %}>
+                            <div class="d-flex flex-wrap gap-1 mt-2">
+                                <button type="button" class="usage-quick-chip is-active" data-usage-chip="Home">Home</button>
+                                <button type="button" class="usage-quick-chip" data-usage-chip="Office">Office</button>
+                                <button type="button" class="usage-quick-chip" data-usage-chip="Shop">Shop</button>
+                                <button type="button" class="usage-quick-chip" data-usage-chip="Kitchen">Kitchen</button>
+                            </div>
+                        </div>
+                        <div class="col-md-4">
+                            <label for="assigned_date" class="form-label small fw-semibold text-dark mb-1">Assigned Date <span class="text-danger">*</span></label>
+                            <input type="date" class="form-control" id="assigned_date" name="assigned_date" value="{% now 'Y-m-d' %}" {% if available_products %}required{% else %}disabled{% endif %}>
+                        </div>
+                        <div class="col-md-3">
+                            <label for="serial_number" class="form-label small fw-semibold text-dark mb-1">Serial Number</label>
+                            <input type="text" class="form-control" id="serial_number" name="serial_number" placeholder="Optional" {% if not available_products %}disabled{% endif %}>
+                        </div>
+                        <div class="col-12">
+                            <label for="installation_address" class="form-label small fw-semibold text-dark mb-1">Install Address</label>
+                            <input type="text" class="form-control" id="installation_address" name="installation_address" placeholder="Optional — building, floor, or branch note" {% if not available_products %}disabled{% endif %}>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="add-assignment-section mb-1">
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                        <div class="add-assignment-section-head mb-0">
+                            <span class="add-assignment-step-badge">3</span>
+                            <div>
+                                <div class="fw-semibold text-dark">Warranty Coverage</div>
+                                <small class="text-muted">Enable to track whole-product or covered component warranties.</small>
+                            </div>
+                        </div>
+                        <div class="form-check form-switch m-0">
+                            <input class="form-check-input" type="checkbox" role="switch" id="warranty_enabled" name="warranty_enabled" {% if not available_products %}disabled{% endif %}>
+                            <label class="form-check-label small fw-semibold" for="warranty_enabled">Warranty product</label>
+                        </div>
+                    </div>
+
+                    <div id="warrantyFieldsBody" class="mt-3 pt-3 border-top d-none">
+                        <div class="row g-3 align-items-end mb-2">
+                            <div class="col-md-4">
+                                <label for="warranty_start_date" class="form-label small fw-semibold text-dark mb-1">Warranty Date</label>
+                                <input type="date" class="form-control" id="warranty_start_date" name="warranty_start_date" value="{% now 'Y-m-d' %}" {% if not available_products %}disabled{% endif %}>
+                            </div>
+                            <div class="col-md-4" data-warranty-legacy-field>
+                                <label for="warranty_period_value" class="form-label small fw-semibold text-dark mb-1">Period</label>
+                                <input type="number" min="1" max="120" class="form-control" id="warranty_period_value" name="warranty_period_value" value="1" {% if not available_products %}disabled{% endif %}>
+                            </div>
+                            <div class="col-md-4" data-warranty-legacy-field>
+                                <label for="warranty_period_unit" class="form-label small fw-semibold text-dark mb-1">Unit</label>
+                                <select class="form-select" id="warranty_period_unit" name="warranty_period_unit" {% if not available_products %}disabled{% endif %}>
+                                    <option value="years" selected>Year</option>
+                                    <option value="months">Month</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="assignment-warranty-components" data-inline-warranty-components></div>
+                        <div class="small text-muted" data-inline-warranty-help>
+                            Select a product to include configured warranty parts.
+                        </div>
+                    </div>
+                </div>
             </div>
-        </div>
+
+            <div class="modal-footer bg-light border-top px-3 px-md-4 py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <div class="small text-muted" id="addAssignmentFooterStatus">Choose a purifier above to assign.</div>
+                <div class="d-flex align-items-center gap-2">
+                    <button type="button" class="btn btn-light border rounded-pill px-4" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary rounded-pill px-4 fw-semibold" {% if not available_products %}disabled{% endif %}>
+                        <i class="fas fa-check me-1"></i>Assign Product
+                    </button>
+                </div>
+            </div>
+        </form>
     </div>
 </div>
 
@@ -679,19 +744,6 @@
                             id="editClientPhoneInput"
                             name="phone"
                             value="{{ client.phone|default:'' }}"
-                            required
-                        >
-                    </div>
-                    <div class="col-md-6">
-                        <label for="editClientAlertDaysInput" class="form-label">Alert Lead Days</label>
-                        <input
-                            type="number"
-                            class="form-control"
-                            id="editClientAlertDaysInput"
-                            name="spare_alert_lead_days"
-                            min="1"
-                            max="365"
-                            value="{{ client.spare_alert_lead_days|default:30 }}"
                             required
                         >
                     </div>
@@ -906,6 +958,12 @@
 </div>
 
 <style>
+#clientMaintenanceHistoryModals,
+body.admin-shell .content-area > .modal {
+    animation: none !important;
+    transform: none !important;
+}
+
 .client-detail-nav {
     display: flex;
     align-items: center;
@@ -1104,15 +1162,16 @@
 }
 
 .assignment-variant-options {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    display: flex;
+    flex-wrap: wrap;
     gap: 0.55rem;
 }
 
 .assignment-variant-option {
+    width: 132px;
     border: 1px solid #d7e5f4;
     border-radius: 12px;
-    padding: 0.5rem;
+    padding: 0.45rem;
     background: #fff;
     color: #17324d;
     display: grid;
@@ -1135,10 +1194,10 @@
 
 .assignment-variant-photo {
     width: 100%;
-    aspect-ratio: 4 / 3;
-    border-radius: 9px;
+    height: 80px;
+    border-radius: 8px;
     border: 1px solid #e1ebf7;
-    object-fit: cover;
+    object-fit: contain;
     background: #fff;
 }
 
@@ -1231,6 +1290,178 @@
     flex-direction: column;
     gap: 0.55rem;
     min-width: 135px;
+}
+
+.add-assignment-modal-content {
+    border-radius: 20px;
+    border: 1px solid #d7e5f2;
+    overflow: hidden;
+}
+
+.add-assignment-modal-header {
+    background: linear-gradient(135deg, #f0f9ff 0%, #f7fbff 100%);
+    padding: 1.05rem 1.35rem;
+    border-bottom: 1px solid #e2ecf6 !important;
+}
+
+.add-assignment-header-icon {
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+    background: rgba(14, 116, 144, 0.12);
+    color: #0e7490;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1rem;
+    flex-shrink: 0;
+}
+
+.add-assignment-section {
+    border: 1px solid #dfeaf6;
+    border-radius: 16px;
+    padding: 1rem 1.1rem;
+    background: #ffffff;
+}
+
+.add-assignment-section-head {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.7rem;
+    margin-bottom: 0.85rem;
+}
+
+.add-assignment-step-badge {
+    width: 24px;
+    height: 24px;
+    border-radius: 999px;
+    background: #0e7490;
+    color: #fff;
+    font-size: 0.76rem;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    margin-top: 0.1rem;
+}
+
+.add-assignment-thumb-box {
+    width: 44px;
+    height: 44px;
+    border-radius: 11px;
+    border: 1px solid #dbe7f3;
+    background: #f4f9fd;
+    color: #0e7490;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    flex-shrink: 0;
+}
+
+.add-assignment-thumb-box img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.add-assignment-picker-action {
+    display: inline-flex;
+    align-items: center;
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: #0e7490;
+    background: #eff8fb;
+    border: 1px solid #cce6ee;
+    border-radius: 999px;
+    padding: 0.25rem 0.65rem;
+    flex-shrink: 0;
+}
+
+.add-assignment-catalog-panel {
+    border: 1px solid #d9e6f3;
+    border-radius: 14px;
+    padding: 0.85rem;
+    background: #f8fbff;
+}
+
+.add-assignment-picker-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.65rem;
+    max-height: 245px;
+    overflow-y: auto;
+    padding-right: 0.15rem;
+}
+
+.add-assignment-picker-grid .assignment-picker-option {
+    padding: 0.65rem 0.72rem;
+    border-radius: 12px;
+}
+
+.add-assignment-picker-grid .assignment-picker-thumb {
+    width: 48px;
+    height: 48px;
+    border-radius: 10px;
+}
+
+.usage-quick-chip {
+    border: 1px solid #d5e2ef;
+    background: #f8fbff;
+    color: #334155;
+    border-radius: 999px;
+    padding: 0.2rem 0.68rem;
+    font-size: 0.76rem;
+    font-weight: 600;
+    transition: all 0.15s ease;
+}
+
+.usage-quick-chip:hover {
+    border-color: #0e7490;
+    color: #0e7490;
+}
+
+.usage-quick-chip.is-active {
+    background: #0e7490;
+    border-color: #0e7490;
+    color: #fff;
+}
+
+#addAssignmentModal .assignment-variant-options {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.65rem;
+}
+
+#addAssignmentModal .assignment-warranty-row {
+    grid-template-columns: auto minmax(0, 1fr) 88px 115px;
+    gap: 0.65rem;
+}
+
+@media (max-width: 767.98px) {
+    .add-assignment-picker-grid {
+        grid-template-columns: 1fr;
+    }
+
+    #addAssignmentModal .assignment-warranty-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+    }
+
+    #addAssignmentModal .assignment-warranty-row > div {
+        flex: 1 1 calc(100% - 2.2rem);
+    }
+
+    #addAssignmentModal .assignment-warranty-row > input[type="number"] {
+        flex: 1 1 88px;
+        margin-left: 1.75rem;
+    }
+
+    #addAssignmentModal .assignment-warranty-row > select {
+        flex: 1 1 115px;
+    }
 }
 
 .maintenance-header {
@@ -1482,13 +1713,24 @@ document.addEventListener('DOMContentLoaded', function () {
     let latestClientPanelRequest = 0;
     const warrantyComponentData = {{ warranty_component_data_json|default:"{}"|safe }};
     const variantData = {{ variant_data_json|default:"{}"|safe }};
+    const addAssignmentModalEl = document.getElementById('addAssignmentModal');
     const productSelect = document.getElementById('product_id');
     const productLabel = document.querySelector('[data-product-label]');
     const productError = document.querySelector('[data-product-picker-error]');
     const productSearch = document.querySelector('[data-product-picker-search]');
     const productEmpty = document.querySelector('[data-product-picker-empty]');
+    const productPickerPanel = document.getElementById('productPickerModal');
+    const productPickerOpenBtn = document.querySelector('[data-product-picker-open]');
+    const productPickerToggleText = document.getElementById('productPickerToggleText');
+    const productPickerChevron = document.getElementById('productPickerChevron');
+    const selectedProductThumb = document.getElementById('selectedProductThumb');
+    const selectedProductIcon = document.getElementById('selectedProductIcon');
+    const addAssignmentFooterStatus = document.getElementById('addAssignmentFooterStatus');
+    const warrantyFieldsBody = document.getElementById('warrantyFieldsBody');
+    const installationLabelInput = document.getElementById('installation_label');
+    const usageQuickChips = Array.from(document.querySelectorAll('[data-usage-chip]'));
     const productOptions = Array.from(document.querySelectorAll('[data-product-option]'));
-    const addAssignmentForm = document.querySelector('form input[name="form_action"][value="add_assignment"]')?.closest('form');
+    const addAssignmentForm = document.getElementById('addAssignmentForm') || document.querySelector('form input[name="form_action"][value="add_assignment"]')?.closest('form');
     const inlineVariantPicker = document.querySelector('[data-inline-variant-picker]');
     const inlineVariantList = document.querySelector('[data-inline-variant-list]');
     const inlineVariantValue = document.querySelector('[data-inline-variant-value]');
@@ -1502,6 +1744,54 @@ document.addEventListener('DOMContentLoaded', function () {
         document.getElementById('warranty_period_unit'),
     ].filter(Boolean);
 
+    function syncPickerToggleBadge() {
+        if (!productPickerPanel) {
+            return;
+        }
+        const isOpen = !productPickerPanel.classList.contains('d-none');
+        if (productPickerOpenBtn) {
+            productPickerOpenBtn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+        }
+        if (productPickerToggleText) {
+            productPickerToggleText.textContent = isOpen
+                ? 'Hide'
+                : (productSelect && productSelect.value ? 'Change' : 'Browse');
+        }
+        if (productPickerChevron) {
+            productPickerChevron.classList.toggle('fa-chevron-up', isOpen);
+            productPickerChevron.classList.toggle('fa-chevron-down', !isOpen);
+        }
+    }
+
+    function setProductCatalogOpen(isOpen, shouldFocus) {
+        if (!productPickerPanel) {
+            return;
+        }
+        productPickerPanel.classList.toggle('d-none', !isOpen);
+        syncPickerToggleBadge();
+        if (isOpen && shouldFocus && productSearch) {
+            setTimeout(() => productSearch.focus(), 60);
+        }
+    }
+
+    function syncWarrantySectionVisibility() {
+        if (!warrantyFieldsBody) {
+            return;
+        }
+        const isChecked = Boolean(inlineWarrantyEnabled && inlineWarrantyEnabled.checked);
+        warrantyFieldsBody.classList.toggle('d-none', !isChecked);
+    }
+
+    function syncUsageQuickChips() {
+        if (!installationLabelInput || !usageQuickChips.length) {
+            return;
+        }
+        const currentValue = installationLabelInput.value.trim().toLowerCase();
+        usageQuickChips.forEach(function (chip) {
+            chip.classList.toggle('is-active', chip.dataset.usageChip.toLowerCase() === currentValue);
+        });
+    }
+
     function setProductLabel(productId) {
         const selectedOption = productOptions.find(function (option) {
             return option.dataset.productId === String(productId);
@@ -1509,9 +1799,25 @@ document.addEventListener('DOMContentLoaded', function () {
         if (productLabel) {
             productLabel.textContent = selectedOption ? selectedOption.dataset.productName : 'No product selected';
         }
+        if (selectedProductThumb && selectedProductIcon) {
+            if (selectedOption && selectedOption.dataset.productImg) {
+                selectedProductThumb.src = selectedOption.dataset.productImg;
+                selectedProductThumb.classList.remove('d-none');
+                selectedProductIcon.classList.add('d-none');
+            } else {
+                selectedProductThumb.classList.add('d-none');
+                selectedProductIcon.classList.remove('d-none');
+            }
+        }
+        if (addAssignmentFooterStatus) {
+            addAssignmentFooterStatus.textContent = selectedOption
+                ? `Ready to assign ${selectedOption.dataset.productName}.`
+                : 'Choose a purifier above to assign.';
+        }
         productOptions.forEach(function (option) {
             option.classList.toggle('is-selected', option.dataset.productId === String(productId));
         });
+        syncPickerToggleBadge();
     }
 
     function selectInlineVariant(button) {
@@ -1554,10 +1860,18 @@ document.addEventListener('DOMContentLoaded', function () {
             button.className = 'assignment-variant-option';
             button.dataset.inlineVariantOption = '1';
             button.dataset.variantId = variant.id;
-            button.innerHTML = `
-                <img class="assignment-variant-photo" src="${variant.imageUrl || '{{ company_logo }}'}" alt="${variant.name}">
-                <span>${variant.name}</span>
-            `;
+            const photo = document.createElement('img');
+            photo.className = 'assignment-variant-photo';
+            photo.src = variant.imageUrl || '{{ company_logo }}';
+            photo.alt = variant.name || '';
+            photo.onerror = function () {
+                this.onerror = null;
+                this.src = '{{ company_logo }}';
+            };
+            const nameSpan = document.createElement('span');
+            nameSpan.textContent = variant.name || '';
+            button.appendChild(photo);
+            button.appendChild(nameSpan);
             button.addEventListener('click', function () {
                 selectInlineVariant(button);
             });
@@ -1579,6 +1893,7 @@ document.addEventListener('DOMContentLoaded', function () {
         setProductLabel(productId);
         renderInlineVariants(productId);
         renderInlineWarrantyComponents(productId);
+        syncWarrantySectionVisibility();
     }
 
     function renderInlineWarrantyComponents(productId) {
@@ -1588,7 +1903,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const rows = warrantyComponentData[String(productId)] || [];
         inlineWarrantyList.innerHTML = '';
         inlineLegacyWarrantyFields.forEach(function (field) {
-            field.closest('.col-md-3, .col-md-2')?.classList.toggle('d-none', rows.length > 0);
+            field.closest('[data-warranty-legacy-field], .col-md-4, .col-md-3, .col-md-2')?.classList.toggle('d-none', rows.length > 0);
         });
         if (!rows.length) {
             if (inlineWarrantyHelp) {
@@ -1605,23 +1920,82 @@ document.addEventListener('DOMContentLoaded', function () {
         rows.forEach(function (row) {
             const item = document.createElement('div');
             item.className = 'assignment-warranty-row';
-            item.innerHTML = `
-                <input class="form-check-input" type="checkbox" name="warranty_component_ids" value="${row.id}" ${row.includeByDefault ? 'checked' : ''}>
-                <div>
-                    <div class="assignment-warranty-name">${row.name}</div>
-                    <small class="text-muted">Default: ${row.periodLabel}</small>
-                </div>
-                <input type="number" min="1" max="120" class="form-control form-control-sm" name="warranty_component_period_value_${row.id}" value="${row.periodValue}">
-                <select class="form-select form-select-sm" name="warranty_component_period_unit_${row.id}">
-                    <option value="months" ${row.periodUnit === 'months' ? 'selected' : ''}>Months</option>
-                    <option value="years" ${row.periodUnit === 'years' ? 'selected' : ''}>Years</option>
-                </select>
-            `;
+            const checkbox = document.createElement('input');
+            checkbox.className = 'form-check-input';
+            checkbox.type = 'checkbox';
+            checkbox.name = 'warranty_component_ids';
+            checkbox.value = String(row.id);
+            checkbox.checked = Boolean(row.includeByDefault);
+
+            const labelBox = document.createElement('div');
+            const nameEl = document.createElement('div');
+            nameEl.className = 'assignment-warranty-name';
+            nameEl.textContent = row.name || '';
+            const defaultEl = document.createElement('small');
+            defaultEl.className = 'text-muted';
+            defaultEl.textContent = 'Default: ' + (row.periodLabel || '');
+            labelBox.appendChild(nameEl);
+            labelBox.appendChild(defaultEl);
+
+            const periodInput = document.createElement('input');
+            periodInput.type = 'number';
+            periodInput.min = '1';
+            periodInput.max = '120';
+            periodInput.className = 'form-control form-control-sm';
+            periodInput.name = `warranty_component_period_value_${row.id}`;
+            periodInput.value = String(row.periodValue || 1);
+
+            const unitSelect = document.createElement('select');
+            unitSelect.className = 'form-select form-select-sm';
+            unitSelect.name = `warranty_component_period_unit_${row.id}`;
+            const monthsOpt = document.createElement('option');
+            monthsOpt.value = 'months';
+            monthsOpt.textContent = 'Months';
+            monthsOpt.selected = row.periodUnit === 'months';
+            const yearsOpt = document.createElement('option');
+            yearsOpt.value = 'years';
+            yearsOpt.textContent = 'Years';
+            yearsOpt.selected = row.periodUnit === 'years';
+            unitSelect.appendChild(monthsOpt);
+            unitSelect.appendChild(yearsOpt);
+
+            item.appendChild(checkbox);
+            item.appendChild(labelBox);
+            item.appendChild(periodInput);
+            item.appendChild(unitSelect);
             inlineWarrantyList.appendChild(item);
         });
         if (inlineWarrantyEnabled && !inlineWarrantyEnabled.checked) {
             inlineWarrantyEnabled.checked = true;
+            syncWarrantySectionVisibility();
         }
+    }
+
+    if (inlineWarrantyEnabled) {
+        inlineWarrantyEnabled.addEventListener('change', syncWarrantySectionVisibility);
+        syncWarrantySectionVisibility();
+    }
+
+    usageQuickChips.forEach(function (chip) {
+        chip.addEventListener('click', function () {
+            if (!installationLabelInput || installationLabelInput.disabled) {
+                return;
+            }
+            installationLabelInput.value = chip.dataset.usageChip;
+            syncUsageQuickChips();
+        });
+    });
+
+    if (installationLabelInput) {
+        installationLabelInput.addEventListener('input', syncUsageQuickChips);
+        syncUsageQuickChips();
+    }
+
+    if (productPickerOpenBtn && productPickerPanel) {
+        productPickerOpenBtn.addEventListener('click', function () {
+            const shouldOpen = productPickerPanel.classList.contains('d-none');
+            setProductCatalogOpen(shouldOpen, shouldOpen);
+        });
     }
 
     if (productSelect) {
@@ -1634,13 +2008,7 @@ document.addEventListener('DOMContentLoaded', function () {
     productOptions.forEach(function (option) {
         option.addEventListener('click', function () {
             setSelectedProduct(option.dataset.productId);
-            const modalEl = document.getElementById('productPickerModal');
-            if (window.bootstrap && modalEl) {
-                const modal = window.bootstrap.Modal.getInstance(modalEl);
-                if (modal) {
-                    modal.hide();
-                }
-            }
+            setProductCatalogOpen(false, false);
         });
     });
 
@@ -1661,6 +2029,21 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
+    if (addAssignmentModalEl) {
+        addAssignmentModalEl.addEventListener('show.bs.modal', function () {
+            if (!productSelect || !productSelect.value) {
+                setProductCatalogOpen(true, false);
+            } else {
+                syncPickerToggleBadge();
+            }
+            syncWarrantySectionVisibility();
+            syncUsageQuickChips();
+        });
+        if (addAssignmentModalEl.dataset.autoOpen === 'true' && window.bootstrap && window.bootstrap.Modal) {
+            window.bootstrap.Modal.getOrCreateInstance(addAssignmentModalEl).show();
+        }
+    }
+
     if (addAssignmentForm) {
         addAssignmentForm.addEventListener('submit', function (event) {
             const selectedProductId = productSelect ? productSelect.value : '';
@@ -1668,6 +2051,7 @@ document.addEventListener('DOMContentLoaded', function () {
             let isValid = true;
             if (!selectedProductId) {
                 isValid = false;
+                setProductCatalogOpen(true, true);
                 if (productError) {
                     productError.classList.remove('d-none');
                 }
@@ -1676,6 +2060,9 @@ document.addEventListener('DOMContentLoaded', function () {
                 isValid = false;
                 if (inlineVariantError) {
                     inlineVariantError.classList.remove('d-none');
+                }
+                if (inlineVariantPicker) {
+                    inlineVariantPicker.scrollIntoView({ behavior: 'smooth', block: 'center' });
                 }
             }
             if (!isValid) {
@@ -1856,7 +2243,11 @@ document.addEventListener('DOMContentLoaded', function () {
             if (!form || !adminDenyModal) return;
             pendingAdminDenyForm = form;
             const spareName = form.dataset.spareName || 'this spare';
-            adminDenyModalTitle.innerHTML = '<i class="fas fa-ban text-danger me-2"></i>Deny Replacement - ' + spareName;
+            adminDenyModalTitle.replaceChildren();
+            const denyIcon = document.createElement('i');
+            denyIcon.className = 'fas fa-ban text-danger me-2';
+            adminDenyModalTitle.appendChild(denyIcon);
+            adminDenyModalTitle.appendChild(document.createTextNode('Deny Replacement - ' + spareName));
             adminDenyNoteInput.value = '';
             adminDenyModal.show();
             setTimeout(() => adminDenyNoteInput.focus(), 150);

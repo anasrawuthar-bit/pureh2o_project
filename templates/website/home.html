@@ -1,0 +1,97 @@
+{% extends 'website/base_site.html' %}
+{% load static %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'website/home.css' %}">
+{% endblock %}
+
+{% block content %}
+<div class="water-home">
+    <section class="water-hero">
+        <div class="container water-hero-grid">
+            <div>
+                <p class="water-kicker"><i class="fas fa-location-dot" aria-hidden="true"></i> Chennai &amp; Pattambi</p>
+                <h1>Better water.<br><span>Every day.</span></h1>
+                <p class="water-intro">Find the right water purifier for your home or business, with expert installation and doorstep service from Pure H2O.</p>
+                <div class="water-actions">
+                    <a class="water-button" href="{% url 'website_products' %}">Explore purifiers <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
+                    <a class="water-button water-button-outline" href="{% url 'website_contact' %}">Get a quote</a>
+                </div>
+            </div>
+            {% if hero_product %}
+                <figure class="water-feature">
+                    {% if hero_product.image %}
+                        <img src="{{ hero_product.image.url }}" alt="{{ hero_product.title }}" fetchpriority="high" onerror="this.onerror=null;this.src='{% static 'website/img/logo.png' %}';">
+                    {% else %}
+                        <img src="{% static hero_product.bundled_image|default:'website/img/logo.png' %}" alt="{{ hero_product.title }}" fetchpriority="high">
+                    {% endif %}
+                    <figcaption><strong>{{ hero_product.title }}</strong><span>{{ hero_product.description|truncatewords:16 }}</span></figcaption>
+                </figure>
+            {% endif %}
+        </div>
+    </section>
+
+    <section class="container water-services" aria-label="Pure H2O services">
+        <div><i class="fas fa-droplet" aria-hidden="true"></i><span><strong>Water purification</strong>RO, UV, UF and alkaline options</span></div>
+        <div><i class="fas fa-tools" aria-hidden="true"></i><span><strong>Expert installation</strong>For homes and businesses</span></div>
+        <div><i class="fas fa-calendar-check" aria-hidden="true"></i><span><strong>Doorstep maintenance</strong>Filter changes and service plans</span></div>
+    </section>
+
+    <section class="container water-section">
+        <div class="water-section-heading">
+            <h2>Find your water solution</h2>
+            <a href="{% url 'website_solutions' %}">View all solutions <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
+        </div>
+        <div class="water-card-grid">
+            <article class="water-card">
+                <img src="{% static 'website/img/ro.jpeg' %}" alt="Compact home water purifier" loading="lazy">
+                <div><h3>Home purification</h3><p>Compact purifiers for everyday drinking water.</p></div>
+            </article>
+            <article class="water-card">
+                <img src="{% static 'website/img/office.webp' %}" alt="Commercial setting" loading="lazy">
+                <div><h3>Commercial systems</h3><p>Higher-capacity systems for workplaces and businesses.</p></div>
+            </article>
+            <article class="water-card">
+                <img src="{% static 'website/img/industrial.jpg' %}" alt="Industrial water treatment equipment" loading="lazy">
+                <div><h3>Industrial &amp; irrigation</h3><p>RO treatment plants, farm sprinklers and solar irrigation.</p></div>
+            </article>
+        </div>
+    </section>
+
+    <section class="container water-section">
+        <div class="water-service-banner">
+            <div>
+                <h2><i class="fas fa-ticket-alt" aria-hidden="true"></i> Your Pure H2O Service Pass</h2>
+                <p>Check filter replacement dates, warranty details and service reminders.</p>
+            </div>
+            <div class="water-actions">
+                {% if user.is_authenticated %}
+                    <a class="water-button" href="{% url 'dashboard' %}">My dashboard</a>
+                {% else %}
+                    <a class="water-button" href="{% url 'login' %}">Customer login</a>
+                {% endif %}
+                {% if customer_release %}
+                    <a class="water-admin-link" href="{% url 'android_app_download' %}?type=customer">Download Android app · v{{ customer_release.version_name }}</a>
+                {% endif %}
+            </div>
+        </div>
+    </section>
+
+    <section class="container water-section water-gallery">
+        <div class="water-section-heading">
+            <h2>Recent installations</h2>
+            <a href="{% url 'website_gallery' %}">View gallery <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
+        </div>
+        <div class="water-card-grid">
+            {% for photo in gallery_photos %}
+            <figure class="m-0">
+                <img src="{{ photo.image_url }}" alt="{{ photo.title }}" loading="lazy" onerror="this.onerror=null;this.src='{% static 'website/img/logo.png' %}';">
+                <figcaption class="mt-2 fw-semibold">{{ photo.title }}</figcaption>
+            </figure>
+            {% empty %}
+            <p>No installation photos are currently published.</p>
+            {% endfor %}
+        </div>
+    </section>
+</div>
+{% endblock %}

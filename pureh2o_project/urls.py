@@ -3,8 +3,19 @@ from django.urls import path, include
 from django.conf import settings
 from django.conf.urls.static import static
 from django.contrib.auth import views as auth_views
-from accounts.forms import DetailedAuthenticationForm
-from accounts.views import dashboard, password_reset_request
+from accounts.forms import AdminAuthenticationForm, CustomerPhoneAuthenticationForm
+from accounts.views import (
+    dashboard,
+    password_reset_request,
+    website_about,
+    website_contact,
+    website_delete_account,
+    website_gallery,
+    website_home,
+    website_privacy_policy,
+    website_products,
+    website_solutions,
+)
 from accounts.logout_views import logout_view
 from django.shortcuts import redirect
 
@@ -18,9 +29,26 @@ def redirect_to_signup(request):
     return redirect('signup')
 
 
+def admin_panel_entry(request, *args, **kwargs):
+    if not request.user.is_authenticated:
+        return redirect('/admin-login/?next=/admin/')
+    if getattr(request.user, 'role', None) == 'admin' or request.user.is_superuser or request.user.is_staff:
+        return redirect('admin_dashboard')
+    return redirect('client_dashboard')
+
+
 urlpatterns = [
-    path('admin/', admin.site.urls),
-    path('', redirect_to_login, name='home'),
+    path('node/', admin.site.urls),
+    path('admin/', admin_panel_entry, name='admin_panel'),
+    path('admin/<path:subpath>', admin_panel_entry),
+    path('', website_home, name='home'),
+    path('about/', website_about, name='website_about'),
+    path('our-products/', website_products, name='website_products'),
+    path('solutions/', website_solutions, name='website_solutions'),
+    path('gallery/', website_gallery, name='website_gallery'),
+    path('contact/', website_contact, name='website_contact'),
+    path('privacy-policy/', website_privacy_policy, name='website_privacy_policy'),
+    path('delete-account/', website_delete_account, name='website_delete_account'),
     path('register/', redirect_to_signup),
     path('signup/', redirect_to_signup),
     path('app/', include('accounts.urls')),
@@ -30,9 +58,18 @@ urlpatterns = [
         auth_views.LoginView.as_view(
             template_name='accounts/login.html',
             redirect_authenticated_user=True,
-            authentication_form=DetailedAuthenticationForm,
+            authentication_form=CustomerPhoneAuthenticationForm,
         ),
         name='login',
+    ),
+    path(
+        'admin-login/',
+        auth_views.LoginView.as_view(
+            template_name='accounts/admin_login.html',
+            redirect_authenticated_user=True,
+            authentication_form=AdminAuthenticationForm,
+        ),
+        name='admin_login',
     ),
     path(
         'password-reset/',

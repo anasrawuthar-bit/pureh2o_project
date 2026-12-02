@@ -1,0 +1,36 @@
+{% extends 'website/base_site.html' %}
+{% load static %}
+
+{% block title %}Previous Work & Instagram - Pure H2O{% endblock %}
+
+{% block content %}
+<section class="site-page-hero">
+    <div class="container d-flex flex-wrap justify-content-between align-items-end gap-3">
+        <div>
+            <span class="section-eyebrow mb-2"><i class="fab fa-instagram"></i> {{ site_instagram_handle }}</span>
+            <h1 class="fw-bold mb-2">Our Installations &amp; Work</h1>
+            <p class="text-muted mb-0">Real residential, commercial, and RO plant installations by Pure H2O.</p>
+        </div>
+        <a href="{{ site_instagram }}" target="_blank" rel="noopener noreferrer" class="btn btn-dark rounded-pill px-4">
+            <i class="fab fa-instagram me-2"></i>View More on Instagram
+        </a>
+    </div>
+</section>
+
+<section class="py-5">
+    <div class="container">
+        <div class="row g-4">
+            {% for photo in gallery_photos %}
+            <div class="col-sm-6 col-lg-4">
+                <figure class="site-card p-2 h-100 mb-0">
+                    <img src="{{ photo.image_url }}" alt="{{ photo.title }}" loading="lazy" class="img-fluid rounded-4" style="height: 260px; width: 100%; object-fit: cover;" onerror="this.onerror=null;this.src='{% static 'website/img/logo.png' %}';this.style.objectFit='contain';this.style.background='#fff';">
+                    <figcaption class="p-2 fw-semibold">{{ photo.title }}</figcaption>
+                </figure>
+            </div>
+            {% empty %}
+            <p class="text-muted">No installation photos are currently published.</p>
+            {% endfor %}
+        </div>
+    </div>
+</section>
+{% endblock %}

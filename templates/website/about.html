@@ -1,0 +1,46 @@
+{% extends 'website/base_site.html' %}
+{% load static %}
+
+{% block title %}About Us - Pure H2O{% endblock %}
+
+{% block content %}
+<section class="site-page-hero">
+    <div class="container">
+        <div class="text-center">
+            <span class="section-eyebrow mb-2">Leadership</span>
+            <h1 class="fw-bold">Meet Our Founders</h1>
+            <p class="mb-0">Direct consultation, technical expertise, and reliable after-sales support.</p>
+        </div>
+    </div>
+</section>
+<section class="py-5" aria-label="Founder profiles">
+    <div class="container">
+        <div class="row g-4 justify-content-center">
+            <div class="col-md-5">
+                <div class="site-card p-4 text-center h-100">
+                    <img src="{% static 'website/img/owner.png' %}" alt="Ashif - Founder & CEO" class="rounded-circle mb-3 border shadow-sm" style="width: 140px; height: 140px; object-fit: cover;">
+                    <h4 class="fw-bold mb-1">Ashif</h4>
+                    <p class="text-primary fw-semibold small mb-3">Founder &amp; CEO</p>
+                    <p class="small text-muted mb-3">Leads customer solutions, water quality consulting, and service operations across Chennai &amp; Pattambi.</p>
+                    <div class="d-flex justify-content-center gap-2">
+                        <a href="tel:+919087495253" class="btn btn-sm btn-outline-primary rounded-pill px-3"><i class="fas fa-phone me-1"></i>{{ site_phone_ashif }}</a>
+                        <a href="https://wa.me/919087495253" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-success rounded-pill px-3"><i class="fab fa-whatsapp me-1"></i>WhatsApp</a>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-5">
+                <div class="site-card p-4 text-center h-100">
+                    <img src="{% static 'website/img/arif.png' %}" alt="Arif - Co-Founder & Technical Specialist" class="rounded-circle mb-3 border shadow-sm" style="width: 140px; height: 140px; object-fit: cover;">
+                    <h4 class="fw-bold mb-1">Arif</h4>
+                    <p class="text-primary fw-semibold small mb-3">Co-Founder &amp; Technical Specialist</p>
+                    <p class="small text-muted mb-3">Heads RO plant engineering, residential &amp; commercial installations, and preventive maintenance.</p>
+                    <div class="d-flex justify-content-center gap-2">
+                        <a href="tel:+918943125734" class="btn btn-sm btn-outline-primary rounded-pill px-3"><i class="fas fa-phone me-1"></i>{{ site_phone_arif }}</a>
+                        <a href="https://wa.me/918943125734" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-success rounded-pill px-3"><i class="fab fa-whatsapp me-1"></i>WhatsApp</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+{% endblock %}

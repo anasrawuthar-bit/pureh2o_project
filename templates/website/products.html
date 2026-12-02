@@ -1,0 +1,42 @@
+{% extends 'website/base_site.html' %}
+
+{% block title %}Products - Pure H2O{% endblock %}
+
+{% block content %}
+<section class="site-page-hero">
+    <div class="container">
+        <span class="section-eyebrow mb-2">Water Purifiers &amp; Treatment Plants</span>
+        <h1 class="fw-bold mb-2">Our Products</h1>
+        <p class="text-muted mb-0">Best-selling domestic purifiers, water softeners, and commercial RO plants.</p>
+    </div>
+</section>
+
+<section class="py-5">
+    <div class="container">
+        <div class="row g-4">
+            {% for item in featured_products %}
+            <div class="col-md-6 col-lg-3">
+                <article class="site-card h-100 d-flex flex-column">
+                    <div class="p-3 bg-light rounded-top-4 d-flex align-items-center justify-content-center" style="height:220px">
+                        {% include 'website/product_image.html' %}
+                    </div>
+                    <div class="p-4 d-flex flex-column flex-grow-1">
+                        <h2 class="h5 fw-bold">{{ item.title }}</h2>
+                        <p class="small text-muted flex-grow-1">{{ item.description }}</p>
+                        <a href="https://wa.me/{{ site_whatsapp }}?text=Hi%20Pure%20H2O,%20I%20would%20like%20a%20quote%20for%20{{ item.title|urlencode:"" }}" target="_blank" rel="noopener noreferrer" class="btn btn-success btn-sm rounded-3">Request Quote</a>
+                    </div>
+                </article>
+            </div>
+            {% empty %}
+            <div class="col-12">
+                <div class="site-card p-4 text-center">
+                    <p class="mb-2 fw-semibold">No products are currently published.</p>
+                    <a href="https://wa.me/{{ site_whatsapp }}" target="_blank" rel="noopener noreferrer" class="btn btn-success btn-sm rounded-3">Contact Us on WhatsApp</a>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+
+    </div>
+</section>
+{% endblock %}

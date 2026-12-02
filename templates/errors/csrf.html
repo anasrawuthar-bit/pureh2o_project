@@ -1,0 +1,9 @@
+{% extends 'errors/base_error.html' %}
+
+{% block error_title %}Form Could Not Be Verified{% endblock %}
+{% block error_code %}403{% endblock %}
+{% block error_heading %}Please reopen the form{% endblock %}
+{% block error_message %}Your submission could not be verified. Reopen the page, then enter your details and submit again.{% endblock %}
+{% block error_detail %}
+    <a class="btn btn-primary" href="{{ retry_path }}">Reopen page</a>
+{% endblock %}

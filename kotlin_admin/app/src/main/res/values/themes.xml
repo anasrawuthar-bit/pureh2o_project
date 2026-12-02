@@ -1,0 +1,15 @@
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <style name="Theme.Pureh20Admin" parent="Theme.MaterialComponents.Light.NoActionBar">
+        <item name="colorPrimary">@color/h2o_primary</item>
+        <item name="colorPrimaryVariant">@color/h2o_primary_dark</item>
+        <item name="colorOnPrimary">@color/h2o_on_primary</item>
+        <item name="colorSecondary">@color/h2o_accent</item>
+        <item name="colorSecondaryVariant">@color/h2o_primary_dark</item>
+        <item name="colorOnSecondary">@color/white</item>
+        <item name="colorSurface">@color/h2o_surface</item>
+        <item name="colorOnSurface">@color/h2o_on_surface</item>
+        <item name="android:windowBackground">@color/h2o_background</item>
+        <item name="android:statusBarColor">@color/h2o_background</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+</resources>

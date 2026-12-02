@@ -10,6 +10,9 @@ from .models import (
     Spare,
     SpareHistory,
     SpareTemplate,
+    Technician,
+    ServiceRecord,
+    ServiceType,
 )
 
 class SpareSerializer(serializers.ModelSerializer):
@@ -114,7 +117,8 @@ class ProductSerializer(serializers.ModelSerializer):
     spares = SpareSerializer(many=True, required=False)
     variants = ProductVariantSerializer(many=True, read_only=True)
     warranty_components = ProductWarrantyComponentSerializer(many=True, read_only=True)
-    
+    primary_image_url = serializers.SerializerMethodField()
+
     class Meta:
         model = Product
         fields = [
@@ -122,12 +126,17 @@ class ProductSerializer(serializers.ModelSerializer):
             'name',
             'description',
             'image',
+            'primary_image_url',
             'created_at',
             'spares',
             'variants',
             'warranty_components',
         ]
-        read_only_fields = ['id', 'created_at']
+        read_only_fields = ['id', 'created_at', 'primary_image_url']
+
+    def get_primary_image_url(self, obj):
+        primary = obj.primary_image
+        return primary.url if primary else None
 
     def create(self, validated_data):
         spares_data = validated_data.pop('spares', [])
@@ -257,3 +266,42 @@ class SpareHistorySerializer(serializers.ModelSerializer):
             'created_at',
         ]
         read_only_fields = fields
+
+
+class TechnicianSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Technician
+        fields = ['id', 'name', 'phone', 'email', 'skills', 'is_active', 'notes', 'created_at']
+        read_only_fields = ['id', 'created_at']
+
+
+class ServiceTypeSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ServiceType
+        fields = ['id', 'name']
+        read_only_fields = ['id']
+
+
+class ServiceRecordSerializer(serializers.ModelSerializer):
+    client_name = serializers.CharField(source='client.username', read_only=True)
+    technician_name = serializers.CharField(source='technician.name', read_only=True)
+    service_type_display = serializers.CharField(source='service_types_display', read_only=True)
+    status_display = serializers.CharField(source='get_status_display', read_only=True)
+    payment_method_display = serializers.CharField(source='get_payment_method_display', read_only=True)
+    payment_status_display = serializers.CharField(source='get_payment_status_display', read_only=True)
+    product_name = serializers.SerializerMethodField()
+
+    class Meta:
+        model = ServiceRecord
+        fields = [
+            'id', 'client', 'client_name', 'client_product', 'machine_name', 'product_name',
+            'technician', 'technician_name', 'service_type', 'service_types', 'service_type_display',
+            'status', 'status_display', 'amount', 'payment_method', 'payment_method_display',
+            'payment_status', 'payment_status_display', 'work_notes', 'client_complaint',
+            'scheduled_date', 'completed_at', 'created_at', 'updated_at',
+        ]
+        read_only_fields = ['id', 'created_at', 'updated_at']
+
+    def get_product_name(self, obj):
+        return obj.machine_display or None
+
